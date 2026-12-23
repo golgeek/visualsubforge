@@ -4,6 +4,8 @@ import {
   translationAction,
   type TranslationReply,
   type TranslationKey,
+  type Codec,
+  type EncodingSample,
   type Cue,
   type DocumentSnapshot,
 } from '../client';
@@ -37,6 +39,12 @@ function same(a: TranslationKey, b: TranslationKey) {
 // Transient paging and one serial IPC lifetime. Rust owns every reference and
 // accepted context; the latest desired query replaces obsolete interaction state.
 export class TranslationSession {
+  encoding = $state.raw<{
+    samples: EncodingSample[];
+    current: Codec;
+    guessed: boolean;
+    answer: (choice: Codec | null) => void;
+  } | null>(null);
   page = $state.raw<Job['page']>(null);
   // The panel unmounts when Issues takes its place. Keep only navigation
   // state, never a hidden query or a copy of the reference rows.
@@ -251,6 +259,7 @@ export class TranslationSession {
     this.startPump();
   }
   cancel() {
+    this.encoding?.answer(null);
     ++this.serial;
     this.page = null;
     this.published = this.desiredName;
@@ -303,23 +312,25 @@ export class TranslationSession {
       if (this.alive) this.startPump();
     }
   }
-  load(path: string, copy: boolean) {
+  load(path: string | null, copy: boolean) {
     return this.change(async (key, serial, expected) => {
-      const reply = await this.send({ kind: 'load', key, path, copy }).catch(
-        (cause: unknown) => {
-          throw new DiagnosticError(
-            interfaceText().t('translation:loadFailed'),
-            cause,
-          );
-        },
-      );
+      const reply = await this.send(
+        path === null
+          ? { kind: 'encodings', key }
+          : { kind: 'load', key, path, copy },
+      ).catch((cause: unknown) => {
+        throw new DiagnosticError(
+          interfaceText().t('translation:loadFailed'),
+          cause,
+        );
+      });
       if (!reply.job)
         throw new DiagnosticError(
           interfaceText().t('translation:missingLoad'),
           null,
         );
       this.id = reply.job.id;
-      const ready = await this.finish(reply.job, serial);
+      let ready = await this.finish(reply.job, serial);
       if (!this.current(serial)) return false;
       if (ready?.phase !== 'ready')
         throw new DiagnosticError(
@@ -330,6 +341,39 @@ export class TranslationSession {
           ),
           ready?.error,
         );
+      if (ready.samples && ready.reference?.decoding) {
+        const { codec: current, evidence } = ready.reference.decoding;
+        const samples = ready.samples;
+        const guessed = evidence === 'ambiguous' || evidence === 'likely';
+        const codec = await new Promise<Codec | null>((answer) => {
+          this.encoding = { samples, current, guessed, answer };
+        });
+        this.encoding = null;
+        if (!this.current(serial)) return false;
+        if (!codec || (path === null && !guessed && codec === current)) {
+          await this.retire(ready);
+          return false;
+        }
+        const recoded = await this.send({
+          kind: 'recode',
+          key,
+          id: ready.id,
+          codec,
+        });
+        if (!recoded.job)
+          throw new DiagnosticError(
+            interfaceText().t('translation:missingLoad'),
+            null,
+          );
+        this.id = recoded.job.id;
+        ready = await this.finish(recoded.job, serial);
+        if (!this.current(serial)) return false;
+        if (ready?.phase !== 'ready')
+          throw new DiagnosticError(
+            interfaceText().t('translation:encodingFailed'),
+            ready?.error,
+          );
+      }
       // App protects replacement before a copy load; an attachment preserves drafts.
       const accepted = await this.document.changeTranslation(
         { kind: 'accept', id: ready.id, discard: copy },

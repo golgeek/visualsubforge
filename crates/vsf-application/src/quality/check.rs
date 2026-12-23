@@ -29,6 +29,7 @@ pub enum Rule {
     Capitalization,
     DialogueMarker,
     LanguageCoverage,
+    TextCoverage,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -159,42 +160,47 @@ fn evaluate_report(
     checkpoint(0, total)?;
     let mut texts = Vec::with_capacity(total);
     for (index, cue) in cues.iter().enumerate() {
-        texts.push(metrics::text_for_format(
+        texts.push(metrics::for_algorithm(
             cue.text(),
             context.format,
+            profile.text_algorithm,
             || checkpoint(index, total),
         )?);
     }
-    let mut chronological: Vec<usize> = (0..total).collect();
-    chronological.sort_by_key(|&i| (cues[i].start().get(), i));
+    let order = super::timing_order(document);
     checkpoint(0, total)?;
     let mut starts = vec![0; total];
     let mut next = vec![None; total];
     // Furthest preceding endpoint supplies one representative nested-overlap
     // relationship per later cue. Enumerating all pairs could be quadratic.
     let mut overlaps = vec![None; total];
-    let mut frontier: Option<usize> = None;
-    for (position, &i) in chronological.iter().enumerate() {
-        checkpoint(position, total)?;
-        let cue = &cues[i];
-        let start = cue.start().get();
-        let prior = position.checked_sub(1).map(|p| {
-            let j = chronological[p];
-            metrics::ReadingPrior {
-                start: starts[j],
-                end: cues[j].end().get(),
-                count: texts[j].count,
+    let mut scanned = 0;
+    for chronological in super::timing_groups(document, &order) {
+        let mut frontier: Option<usize> = None;
+        for (position, &i) in chronological.iter().enumerate() {
+            checkpoint(scanned, total)?;
+            scanned += 1;
+            let cue = &cues[i];
+            let start = cue.start().get();
+            let prior = position.checked_sub(1).map(|p| {
+                let j = chronological[p];
+                metrics::ReadingPrior {
+                    start: starts[j],
+                    end: cues[j].end().get(),
+                    count: texts[j].count,
+                }
+            });
+            starts[i] =
+                metrics::reading_floor(profile.speed_basis, start, prior).min(cue.end().get());
+            next[i] = chronological.get(position + 1).copied();
+            if let Some(prior) = frontier
+                && cues[prior].end().get() > start
+            {
+                overlaps[i] = Some(prior);
             }
-        });
-        starts[i] = metrics::reading_floor(profile.speed_basis, start, prior).min(cue.end().get());
-        next[i] = chronological.get(position + 1).copied();
-        if let Some(prior) = frontier
-            && cues[prior].end().get() > start
-        {
-            overlaps[i] = Some(prior);
-        }
-        if frontier.is_none_or(|prior| cue.end() > cues[prior].end()) {
-            frontier = Some(i);
+            if frontier.is_none_or(|prior| cue.end() > cues[prior].end()) {
+                frontier = Some(i);
+            }
         }
     }
     let mut report = Report {
@@ -252,6 +258,18 @@ fn evaluate_report(
             next_cue_id: next[i].map(|j| cues[j].id().0.to_string()),
             gap_ms: next[i].map(|j| (cues[j].start().get() as i64 - cue.end().get() as i64) as f64),
         };
+        if text.uncertain {
+            report.complete = false;
+            let mut advisory = finding(
+                &row,
+                Rule::TextCoverage,
+                None,
+                Expectation::ReviewText,
+                "The visible count is uncertain. Check the markup and line lengths manually.",
+            );
+            advisory.severity = Severity::Advisory;
+            report.findings.push(advisory);
+        }
         check_cue(&row, text, profile, &mut report.findings);
         windows.check(&row, &mut report.findings);
         let check = || checkpoint(i, total);
@@ -324,6 +342,7 @@ pub enum Expectation {
     Language(crate::language::LanguageAdvice),
     Scene(Box<super::scene::SceneWindow>),
     Nonempty,
+    ReviewText,
     Disjoint,
     MinimumMs(u32),
     MaximumMs(u32),
@@ -345,6 +364,7 @@ impl Expectation {
                 "Endpoint outside ({}, {}) ms; outer edges allowed",
                 window.left_ms, window.right_ms
             ),
+            Self::ReviewText => "Review visible text".into(),
             Self::Nonempty => "Nonempty text under the selected counting policy".into(),
             Self::Disjoint => "Non-overlapping half-open cue intervals".into(),
             Self::MinimumMs(n) => format!("At least {n} ms"),
@@ -385,7 +405,7 @@ fn finding(
 
 fn check_cue(row: &CueMetrics, text: &TextMetrics, profile: &Profile, out: &mut Vec<Finding>) {
     let rules = &profile.rules;
-    if rules.empty && row.empty {
+    if rules.empty && row.empty && !text.graphic_only && !text.uncertain {
         out.push(finding(
             row,
             Rule::Empty,

@@ -51,6 +51,13 @@ try {
         throw error;
       });
       if (text !== current) {
+        const generated = text.split('\n');
+        const existing = (current ?? '').split('\n');
+        const index = generated.findIndex((line, i) => line !== existing[i]);
+        const start = index < 0 ? generated.length : index;
+        console.error(
+          `First difference at line ${start + 1}\nExpected from Rust\n${generated.slice(start, start + 8).join('\n')}\nFound in checkout\n${existing.slice(start, start + 8).join('\n')}`,
+        );
         throw new Error(`${destination} is stale; run npm run ipc:generate`);
       }
       console.log(`Current: ${destination}`);

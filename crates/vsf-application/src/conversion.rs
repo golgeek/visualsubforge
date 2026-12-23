@@ -1,7 +1,9 @@
 //! Immutable, explicitly lossy export proposals. No accepted-state mutation or IO.
 use crate::Result;
+pub mod release;
 mod script;
 mod text;
+pub mod variants;
 pub(crate) use text::ass_to_srt;
 
 use serde::{Deserialize, Serialize};
@@ -197,6 +199,18 @@ pub fn propose(
         let Some((start, end)) = endpoints(cue, source.format(), options, &mut report)? else {
             continue;
         };
+        if let Source::Srt(srt) = source
+            && let Some(rectangle) = srt.rectangle(cue.id())
+        {
+            report.issue(
+                "srt_rectangle",
+                ConversionSeverity::Loss,
+                "The timestamp rectangle has no reference resolution and will be omitted.",
+                1,
+                Some(cue),
+                rectangle.suffix(),
+            );
+        }
         let text = text::convert(cue, source.format(), options.target, &mut report);
         let mut next = Cue::new(cue.id(), start, end, text)?;
         if options.target == ConversionFormat::Srt {

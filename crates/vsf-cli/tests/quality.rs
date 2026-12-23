@@ -262,3 +262,43 @@ fn check_and_stats_read_ass_ssa_without_losing_source_or_changing_metric_policy(
         }
     }
 }
+
+#[test]
+fn legacy_checks_and_statistics_accept_a_deterministic_override_without_changing_input() {
+    use vsf_application::encoding::Codec;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("legacy.srt");
+    let bytes = Codec::Central
+        .encode("1\n00:00:01,000 --> 00:00:04,000\nPříští vlak\n\n")
+        .unwrap();
+    fs::write(&path, &bytes).unwrap();
+    for command in ["check", "stats"] {
+        let mut args = vec![
+            command,
+            "--subtitles",
+            path.to_str().unwrap(),
+            "--profile",
+            "vsf-default",
+            "--json",
+        ];
+        let auto = run(&args);
+        assert!(
+            String::from_utf8_lossy(&auto.stderr).contains("Guessed"),
+            "{auto:?}"
+        );
+        args.extend(["--encoding", "windows-1250"]);
+        let chosen = run(&args);
+        assert!(
+            String::from_utf8_lossy(&chosen.stderr).contains("windows-1250"),
+            "{chosen:?}"
+        );
+        assert!(
+            serde_json::from_slice::<serde_json::Value>(&chosen.stdout).is_ok(),
+            "{chosen:?}"
+        );
+        args.pop();
+        args.push("utf-8");
+        assert_eq!(run(&args).status.code(), Some(2));
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+}

@@ -83,7 +83,35 @@ for (const language of layoutLocales) {
         await button(t('edit')).click();
         await expect(name).toHaveValue('Title');
         await expect(input(t('field_primarycolour'))).toHaveValue('&H000000FF');
+        const visual = dialog.getByRole('region', { name: t('visual') });
+        const family = visual.getByRole('combobox', { name: t('family') });
+        await expect(family).toHaveValue('sans-serif');
+        await family.focus();
+        await family.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await expectStableLayout(visual, '.sample,input[list]', async () => {
+          await family.fill('Missing fixture family');
+          await expect(visual).toContainText(t('missingFamily'));
+          await expect(family).toBeFocused();
+          await family.fill('sans-serif');
+        });
+        await button(t('bottomRight')).press('Enter');
+        await expect(input(t('field_alignment'))).toHaveValue('3');
+        await button(t('topCenter')).press('Enter');
+        const opacity = visual.getByLabel(
+          t('opacityOf', { name: t('visual_primarycolour') }),
+          { exact: true },
+        );
+        await opacity.fill('127');
+        await opacity.press('Tab');
+        await expect(input(t('field_primarycolour'))).toHaveValue('&H800000FF');
+        await opacity.fill('255');
+        await opacity.press('Tab');
         await size.fill('42');
+        await expect(
+          visual.getByRole('spinbutton', { name: t('size'), exact: true }),
+        ).toHaveValue('42');
+        await capture('visual', visual);
+        await capture('colors', visual.locator('.color').first());
         await capture('edit', dialog.locator('h3').first());
         const table = dialog.getByRole('table', { name: t('editFields') });
         await capture('fields', table);
@@ -241,3 +269,29 @@ for (const language of layoutLocales) {
     });
   }
 }
+
+test('Sample the shared style on a paused picture only when expanded', async ({
+  page,
+}, info) => {
+  const text = localeText('en'),
+    t = text.getFixedT(null, 'styles');
+  await page.goto('/tests/frontend/style-authoring/?language=en&frames');
+  const dialog = page.getByRole('dialog'),
+    host = page.locator('#test');
+  await dialog.getByRole('button', { name: text.t('fonts:discard') }).click();
+  await dialog.getByRole('button', { name: t('edit'), exact: true }).click();
+  const examples = dialog.getByText(t('examples'), { exact: true });
+  await expect(examples).toBeVisible();
+  await expect(host).not.toHaveAttribute('data-captures');
+  await examples.click();
+  const middle = dialog.getByRole('button', { name: /Middle · 1980 ms/ });
+  await middle.click();
+  await expect(host).toHaveAttribute('data-seek', '1.98');
+  await expect(dialog.locator('.onFrame')).toContainText('Red title');
+  await expect(host).toHaveAttribute('data-captures', '1');
+  await dialog
+    .locator('.picture')
+    .screenshot({ path: info.outputPath('shot.png') });
+  await examples.click();
+  await expect(dialog.locator('.picture')).toHaveCount(0);
+});

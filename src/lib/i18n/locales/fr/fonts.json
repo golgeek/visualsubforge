@@ -88,5 +88,21 @@
   "draftFailed": "Vérifiez le brouillon et réessayez.",
   "previewFailed": "Actualisez les pièces jointes et réessayez.",
   "cancelFailed": "Annulation non confirmée. Actualisez les pièces jointes.",
-  "acceptFailed": "Modification non confirmée. Vérifiez les pièces jointes."
+  "acceptFailed": "Modification non confirmée. Vérifiez les pièces jointes.",
+  "audit": "Vérifier la couverture des polices",
+  "auditVideo": "Inclure les polices de la vidéo",
+  "auditTitle": "Couverture des polices",
+  "auditHint": "Une variante est vérifiée par famille, en priorité dans le script, puis la vidéo et enfin le système. Graisse, composition et substitution varient selon le lecteur.",
+  "notScanned": "Polices de la vidéo non vérifiées.",
+  "auditOmitted": "L’en-tête dépasse la limite de l’aperçu. Des polices intégrées peuvent manquer à la lecture.",
+  "auditPartial": "Certaines polices ou commandes restent incertaines. Vérifiez les sous-titres et les pièces jointes.",
+  "auditCue": "Voir le sous-titre {{id}}",
+  "embedded": "Intégrée au script",
+  "attached": "Jointe à la vidéo",
+  "installed": "Installée localement",
+  "substitute": "Substitution possible · {{family}}",
+  "unresolved": "Famille introuvable",
+  "auditCounts": "Caractères distincts · {{total}} · Manquants · {{missing}}",
+  "auditUnknown": "Couverture des glyphes inconnue",
+  "auditRelease": "Le SRT ne contient aucune police. L’ASS conserve les pièces jointes du script. Vérifiez la licence avant intégration ou partage."
 }

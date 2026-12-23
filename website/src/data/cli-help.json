@@ -665,8 +665,12 @@
       "commands": [],
       "options": [
         {
+          "name": "--encoding <CODEC>",
+          "description": "Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252 or cp932"
+        },
+        {
           "name": "--subtitles <FILE>",
-          "description": "UTF-8 SRT, ASS, SSA or WebVTT to check"
+          "description": "SRT, ASS, SSA or WebVTT to check"
         },
         {
           "name": "--profile <ID_OR_FILE>",
@@ -715,8 +719,12 @@
       "commands": [],
       "options": [
         {
+          "name": "--encoding <CODEC>",
+          "description": "Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252 or cp932"
+        },
+        {
           "name": "--subtitles <FILE>",
-          "description": "UTF-8 SRT, ASS, SSA or WebVTT to summarize"
+          "description": "SRT, ASS, SSA or WebVTT to summarize"
         },
         {
           "name": "--profile <ID_OR_FILE>",

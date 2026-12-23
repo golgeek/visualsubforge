@@ -1558,6 +1558,10 @@ export const translationReply = {
     epoch: 3,
     reference: {
       cues: 1,
+      decoding: {
+        codec: 'utf-8',
+        evidence: 'confirmed',
+      },
       format: 'srt',
       offsetMs: -1500,
       path: '/example/reference.srt',
@@ -1607,6 +1611,7 @@ export const translationReply = {
     },
     phase: 'ready',
     reference: null,
+    samples: null,
   },
   key: {
     epoch: 3,
@@ -1627,6 +1632,24 @@ export const translationActions = [
     },
     kind: 'load',
     path: '/example/reference.srt',
+  },
+  {
+    key: {
+      epoch: 3,
+      generation: 1,
+      revision: 2,
+    },
+    kind: 'encodings',
+  },
+  {
+    codec: 'windows-1250',
+    id: 7,
+    key: {
+      epoch: 3,
+      generation: 1,
+      revision: 2,
+    },
+    kind: 'recode',
   },
   {
     key: {
@@ -3107,9 +3130,12 @@ export const workspaceActions = [
   'densityComfortable',
   'densityCompact',
   'diagnostics',
+  'editLyrics',
+  'editMotion',
   'endReview',
   'exportComparisonReport',
   'exportReviewPackage',
+  'exportVariants',
   'extractSubtitles',
   'find',
   'fitWaveform',
@@ -3119,6 +3145,7 @@ export const workspaceActions = [
   'followPlayhead',
   'fonts',
   'importLegacyProject',
+  'importSequence',
   'layoutBigPicture',
   'layoutEditorAbove',
   'layoutOptions',
@@ -3140,6 +3167,7 @@ export const workspaceActions = [
   'openSubtitles',
   'pasteCues',
   'pasteCuesAtCursor',
+  'placeSubtitle',
   'play',
   'playNextCue',
   'playPreviousCue',
@@ -3776,6 +3804,31 @@ export const preferences = {
       },
       {
         action: 'convertSubtitles',
+        key: '',
+        mode: 'global',
+      },
+      {
+        action: 'exportVariants',
+        key: '',
+        mode: 'global',
+      },
+      {
+        action: 'placeSubtitle',
+        key: '',
+        mode: 'global',
+      },
+      {
+        action: 'editMotion',
+        key: '',
+        mode: 'global',
+      },
+      {
+        action: 'editLyrics',
+        key: '',
+        mode: 'global',
+      },
+      {
+        action: 'importSequence',
         key: '',
         mode: 'global',
       },

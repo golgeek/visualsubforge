@@ -116,6 +116,7 @@ fn selected_edit(document: &Document, id: CueId, edit: Edit) -> Result<Document>
     };
     let mut replacement =
         Cue::new(id, start, end, text).map_err(|e| Error::Invalid(e.to_string()))?;
+    replacement = replacement.with_assignment(original.assignment());
     if let Some(metadata) = original.metadata() {
         replacement = replacement.with_metadata(metadata.clone());
     }

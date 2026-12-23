@@ -563,3 +563,45 @@ fn mixed_attachments_separated_by_events_remain_usable_after_conversion() {
         assert!(inspected.complete && inspected.entries[1].problem.is_none());
     }
 }
+
+#[test]
+fn incomplete_override_is_literal_across_physical_srt_lines() {
+    let literal = "{\\i1\n}Hello";
+    let input = SRT.replace("<i>世界</i>\nSecond line", literal);
+    assert!(!vsf_application::subtitle_text::has_markup(literal));
+    let proposal = propose(&input, ConversionFormat::Ass, ConversionPrecision::Exact);
+    let parsed = subtitle_formats::parse(proposal.output().unwrap(), Some(Format::Ass)).unwrap();
+    let first = parsed.document.cues()[0].text();
+    assert!(first.contains(r"\N"));
+    assert!(!first.contains(r"{\i1"));
+    assert!(first.ends_with(r"\}Hello"));
+}
+
+#[test]
+fn private_sections_after_attachments_are_reported_but_data_is_not() {
+    let input = include_str!("../../../tests/fixtures/subtitles/station.ass")
+        .split("[Private]")
+        .next()
+        .unwrap();
+    for header in [
+        "[Fonts]\nfontname: Brackets.ttf",
+        "[Graphics]\nfilename: Sample.bmp",
+    ] {
+        let text = format!(
+            "{input}{header}\n[!!]\n!!!!\n[Aegisub Project Garbage]\nVideo File: recording.mkv\n"
+        );
+        let proposal = propose(&text, ConversionFormat::Srt, ConversionPrecision::Exact);
+        let examples = &issue(&proposal, "other_records_removed").examples;
+        assert!(
+            examples
+                .iter()
+                .any(|e| e.detail == "[Aegisub Project Garbage]")
+        );
+        assert!(
+            examples
+                .iter()
+                .any(|e| e.detail == "Video File: recording.mkv")
+        );
+        assert!(!examples.iter().any(|e| e.detail == "[!!]"));
+    }
+}

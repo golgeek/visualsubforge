@@ -80,6 +80,8 @@ pub fn identify(path: &Path) -> Result<MediaIdentity> {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Options {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<vsf_application::conversion::variants::ReleaseRecipe>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<crate::preferences::layout::LayoutPreferences>,
     #[serde(with = "crate::ipc_number::finite")]
     #[specta(type = crate::ipc_number::finite::FiniteF64)]
@@ -108,6 +110,10 @@ pub struct Project {
     pub translation: Option<ProjectContext>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<crate::document::review::ReviewProjectContext>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    timing_groups: Option<crate::document::assignments::TimingGroups>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    subtitle_encoding: Option<crate::document::codecs::SourceEncoding>,
     #[serde(with = "crate::ipc_number::finite")]
     #[specta(type = crate::ipc_number::finite::FiniteF64)]
     pub position_seconds: f64,
@@ -135,7 +141,13 @@ impl Project {
     // Layout is the only v3 feature. Ordinary view saves (including quit) must
     // retain the oldest format that represents the actual project contents.
     fn version_for_save(&self) -> u32 {
-        if self.manual_markers.is_some() {
+        if self.options.release.is_some() {
+            9
+        } else if self.subtitle_encoding.is_some() {
+            8
+        } else if self.timing_groups.is_some() {
+            7
+        } else if self.manual_markers.is_some() {
             6
         } else if self.review.as_ref().is_some_and(|r| r.has_discussion()) {
             5
@@ -152,10 +164,16 @@ impl Project {
 
     fn validate(&self) -> Result<()> {
         self.options.timing.validate()?;
+        if let Some(recipe) = &self.options.release {
+            if self.version < 9 {
+                return Err("Release recipes require project version 9.".into());
+            }
+            recipe.validate()?;
+        }
         if let Some(profile) = &self.options.quality {
             crate::quality_profile::Policy::new(profile.clone(), self.options.timing.clone())?;
         }
-        if !matches!(self.version, 1..=6) {
+        if !matches!(self.version, 1..=9) {
             return Err("Unsupported VSF project version".into());
         }
         if let Some(layout) = &self.options.layout {
@@ -174,6 +192,15 @@ impl Project {
             return Err(
                 "Project media/identity or subtitle-only references are inconsistent".into(),
             );
+        }
+        if self.subtitle_encoding.is_some() && (self.version < 8 || self.subtitle_path.is_none()) {
+            return Err("Saved encoding choices require version 8 and a subtitle file".into());
+        }
+        if let Some(groups) = &self.timing_groups {
+            if self.version < 7 || self.subtitle_path.is_none() {
+                return Err("Timing groups require saved subtitles and project version 7".into());
+            }
+            groups.validate()?;
         }
         if let Some(review) = &self.review {
             if (self.version < 5 && review.has_discussion())
@@ -439,12 +466,20 @@ fn resolve(
         // Opening the project must not touch the active workspace until references validate.
         let bytes = crate::document::read_file(&subtitle)
             .map_err(|detail| ProjectOpenFailure::ReadSubtitles { detail })?;
-        let parsed = vsf_application::subtitle_file::parse_document(
+        if project
+            .subtitle_encoding
+            .as_ref()
+            .is_some_and(|choice| !choice.matches(&bytes))
+        {
+            project.subtitle_encoding = None;
+        }
+        let (parsed, _) = vsf_application::subtitle_file::import_document(
             &bytes,
             project
                 .subtitle_format
                 .as_deref()
                 .or_else(|| subtitle.extension().and_then(|s| s.to_str())),
+            project.subtitle_encoding.as_ref().map(|c| c.codec()),
         )
         .map_err(|e| ProjectOpenFailure::InvalidSubtitles {
             detail: format!("Project subtitles: {e}"),
@@ -872,6 +907,10 @@ pub enum SaveOutcome {
 #[serde(rename_all = "camelCase")]
 pub struct SaveRequest {
     #[serde(default)]
+    layout_only: bool,
+    #[serde(default)]
+    encoding_only: bool,
+    #[serde(default)]
     update_subtitle_reference: bool,
     path: String,
     #[serde(default, with = "crate::ipc_number::optional")]
@@ -919,6 +958,27 @@ fn save(app: &tauri::AppHandle, request: SaveRequest) -> SaveResult<SaveOutcome>
         .map_err(|e| ProjectSaveFailure::Subtitle {
             detail: e.to_string(),
         })?;
+    if request.layout_only || request.encoding_only {
+        if request.layout_only && request.encoding_only {
+            return Err(ProjectSaveFailure::AttachmentChanged);
+        }
+        let patch = if request.layout_only {
+            store::ProjectPatch::Layout(request.workspace.options.layout.map(Box::new))
+        } else {
+            let path = subtitle.ok_or(ProjectSaveFailure::SubtitleChanged)?;
+            let encoding = app
+                .state::<crate::document::Documents>()
+                .confirmed_source(&path)
+                .ok_or(ProjectSaveFailure::SubtitleChanged)?;
+            store::ProjectPatch::Encoding(path, encoding)
+        };
+        let attachment = app.state::<Projects>().patch(
+            &destination,
+            request.token.ok_or(ProjectSaveFailure::AttachmentChanged)?,
+            patch,
+        )?;
+        return Ok(SaveOutcome::Saved { attachment });
+    }
     // Keep the typed save result inside the shared media guard. Only an
     // actual write can advance the scene checkpoint, including on retry.
     with_workspace(
@@ -990,6 +1050,8 @@ fn with_workspace<T>(
         media_identity: identity,
         translation: None,
         review: None,
+        timing_groups: None,
+        subtitle_encoding: None,
         position_seconds: request.position_seconds,
         options: request.options,
         scenes,
@@ -1043,12 +1105,17 @@ impl Projects {
         } else {
             self.require_unattached()?;
         }
-        documents.with_project_subtitle(subtitle, |context, format, translation, review| {
-            let project =
-                project.with_document(destination, context, format, translation, review)?;
-            self.save(destination, token, &project)
-                .map(|attachment| SaveOutcome::Saved { attachment })
-        })
+        documents.with_project_subtitle(
+            subtitle,
+            |context, format, translation, review, timing_groups| {
+                let mut project = project;
+                (project.timing_groups, project.subtitle_encoding) = timing_groups;
+                let project =
+                    project.with_document(destination, context, format, translation, review)?;
+                self.save(destination, token, &project)
+                    .map(|attachment| SaveOutcome::Saved { attachment })
+            },
+        )
     }
 }
 impl Project {
@@ -1164,6 +1231,7 @@ pub(crate) mod tests {
             review: None,
             position_seconds: 12.5,
             options: Options {
+                release: None,
                 layout: None,
                 waveform_start: 10.,
                 waveform_span: 20.,
@@ -1175,6 +1243,8 @@ pub(crate) mod tests {
             },
             scenes: None,
             manual_markers: None,
+            timing_groups: None,
+            subtitle_encoding: None,
             marker_session: None,
             retain_saved_markers: false,
         }
@@ -1365,7 +1435,7 @@ pub(crate) mod tests {
         let mut project = fixture(dir.path());
         let path = dir.path().join("test.vsfproject");
         let write = |p: &Project| fs::write(&path, serde_json::to_vec(p).unwrap()).unwrap();
-        project.version = 7;
+        project.version = u32::MAX;
         write(&project);
         assert!(read(&path).err().unwrap().contains("version"));
         project.version = 1;

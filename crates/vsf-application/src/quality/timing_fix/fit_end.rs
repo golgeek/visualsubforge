@@ -16,6 +16,7 @@ pub enum FitEndLimit {
     Profile,
     EmptyText,
     AmbiguousMarkup,
+    Locked,
     OverlappingCues,
     NeighbourSpeed { number: usize },
 }
@@ -34,6 +35,7 @@ impl FitEndLimit {
             Self::FormatPrecision => "Subtitle format precision or time limit".into(),
             Self::Profile => "Quality profile timing limits".into(),
             Self::EmptyText => "Cue has no readable text".into(),
+            Self::Locked => "Timing is locked for this cue".into(),
             Self::AmbiguousMarkup => "Cue markup or effects need manual timing".into(),
             Self::OverlappingCues => "Overlapping cues need manual timing here".into(),
             Self::NeighbourSpeed { number } => {
@@ -84,17 +86,28 @@ pub fn fit_end(
         limit: None,
         scene_coverage: windows.coverage(),
     };
+    if cue.timing_locked() {
+        result.limit = Some(FitEndLimit::Locked);
+        return Ok(result);
+    }
     if crate::subtitle_markup::retiming_is_ambiguous(cue, context.format) {
         result.limit = Some(FitEndLimit::AmbiguousMarkup);
         return Ok(result);
     }
-    let text = metrics::text_for_format(cue.text(), context.format, || Ok(()))?;
+    let text = metrics::for_algorithm(
+        cue.text(),
+        context.format,
+        context.profile.text_algorithm,
+        || Ok(()),
+    )?;
     if text.empty {
         result.limit = Some(FitEndLimit::EmptyText);
         return Ok(result);
     }
 
-    let mut order: Vec<_> = (0..cues.len()).collect();
+    let mut order: Vec<_> = (0..cues.len())
+        .filter(|&i| cues[i].timing_group() == cue.timing_group())
+        .collect();
     order.sort_by_key(|&index| (cues[index].start(), index));
     let position =
         order.partition_point(|&other| (cues[other].start(), other) < (cue.start(), index));
@@ -321,7 +334,12 @@ fn reading_prior(
     let mut prior = None;
     for &index in &earlier[first..] {
         let cue = &cues[index];
-        let text = metrics::text_for_format(cue.text(), context.format, || Ok(()))?;
+        let text = metrics::for_algorithm(
+            cue.text(),
+            context.format,
+            context.profile.text_algorithm,
+            || Ok(()),
+        )?;
         let end = cue.end().get();
         let start = metrics::reading_floor(context.profile.speed_basis, cue.start().get(), prior);
         prior = Some(ReadingPrior {
@@ -352,7 +370,12 @@ fn worsened_reader(
         if old == new {
             break;
         }
-        let text = metrics::text_for_format(cue.text(), context.format, || Ok(()))?;
+        let text = metrics::for_algorithm(
+            cue.text(),
+            context.format,
+            context.profile.text_algorithm,
+            || Ok(()),
+        )?;
         if Bounds::from_count(text.count, text.empty, profile).worsens_speed(end - old, end - new) {
             return Ok(Some(index + 1));
         }

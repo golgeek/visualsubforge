@@ -12,6 +12,10 @@ use subtitle_formats::{Source, srt};
 use vsf_application::document_save::{SaveError, SaveWarning};
 use vsf_application::subtitle_operations::GroupOperation;
 
+pub(crate) mod assignments;
+pub(crate) mod codecs;
+pub(crate) mod releases;
+use vsf_application::encoding::Decoding;
 mod autosave;
 mod checks;
 mod create_project;
@@ -28,7 +32,7 @@ mod statistics;
 pub(crate) mod translation;
 #[cfg(test)]
 pub(crate) use statistics::ipc_sample as statistics_ipc_sample;
-mod texts;
+pub(crate) mod texts;
 #[cfg(test)]
 pub(crate) use texts::conversion_ipc_samples;
 #[cfg(test)]
@@ -84,6 +88,10 @@ pub enum Rejection {
     OpenFailed(String),
     OpenInput,
     OpenEncoding,
+    OpenTimestamp(u32),
+    ConfirmEncoding,
+    Unrepresentable,
+    SaveTooLarge,
     OpenWorkspaceChanged,
     SaveChangedOnDisk,
     SaveBusy,
@@ -188,6 +196,9 @@ impl CommandError {
     fn save(error: SaveError) -> Self {
         let reason = match &error {
             SaveError::ChangedOnDisk => Rejection::SaveChangedOnDisk,
+            SaveError::ConfirmEncoding => Rejection::ConfirmEncoding,
+            SaveError::TooLarge(_) => Rejection::SaveTooLarge,
+            SaveError::Unrepresentable => Rejection::Unrepresentable,
             SaveError::Busy => Rejection::SaveBusy,
             SaveError::SaveAs(_) => Rejection::SaveAsRequired,
             SaveError::Protected(_) => Rejection::SaveProtected,
@@ -221,6 +232,7 @@ impl CommandError {
 pub struct Documents(Arc<Mutex<Store>>, Arc<RecoveryControl>);
 #[derive(Default)]
 struct Store {
+    release: Option<releases::Review>,
     save_warning: Option<(u64, SaveWarning)>,
     markers: marker_history::History,
     media_only_revision: u64,
@@ -240,6 +252,8 @@ struct Store {
     plugins: plugins::State,
 }
 struct Loaded {
+    decoding: Option<Decoding>,
+    groups: assignments::Baseline,
     editor: Editor<Source>,
     path: Option<PathBuf>,
     // Used to reject overwriting a file changed outside this application.
@@ -259,6 +273,19 @@ struct Loaded {
     rename_all_fields = "camelCase"
 )]
 pub enum Action {
+    ChangeEncoding {
+        change: codecs::EncodingChange,
+    },
+    PlaceCue {
+        #[serde(with = "crate::ipc_number")]
+        #[specta(type = crate::ipc_number::SafeU64)]
+        cue_id: u64,
+        placement: vsf_application::placement::Placement,
+    },
+    AssignGroups {
+        rows: Vec<Option<assignments::TimingAssignment>>,
+        replace_stale: bool,
+    },
     EditStyled {
         #[serde(with = "crate::ipc_number")]
         #[specta(type = crate::ipc_number::SafeU64)]
@@ -346,6 +373,12 @@ pub enum Action {
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
+    decoding: Option<Decoding>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    groups_dirty: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    groups_conflict: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     save_warning: Option<SaveWarning>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     project_rules_dirty: bool,
@@ -376,6 +409,8 @@ pub struct Snapshot {
 #[derive(Serialize, Debug, specta::Type)]
 #[serde(rename_all = "camelCase")]
 struct CueView {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    assignment: Option<assignments::TimingAssignment>,
     #[serde(skip_serializing_if = "Option::is_none")]
     actor: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -408,6 +443,12 @@ struct StyleView {
 
 impl Loaded {
     fn read(path: &Path) -> std::result::Result<Self, CommandError> {
+        Self::read_as(path, None)
+    }
+    fn read_as(
+        path: &Path,
+        reference: Option<&codecs::SourceEncoding>,
+    ) -> std::result::Result<Self, CommandError> {
         let failure = |error: std::io::Error, opening: bool| {
             let message = if opening {
                 format!("Cannot open subtitles: {error}")
@@ -424,23 +465,36 @@ impl Loaded {
         let path = path.canonicalize().map_err(|e| failure(e, true))?;
         let bytes =
             vsf_application::subtitle_file::read_bounded(&path).map_err(|e| failure(e, false))?;
-        let parsed = vsf_application::subtitle_file::parse_document(
+        let (parsed, choice) = vsf_application::subtitle_file::import_detailed(
             &bytes,
             path.extension().and_then(|s| s.to_str()),
+            reference.filter(|r| r.matches(&bytes)).map(|r| r.codec()),
         )
-        .map_err(|message| {
-            // Only recheck encoding on a failed parse. The shared parser owns
-            // format detection and its original diagnostic stays available.
-            let reason = if std::str::from_utf8(&bytes).is_err() {
-                Rejection::OpenEncoding
-            } else {
-                Rejection::OpenInput
+        .map_err(|error| {
+            use subtitle_formats::Error;
+            use vsf_application::subtitle_file::ImportError;
+            let reason = match &error {
+                ImportError::Encoding(_) => Rejection::OpenEncoding,
+                ImportError::Format(Error::SrtLine { line, source })
+                    if matches!(
+                        source.as_ref(),
+                        Error::InvalidSrtTimestamp { .. }
+                            | Error::SrtTimestampComponent { .. }
+                            | Error::InvalidTimestampNumber
+                    ) =>
+                {
+                    Rejection::OpenTimestamp(*line as u32)
+                }
+                _ => Rejection::OpenInput,
             };
-            CommandError::refusal(reason, message)
+            CommandError::refusal(reason, error.message())
         })?;
         Ok(Self {
+            decoding: (parsed.source.format() != subtitle_formats::Format::WebVtt)
+                .then_some(choice),
             editor: Editor::with_properties(parsed.document, parsed.source),
             path: Some(path),
+            groups: Default::default(),
             saved_bytes: bytes,
             recovered: false,
             resynced: false,
@@ -481,13 +535,17 @@ impl Loaded {
             resynced: &mut self.resynced,
         };
         if new_file {
-            session
-                .save_new_detailed(
-                    revision,
-                    destination.ok_or(SaveError::SaveAs("Choose a companion filename"))?,
-                    protected,
-                )
-                .map(|_| None)
+            session.save_new_detailed(
+                revision,
+                destination.ok_or(SaveError::SaveAs("Choose a companion filename"))?,
+                protected,
+            )?;
+            if self.decoding.is_some() {
+                self.decoding = Some(Decoding::default())
+            }
+            Ok(None)
+        } else if let Some(input) = self.decoding {
+            session.save_encoded(revision, destination, protected, input, false)
         } else {
             session.save_detailed(revision, destination, protected)
         }
@@ -549,6 +607,9 @@ impl Store {
                 .as_ref()
                 .filter(|(g, _)| *g == self.generation)
                 .map(|(_, warning)| warning.clone()),
+            decoding: loaded.and_then(|d| d.decoding),
+            groups_dirty: loaded.is_some_and(Loaded::groups_dirty),
+            groups_conflict: loaded.is_some_and(|d| d.groups.conflict),
             project_rules_dirty: self.quality.unsaved_project_baseline().is_some(),
             translation: self.translation_summary(),
             suggested_save_path: extracted_from
@@ -595,6 +656,7 @@ impl Store {
                     .cues()
                     .iter()
                     .map(|c| CueView {
+                        assignment: c.assignment().map(Into::into),
                         actor: c.metadata().and_then(|m| m.actor()).map(str::to_owned),
                         style: c.metadata().and_then(|m| m.style_name()).map(str::to_owned),
                         id: c.id().0,
@@ -691,12 +753,17 @@ impl Store {
                     let message = failure.to_string();
                     CommandError::refusal(Rejection::Recovery(failure), message)
                 })?;
+            let saved_bytes = record
+                .original_bytes()
+                .map_err(|e| CommandError::rejected(e.to_string()))?;
             self.loaded = Some(Loaded {
+                decoding: record.decoding,
+                groups: assignments::Baseline::recovered(&parsed.document),
                 editor: Editor::with_properties(parsed.document, parsed.source),
                 path: record.source_path.map(|path| {
                     save_path(Path::new(&path)).unwrap_or_else(|_| PathBuf::from(path))
                 }),
-                saved_bytes: record.saved_srt.into_bytes(),
+                saved_bytes,
                 recovered: true,
                 resynced: record.resynced,
                 translation,
@@ -716,6 +783,29 @@ impl Store {
         text_session: Option<String>,
     ) -> std::result::Result<Snapshot, CommandError> {
         match action {
+            Action::ChangeEncoding { change } => self.encoding_change(change, revision)?,
+            Action::PlaceCue { cue_id, placement } => {
+                let loaded = self.loaded_mut()?;
+                let cue = loaded
+                    .editor
+                    .document()
+                    .cues()
+                    .iter()
+                    .find(|c| c.id() == CueId(cue_id))
+                    .ok_or_else(|| {
+                        CommandError::refusal(Rejection::MissingCue, "Cue no longer exists")
+                    })?;
+                let edit = vsf_application::placement::edit(loaded.source(), cue, placement)?;
+                loaded.apply_edit(revision, edit)?;
+            }
+            Action::AssignGroups {
+                rows,
+                replace_stale,
+            } => {
+                self.loaded_mut()?
+                    .assign_groups(revision, rows, replace_stale)?;
+                self.invalidate_checks();
+            }
             Action::EditStyled {
                 cue_id,
                 start_ms,
@@ -800,8 +890,10 @@ impl Store {
                 let mut untitled = if self.loaded.is_none() {
                     let parsed = srt::parse("").map_err(String::from)?;
                     Some(Loaded {
+                        decoding: None,
                         editor: Editor::with_properties(parsed.document, parsed.source.into()),
                         path: None,
+                        groups: Default::default(),
                         saved_bytes: Vec::new(),
                         recovered: false,
                         resynced: false,
@@ -916,7 +1008,10 @@ impl Store {
         }
         if !discard
             && self.loaded.as_ref().is_some_and(|d| {
-                d.subtitle_dirty() || (d.translation.dirty || d.review.reference.dirty)
+                d.subtitle_dirty()
+                    || d.groups_dirty()
+                    || d.translation.dirty
+                    || d.review.reference.dirty
             })
         {
             return Err("Save or explicitly discard subtitle changes first".into());
@@ -1044,6 +1139,20 @@ impl Documents {
         text_session: Option<String>,
     ) -> std::result::Result<Snapshot, CommandError> {
         if text_session.is_none()
+            && let Action::ChangeEncoding {
+                change:
+                    codecs::EncodingChange::Project {
+                        path,
+                        discard,
+                        encoding,
+                    },
+            } = action
+        {
+            return self.open_with(generation, revision, discard, || {
+                Loaded::read_as(Path::new(&path), Some(&encoding))
+            });
+        }
+        if text_session.is_none()
             && let Action::Open { path, discard } = action
         {
             return self.open_with(generation, revision, discard, || {
@@ -1065,6 +1174,7 @@ impl Documents {
 // editor revision. Recovery publication and proposal acceptance recheck all fields.
 #[derive(Clone, PartialEq, Eq)]
 struct CheckpointKey {
+    decoding: Option<Decoding>,
     saved_state: u64,
     generation: u64,
     revision: u64,
@@ -1102,11 +1212,15 @@ impl Store {
     }
     fn checkpoint_key(&self) -> CheckpointKey {
         CheckpointKey {
+            decoding: self.loaded.as_ref().and_then(|d| d.decoding),
             saved_state: self.loaded.as_ref().map_or(0, |d| d.editor.saved_state()),
             generation: self.generation,
             revision: self.revision(),
             dirty: self.loaded.as_ref().is_some_and(|d| {
-                d.subtitle_dirty() || (d.translation.dirty || d.review.reference.dirty)
+                d.subtitle_dirty()
+                    || d.groups_dirty()
+                    || d.translation.dirty
+                    || d.review.reference.dirty
             }),
             path: self.loaded.as_ref().and_then(|d| d.path.clone()),
             resynced: self.loaded.as_ref().is_some_and(|d| d.resynced),
@@ -1348,14 +1462,17 @@ mod tests {
         let version = (draft.generation, draft.revision);
         use crate::project::{ProjectSaveFailure, create::CreateFailure};
         assert!(matches!(
-            documents.create_project((version.0, version.1 + 1), None, &targets, |_, _, _, _| Ok(
-                ()
-            )),
+            documents.create_project(
+                (version.0, version.1 + 1),
+                None,
+                &targets,
+                |_, _, _, _, _| Ok(())
+            ),
             Err(CreateFailure::DocumentChanged)
         ));
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
         let partial = documents
-            .create_project(version, None, &targets, |_, _, _, _| {
+            .create_project(version, None, &targets, |_, _, _, _, _| {
                 Err::<(), _>(ProjectSaveFailure::Busy)
             })
             .unwrap();
@@ -1371,7 +1488,7 @@ mod tests {
         fs::write(path, b"external edit").unwrap();
         let retry = Targets::new(dir.path(), "work.vsfproject", None).unwrap();
         let result = documents
-            .create_project(version, Some(path), &retry, |_, _, _, _| {
+            .create_project(version, Some(path), &retry, |_, _, _, _, _| {
                 crate::atomic_file::prepare(&retry.project, b"project")?.commit_new()?;
                 Ok(())
             })

@@ -1,5 +1,6 @@
 //! Recovery files are separate from originals. A session lease excludes live
 //! writers across processes; atomic replacement preserves the previous record.
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File},
@@ -7,6 +8,7 @@ use std::{
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
+use vsf_application::encoding::{Codec, Decoding};
 
 pub(crate) type Result<T> = std::result::Result<T, RecoveryFailure>;
 
@@ -57,6 +59,10 @@ pub(crate) struct Record {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extracted_from: Option<vsf_application::subtitle_extraction::Provenance>,
     pub source_path: Option<String>,
+    // Version 10 stores the original baseline as base64 for non-UTF-8
+    // encodings. Accepted text stays Unicode, including unencodable edits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decoding: Option<Decoding>,
     pub saved_srt: String,
     pub accepted_srt: String,
     pub generation: u64,
@@ -74,6 +80,8 @@ pub(crate) struct Record {
     translation: Option<crate::document::translation::Stored>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     review: Option<crate::document::review::Stored>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    groups: Option<crate::document::assignments::TimingGroups>,
 }
 impl Record {
     #[cfg(test)]
@@ -117,6 +125,8 @@ impl Record {
             translation: None,
             extracted_from: None,
             review: None,
+            groups: None,
+            decoding: None,
             captured_ms: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_err(|e| e.to_string())?
@@ -147,6 +157,46 @@ impl Record {
         self.extracted_from = provenance;
     }
 
+    pub(crate) fn encode_baseline(bytes: Vec<u8>, decoding: Option<Decoding>) -> Result<String> {
+        if decoding.is_some_and(|choice| choice.codec != Codec::Utf8) {
+            Ok(STANDARD.encode(bytes))
+        } else {
+            String::from_utf8(bytes).map_err(|e| e.to_string().into())
+        }
+    }
+    pub(crate) fn original_bytes(&self) -> Result<Vec<u8>> {
+        if self
+            .decoding
+            .is_some_and(|choice| choice.codec != Codec::Utf8)
+        {
+            if self.saved_srt.len() > vsf_application::srt_limits::MAX_BYTES * 2 {
+                return Err(RecoveryFailure::TooLarge);
+            }
+            STANDARD
+                .decode(&self.saved_srt)
+                .map_err(|e| e.to_string().into())
+        } else {
+            Ok(self.saved_srt.as_bytes().to_vec())
+        }
+    }
+    pub(crate) fn set_decoding(&mut self, choice: Option<Decoding>) {
+        if let Some(choice) = choice
+            && choice.codec != Codec::Utf8
+        {
+            self.version = 10;
+            self.decoding = Some(choice);
+        }
+    }
+    pub(crate) fn set_groups(&mut self, document: &subtitle_core::Document) {
+        self.groups = crate::document::assignments::TimingGroups::capture(
+            document,
+            self.accepted_srt.as_bytes(),
+        );
+        if self.groups.is_some() {
+            self.version = self.version.max(9);
+        }
+    }
+
     pub(crate) fn set_review(&mut self, review: Option<crate::document::review::Stored>) {
         if review.is_some() {
             self.version =
@@ -168,7 +218,9 @@ impl Record {
         crate::document::translation::Context,
         crate::document::review::Context,
     )> {
-        if !matches!(self.version, 1..=8)
+        if !matches!(self.version, 1..=10)
+            || (self.version == 10) != self.decoding.is_some()
+            || (self.version < 9 && self.groups.is_some())
             || (self.version < 3 && self.resynced)
             || (self.version < 4 && self.format.is_some())
             || (self.version < 5 && self.translation.is_some())
@@ -201,14 +253,25 @@ impl Record {
             }
             _ => {}
         }
-        vsf_application::subtitle_file::parse_document(
-            self.saved_srt.as_bytes(),
-            Some(self.format_extension()),
-        )?;
-        let parsed = vsf_application::subtitle_file::parse_document(
+        if let Some(choice) = self.decoding {
+            vsf_application::subtitle_file::import_document(
+                &self.original_bytes()?,
+                Some(self.format_extension()),
+                Some(choice.codec),
+            )?;
+        } else {
+            vsf_application::subtitle_file::parse_document(
+                self.saved_srt.as_bytes(),
+                Some(self.format_extension()),
+            )?;
+        }
+        let mut parsed = vsf_application::subtitle_file::parse_document(
             self.accepted_srt.as_bytes(),
             Some(self.format_extension()),
         )?;
+        if let Some(groups) = &self.groups {
+            parsed.document = groups.restore(&parsed.document, self.accepted_srt.as_bytes())?;
+        }
         let translation = self
             .translation
             .as_ref()
@@ -908,4 +971,47 @@ mod tests {
         );
         assert_eq!(fs::read(snapshot_path).unwrap(), before);
     }
+}
+
+#[test]
+fn recovery_rejects_mismatched_timing_groups() {
+    let text = "1\n00:00:00,000 --> 00:00:03,000\nStation\n\n";
+    let parsed =
+        vsf_application::subtitle_file::parse_document(text.as_bytes(), Some("srt")).unwrap();
+    let assignment = subtitle_core::Assignment {
+        role: subtitle_core::Role::Sign,
+        group: 2.try_into().unwrap(),
+        locked: true,
+    };
+    let grouped = subtitle_core::Document::new(vec![
+        parsed.document.cues()[0]
+            .clone()
+            .with_assignment(Some(assignment)),
+    ])
+    .unwrap();
+    let mut record = Record::new(None, text.into(), text.into(), 1, 1).unwrap();
+    record.set_groups(&grouped);
+    assert_eq!(record.version, 9);
+    assert_eq!(record.validate().unwrap().0.document, grouped);
+    record.accepted_srt = text.replace("Station", "Elsewhere");
+    assert!(record.validate().is_err());
+}
+
+#[test]
+fn legacy_baseline_survives_recovery_separately_from_unicode_edits() {
+    let source = "1\n00:00:00,000 --> 00:00:02,000\nCafé — 5 €\n\n";
+    let edited = source.replace("Café — 5 €", "東京");
+    let bytes = Codec::Western.encode(source).unwrap();
+    let choice = Some(Decoding::confirmed(Codec::Western));
+    let baseline = Record::encode_baseline(bytes.clone(), choice).unwrap();
+    let mut record = Record::new(None, baseline, edited, 1, 1).unwrap();
+    record.set_decoding(choice);
+    let mut record: Record = serde_json::from_slice(&serde_json::to_vec(&record).unwrap()).unwrap();
+    assert_eq!(record.original_bytes().unwrap(), bytes);
+    assert_eq!(
+        record.validate().unwrap().0.document.cues()[0].text(),
+        "東京"
+    );
+    record.saved_srt.push('!');
+    assert!(record.validate().is_err());
 }

@@ -177,6 +177,14 @@ export async function workspaceLayouts({
         ) - 16,
       available: innerHeight - 60 - 16,
       viewport: [innerWidth, innerHeight],
+      controls: Object.fromEntries(
+        ['.editorbar', '.editorfooter', '.quality-readout', '.transport'].map(
+          (selector) => [
+            selector,
+            document.querySelector(selector)?.getBoundingClientRect().height,
+          ],
+        ),
+      ),
     }));
     const constrained = budget.required > budget.available + 1;
     const source = await browser.$('[data-panel="waveform"]');

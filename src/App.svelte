@@ -21,6 +21,14 @@
   import { Appearance } from './lib/ui/appearance';
   import { timingFamily } from './lib/quality/quality-display';
   import { CueFixes } from './lib/quality/cue-fixes.svelte';
+  import MotionDialog from './lib/authoring/MotionDialog.svelte';
+  import LyricsDialog from './lib/authoring/LyricsDialog.svelte';
+  import BlockDialog from './lib/authoring/BlockDialog.svelte';
+  import ReleaseDialog from './lib/authoring/ReleaseDialog.svelte';
+  import EncodingDialog from './lib/authoring/EncodingDialog.svelte';
+  import PlacementDialog from './lib/authoring/PlacementDialog.svelte';
+  import SelectionDialog from './lib/authoring/SelectionDialog.svelte';
+  import TimingGroups from './lib/quality/TimingGroups.svelte';
   import CueIssuesDialog from './lib/quality/CueIssuesDialog.svelte';
   import ColumnChooser from './lib/cues/ColumnChooser.svelte';
   import LayoutPicker from './lib/layout/LayoutPicker.svelte';
@@ -85,7 +93,11 @@
   import WorkspaceFooter from './lib/workspace/WorkspaceFooter.svelte';
   import WorkspaceToolbar from './lib/workspace/WorkspaceToolbar.svelte';
   import { runFileAction } from './lib/workspace/workspace-file-actions';
-  import { runMediaAction, seekMedia } from './lib/media/media-actions';
+  import {
+    commandMedia,
+    runMediaAction,
+    seekMedia,
+  } from './lib/media/media-actions';
   import { runCueAction, formatCueText } from './lib/cues/cue-actions';
   import { runViewAction } from './lib/workspace/view-actions';
   import {
@@ -384,6 +396,11 @@
       () => confirmation!.showModal(),
       (timing) => preferences.restoreTiming(timing),
       () => review.drafts.size,
+      {
+        dirty: (): boolean => projects.releaseDirty,
+        saveSubtitles: (): Promise<boolean> => projects.saveSubtitles(false),
+        discard: (): void => projects.discardRelease(),
+      },
     ),
   );
 
@@ -632,6 +649,10 @@
       restoreScenes: (session, generation) =>
         scenes.restore(session, generation),
       markersDirty: () => !!markers.status?.dirty,
+      reviewEncoding: async (): Promise<void> => {
+        workspace.notice = interfaceText().t('workspace:confirmEncoding');
+        await workspaceModal.open('encoding');
+      },
       refreshMarkers: (attaching) => markers.refresh(attaching),
       protect: unsaved.protect,
       createProject: (prompt) => createDecision.request(prompt),
@@ -1169,6 +1190,61 @@
       case 'pasteCues':
       case 'pasteCuesAtCursor':
         return clipboard.run(action);
+      case 'exportVariants':
+      case 'placeSubtitle':
+      case 'editMotion':
+      case 'editLyrics':
+      case 'importSequence': {
+        if (cueEditing.composing || cueEditing.discarding) return;
+        const kind = (
+          {
+            exportVariants: 'variants',
+            placeSubtitle: 'placement',
+            editMotion: 'motion',
+            editLyrics: 'lyrics',
+            importSequence: 'block',
+          } as const
+        )[action];
+        gestures.cancelHeld();
+        return workspace
+          .task(async () => {
+            const id = subtitles.selected;
+            if (!(await subtitles.apply()) || subtitles.dirty) return;
+            const doc = subtitles.snapshot;
+            if (!doc.loaded || doc.format?.name === 'vtt') return;
+            if (kind === 'variants') {
+              if (doc.cues.length) await workspaceModal.open(kind);
+              return;
+            }
+            if (
+              kind === 'placement'
+                ? media.pending || status.seeking
+                : doc.format?.name !== 'ass'
+            )
+              return;
+            if (
+              kind !== 'block' &&
+              (!subtitles.cue || subtitles.selected !== id)
+            )
+              return;
+            if (
+              status.loaded &&
+              !status.paused &&
+              !(await commandMedia(mediaActions, {
+                kind: 'pause',
+                paused: true,
+              }))
+            )
+              return;
+            if (
+              subtitles.snapshot === doc &&
+              subtitles.selected === id &&
+              !subtitles.dirty
+            )
+              await workspaceModal.open(kind);
+          })
+          .then(() => {});
+      }
       case 'extractSubtitles':
         return workspace.task(() => extraction.open()).then(() => {});
       case 'closeSubtitles':
@@ -1793,6 +1869,11 @@
             >
               {#snippet issues(navigate)}
                 <ProblemsPanel
+                  ongroups={() => {
+                    if (doc.cues.length)
+                      void workspaceModal.open('timingGroups');
+                  }}
+                  groupConflict={!!doc.groupsConflict}
                   onfixtiming={() => void dialogs.openTimingReview('all')}
                   fixes={cueFixes}
                   blockFix={subtitles.dirty}
@@ -1823,6 +1904,7 @@
               session={translation}
               disabled={!workspace.canAct}
               onload={(copy) => void reference.run(copy ? 'copy' : 'attach')}
+              onencoding={() => void reference.run('encoding')}
               onoffset={(offset) => void reference.run('offset', offset)}
               ondetach={() => void reference.run('detach')}
               onclose={() => (view.translationOpen = false)}
@@ -1873,6 +1955,16 @@
           reviewIssue: reviewCueIssue,
           fixCurrentCue: () => fixCurrentCue('editor'),
           openAuthoring: (kind: AuthoringModal) => dialogs.openAuthoring(kind),
+          chooseEncoding: () =>
+            void workspace.task(async () => {
+              if (
+                (await subtitles.apply()) &&
+                !subtitles.dirty &&
+                subtitles.snapshot.decoding
+              )
+                await workspaceModal.open('encoding');
+            }),
+          formatSelection: () => void workspaceModal.open('selection'),
           formatText: (style) =>
             formatCueText(
               {
@@ -1889,6 +1981,128 @@
   </div>
   <FontDiagnostics {media} />
   <TooltipLayer owner={tooltips} context={actionContext} />
+  {#if workspaceModal.identity === 'motion' && subtitles.cue}
+    <MotionDialog
+      {doc}
+      cue={subtitles.cue}
+      {status}
+      settled={media.settledPosition}
+      cuts={scenes.sceneCuts}
+      onseek={(seconds) =>
+        commandMedia(mediaActions, { kind: 'seek', seconds })}
+      onapply={(version, id, motion, links) =>
+        subtitles.applyMotion(version, id, motion, links)}
+      onclose={() => workspaceModal.close()}
+    />
+  {/if}
+  {#if workspaceModal.identity === 'lyrics' && subtitles.cue}
+    <LyricsDialog
+      waveformGeneration={timeline.wave &&
+      !timeline.wave.running &&
+      !timeline.wave.error
+        ? timeline.wave.generation
+        : null}
+      {doc}
+      cue={subtitles.cue}
+      {status}
+      settled={media.settledPosition}
+      oncommand={(action) => commandMedia(mediaActions, action)}
+      onapply={(version, cue, text) =>
+        subtitles.command(
+          {
+            kind: 'edit',
+            cueId: cue.id,
+            startMs: cue.startMs,
+            endMs: cue.endMs,
+            text,
+          },
+          { version },
+        )}
+      onclose={() => workspaceModal.close()}
+    />
+  {/if}
+  {#if workspaceModal.identity === 'block'}
+    <BlockDialog
+      {doc}
+      {status}
+      settled={media.settledPosition}
+      cuts={scenes.sceneCuts}
+      onseek={(seconds) =>
+        commandMedia(mediaActions, { kind: 'seek', seconds })}
+      onaccept={(id, version, keep) => subtitles.acceptBlock(id, version, keep)}
+      onclose={() => workspaceModal.close()}
+    />
+  {/if}
+  {#if workspaceModal.identity === 'variants'}
+    <ReleaseDialog
+      {doc}
+      selected={subtitles.selected}
+      saved={projects.release ?? null}
+      projectPath={projects.path || undefined}
+      onremember={projects.path
+        ? (recipe) => {
+            if (projects.path) projects.release = recipe;
+          }
+        : undefined}
+      onclose={() => workspaceModal.close()}
+    />
+  {/if}
+  {#if workspaceModal.identity === 'encoding' && doc.decoding}
+    <EncodingDialog
+      {doc}
+      onchange={(version, change) =>
+        subtitles.command(
+          { kind: 'changeEncoding', change },
+          { version, preserveDraft: change.kind === 'confirm' },
+        )}
+      onclose={() => workspaceModal.close()}
+    />
+  {/if}
+  {#if workspaceModal.identity === 'placement' && subtitles.selected !== null}
+    <PlacementDialog
+      {doc}
+      selected={subtitles.selected}
+      {status}
+      onapply={(version, cueId, placement) =>
+        subtitles.command({ kind: 'placeCue', cueId, placement }, { version })}
+      onclose={() => workspaceModal.close()}
+    />
+  {/if}
+  {#if workspaceModal.identity === 'selection' && textEditor && subtitles.cue}
+    <SelectionDialog
+      {subtitles}
+      editor={textEditor}
+      onclose={() => workspaceModal.close()}
+    />
+  {/if}
+  {#if workspaceModal.identity === 'timingGroups' && doc.cues.length}
+    <TimingGroups
+      {doc}
+      selected={subtitles.selected}
+      playhead={status.loaded && status.positionSeconds !== null
+        ? Math.floor(status.positionSeconds * 1000)
+        : null}
+      frameRate={status.loaded ? status.nominalFrameRate : null}
+      onapply={(target, rows) =>
+        subtitles.command(
+          { kind: 'assignGroups', rows, replaceStale: !!target.groupsConflict },
+          { version: target, preserveDraft: true },
+        )}
+      onclose={() => workspaceModal.close()}
+      onjump={async (target, id, start, end) => {
+        await workspaceModal.close();
+        if (
+          subtitles.snapshot !== target ||
+          !(await navigation.selectCue(id, 'replace', target)) ||
+          subtitles.snapshot !== target
+        )
+          return;
+        timeline.selectRange([start / 1000, end / 1000]);
+        timeline.frameCue({ id, startMs: start, endMs: end, text: '' });
+        if (status.loaded) await seekMedia(mediaActions, start / 1000);
+      }}
+    />
+  {/if}
   {#if workspaceModal.identity === 'cueIssues'}<CueIssuesDialog
       {quality}
       cueId={subtitles.selected}

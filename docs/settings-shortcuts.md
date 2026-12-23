@@ -7,6 +7,20 @@ read-only; Quality, Language and Advanced offer **Customize a copy**. Custom
 profiles remain editable after reopening Settings and retain their identity.
 Plugins are available from Review → Subtitle Plugins.
 
+In development builds, **Advanced → Text counting** offers **Visible text**
+for styled scripts. Keep **Source (VSS)** for historical results. The
+[episode tools](episode-release.md) use local keys while their controls have
+focus. Use the command palette or shortcut settings to find Export Variants,
+Place Subtitle, Motion and Clip, Time Lyrics and Import ASS Sequence.
+The cue editor’s Tools menu supports arrow keys and first-letter navigation.
+Press Enter or Space to launch an action or Escape to return to Tools.
+
+In Place, use 1–9 like a number pad outside input fields. For example, 7
+selects top left. Change each key under **Anchor shortcuts**. Selecting
+a key already in use swaps the two assignments. The keys are saved on this
+device. Use arrows to nudge the point, Shift with an arrow for a grid step,
+and Escape to cancel. In Time lyrics press T during playback outside text fields.
+
 Editing includes **Zoom waveform to the selected cue**, enabled by default.
 Double-clicking a list row frames the cue. With zoom enabled the view spans
 1.2 times the greater of ten seconds and the cue duration, limited by the media

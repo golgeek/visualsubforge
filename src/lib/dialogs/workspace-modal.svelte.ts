@@ -16,6 +16,14 @@ export type WorkspaceModalIdentity =
   | 'arrange'
   | 'columns'
   | 'cueIssues'
+  | 'motion'
+  | 'lyrics'
+  | 'block'
+  | 'variants'
+  | 'encoding'
+  | 'placement'
+  | 'selection'
+  | 'timingGroups'
   | 'text';
 
 type RestoreFocus = () => void | Promise<void>;

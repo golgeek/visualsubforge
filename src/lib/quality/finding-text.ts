@@ -33,6 +33,7 @@ export function expectedText(
           left: limit.value.leftMs,
           right: limit.value.rightMs,
         });
+      case 'reviewText':
       case 'nonempty':
       case 'disjoint':
       case 'finiteCps':
@@ -121,6 +122,7 @@ export function explanationText(finding: Finding, text = english) {
             ? 'findings:why_preferred'
             : 'findings:why_line_length',
         );
+      case 'text_coverage':
       case 'empty':
       case 'duration_short':
       case 'duration_long':

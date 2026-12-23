@@ -7,6 +7,7 @@ export type UnsavedChoice = 'save' | 'saveSubtitles' | 'discard' | 'cancel';
 export type ReplacementScope = 'media' | 'replace' | 'quit';
 export type UnsavedScope = {
   review: boolean;
+  release: boolean;
   markers: boolean;
   mediaOnly: boolean;
   unsent: number;
@@ -25,9 +26,14 @@ export class UnsavedChanges {
     private show: () => void,
     private restoreTiming: (timing: TimingSettings) => void,
     private countUnsent: () => number,
+    private recipe: {
+      dirty(): boolean;
+      discard(): void;
+      saveSubtitles(): Promise<boolean>;
+    },
   ) {}
   private saveSubtitles = async () => {
-    const saved = await this.subtitles.save(false);
+    const saved = await this.recipe.saveSubtitles();
     if (saved)
       this.workspace.notice = interfaceText().t('project:subtitleSuccess');
     return saved;
@@ -47,9 +53,12 @@ export class UnsavedChanges {
       this.subtitles.snapshot.dirty ||
       this.subtitles.dirty ||
       this.subtitles.snapshot.projectRulesDirty ||
+      this.subtitles.snapshot.groupsDirty ||
       this.subtitles.snapshot.translation?.dirty ||
       this.subtitles.snapshot.review?.dirty;
-    if (!unsent && !hasChanges) return 'continue';
+    const release = this.recipe.dirty();
+    if (!unsent && !hasChanges && (!release || scope === 'quit'))
+      return 'continue';
     // Capture what Discard means before asking. The project can survive a
     // subtitle switch, so its rules must actually return to the saved baseline.
     const rules = this.subtitles.snapshot.projectRulesDirty
@@ -59,10 +68,11 @@ export class UnsavedChanges {
     const choice = await this.decision.ask(() => {
       this.decision.payload = {
         review,
+        release,
         markers,
         mediaOnly,
         unsent,
-        unsentOnly: !hasChanges,
+        unsentOnly: !hasChanges && !release,
       };
       this.show();
     });
@@ -83,12 +93,15 @@ export class UnsavedChanges {
         return 'cancel';
       this.restoreTiming(timing);
     }
+    if (choice === 'discard' && release) this.recipe.discard();
     if (choice !== 'save') return choice;
     const project =
       scope === 'quit' ||
+      release ||
       review ||
       markers ||
       this.subtitles.snapshot.projectRulesDirty ||
+      this.subtitles.snapshot.groupsDirty ||
       this.subtitles.snapshot.translation?.dirty ||
       this.subtitles.snapshot.review?.dirty;
     return { save: project ? saveContext : this.saveSubtitles };

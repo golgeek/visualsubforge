@@ -1,6 +1,16 @@
 //! Shared text encoding for native presentation and deliberate format conversion.
 //! This does not change accepted text or imply that all players support ASS in SRT.
 
+// A physical line break terminates an incomplete SRT override. On failure
+// consume the whole literal prefix in one step, even for many openers.
+pub(crate) fn override_end(rest: &str) -> Result<usize, usize> {
+    match rest.find(['}', '\n', '\r']) {
+        Some(end) if rest.as_bytes()[end] == b'}' => Ok(end),
+        Some(end) => Err(end + 1),
+        None => Err(rest.len()),
+    }
+}
+
 pub fn has_markup(text: &str) -> bool {
     let bytes = text.as_bytes();
     let mut at = 0;
@@ -8,7 +18,10 @@ pub fn has_markup(text: &str) -> bool {
         if bytes[at..].starts_with(b"\\{") {
             at += 2;
         } else if bytes[at..].starts_with(b"{\\") {
-            return text[at + 2..].contains('}');
+            match override_end(&text[at..]) {
+                Ok(_) => return true,
+                Err(length) => at += length,
+            }
         } else {
             at += 1;
         }
@@ -47,22 +60,24 @@ fn convert(text: &str, html: bool) -> (String, bool) {
             continue;
         }
         if rest.starts_with("{\\") {
-            let Some(end) = rest.find('}') else {
-                // Preserve an incomplete block literally, including its escapes.
-                // Repeated unmatched openers require only this one scan.
-                for c in rest.chars() {
-                    match c {
-                        '{' | '}' => {
-                            out.push('\\');
-                            out.push(c);
+            let end = match override_end(rest) {
+                Ok(end) => end,
+                Err(length) => {
+                    for c in rest[..length].chars() {
+                        match c {
+                            '{' | '}' => {
+                                out.push('\\');
+                                out.push(c);
+                            }
+                            '\\' => out.push_str("\\\u{2060}"),
+                            '\n' => out.push_str("\\N"),
+                            '\r' => {}
+                            _ => out.push(c),
                         }
-                        '\\' => out.push_str("\\\u{2060}"),
-                        '\n' => out.push_str("\\N"),
-                        '\r' => {}
-                        _ => out.push(c),
                     }
+                    rest = &rest[length..];
+                    continue;
                 }
-                break;
             };
             // Keep all override syntax for libass, including SSA alignment,
             // transforms, karaoke and drawing. Do not interpret HTML inside it.

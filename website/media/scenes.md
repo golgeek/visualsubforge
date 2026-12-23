@@ -88,6 +88,10 @@ The two dialogue overrides supply text through the fixture data before render.
 
 | Name | Route and viewport | Interaction and framing |
 | --- | --- | --- |
+| rich-selection | `selection/?language=en`, 1160×1040 | Keep West selected, choose Font family, enter Noto Sans and wait for Available locally. Capture the dialog. |
+| rich-placement | `placement/?language=en`, 1160×1040 | Enable extended SRT, choose Bottom right, keep Anchor shortcuts collapsed and set X to 360 and Y to 270. Capture the dialog. |
+| rich-motion | `motion/?language=en`, 1160×1040 | Check Rectangular clip, set X2 to 420, Rotation Z to 7.5 and Tilt X to 15. Check the shadow and review boxes. Capture the dialog. |
+| rich-variants | `variants/?language=en`, 1160×1040 | Choose Browse and Review files. Wait for Write files to enable. Capture the dialog. |
 | vss-import | `plugins/?vssFolder`, 1024×740 | Before choosing Import VSS folder, set `windows1252` in the modeled `plugin_inspect` reply to `["common/common.js", "line.js"]` and provide `utf8Only` fingerprints for the other three entries. Check Read as Windows-1252 and expand the shared scripts list. Capture the review section with 12 px around it. |
 | vss-gestures | `plugins/?vssFolder`, 816×800 | Return only General actions from the modeled folder scan. For Run checker, return its fingerprint and the three actions `OnSplitSubtitle`, `OnRangeStartDblClick` and `OnRangeStopDblClick` in the general report. Expand Timing gestures, select General actions for all three and check Apply directly without preview only for Double-click start. Capture `details.handlers` with 12 px on each side and 8 px above and below. |
 | first-cue | `extraction/?firstCue=tracks`, 1560×720 | Open the video, wait for the waveform and drag from 2.4 to 6.4 seconds. Include the ruler, marked range, playback controls through Timing and empty list actions. |

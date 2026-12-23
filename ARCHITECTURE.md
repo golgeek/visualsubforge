@@ -373,6 +373,19 @@ project save prompt. Subtitle history stays independent. The Settings epoch reje
 so saving appearance or inactive defaults retains a valid report.
 The frontend and analysis workers do not own the live accepted editor.
 
+A cue may carry a project role, timing group and automated repair lock.
+Assignment steps change the editor history position while retaining the
+subtitle content identity and render revision. An annotation-only Undo leaves
+the native subtitle track alone. Splits inherit assignments and merges require
+matching assignments. The project binds assignments in document order to
+the saved subtitle digest. Recovery uses its own accepted bytes. The desktop
+keeps stale mappings out of timing checks and requires explicit replacement
+before saving over them. The quality engine scans each group chronologically
+with a separate reading floor and overlap frontier. Original indices still
+identify findings, repair dependencies and edits. The frontend holds a draft
+only while the dialog is mounted. It scans shared intervals independently
+of group membership for visual review.
+
 `Editor<Source>` owns cues, immutable format properties, revision and undo/redo
 history. Cue IDs remain stable independently of table position. Each operation
 records one step with its changed document properties and cue spans. Retiming,
@@ -1603,3 +1616,202 @@ For a VSS split preview, the application retains the original document
 and inserts a provisional pair into the helper snapshot. It validates both
 results and checks the original again at acceptance. A single structural
 edit retains the left ID and lets the editor allocate a fresh right ID.
+
+## Reading styled text
+
+The application’s optional `text::reading::Reading` view borrows one cue and
+maps visible UTF-8 ranges back to complete source ranges. A selection spans
+whole grapheme clusters. Its source envelope can contain protected tags,
+so callers must distinguish a range for inspection from an editable span.
+Named resets identify the style from which unset properties inherit. Drawing
+commands and lyric timing stay in the source while the reading view exposes
+only words. The existing text tools retain their conservative protection for
+complex markup. The reading view is bounded to 64 KiB of input per cue and
+is never retained in editor history or built during playback.
+
+## Local font names and style samples
+
+The style inspector edits the existing draft field list. Only the reviewed
+Rust style proposal writes the document. The shared family picker asks a
+blocking worker to enumerate local names with fontdb on first use. The worker
+caches the database of face metadata and paths for the process lifetime
+alongside a bounded list of picker names. The optional font audit uses the
+same metadata on the cancellable font review worker. It collects distinct
+visible characters on demand and reads bounded font files for cmap checks,
+preferring script attachments, then explicitly requested video fonts, then
+installed families. One sampled face per family cannot predict shaping or
+renderer fallback. Only a summary with cue IDs returns to the dialog.
+No font files go to the webview. A fixed-size CSS sample uses the draft values. Expanding the assigned cue samples can reuse the paused picture protocol. Closing the samples removes the frame without changing the document.
+Availability is advisory since embedded faces and native renderer fallback
+may differ. Counting direct assignments and collecting five examples depends
+on the accepted cue list and selected style, independent of keystrokes.
+
+## Selection formatting
+
+The dialog holds a cue draft and its captured document revision. Rust takes
+a shared source snapshot under the document lock. A blocking worker maps
+UTF-16 offsets between the two views, checks graphemes, resolves local and
+named properties and splices only the requested override. The UI discards
+late responses and commits through the ordinary ungrouped cue edit. Closing
+restores the editor focus and selection. No selection lookup runs during
+playback or ordinary typing.
+
+## Paused placement picture
+
+The main webview can request one paused image through the vsfframe protocol.
+Its numeric key identifies the current media session and playback time in
+milliseconds. The blocking handler accepts no path. It creates a private
+temporary directory, submits one internal screenshot command to the native
+player thread, verifies the returned clock and session, reads at most 32 MiB
+of PNG data and drops the directory. Requests never queue behind another
+capture. The response disables caching. No ordinary command carries a video
+frame. The native surface, ongoing playback and render callback stay under
+their existing owners.
+
+SRT timestamp rectangles belong to the imported format source. A sparse map
+keyed by original cue identity preserves validated coordinate text, spacing
+and padding through ordinary edits and Undo. Newly created identities have
+no rectangle. Conversion reports this metadata as a separate loss because
+the timestamp carries no reference resolution.
+
+## Whole-cue placement
+
+The dialog holds one local draft. It maps CSS pointer coordinates against
+the displayed picture rectangle into script units after zoom and letterboxing.
+The native frame key and accepted document version invalidate stale work.
+Rust validates the original cue again and applies one event edit preserving
+identity, timing and project assignments. Only that cue's text and metadata
+enter the replacement span. Extended SRT requires explicit consent on each
+placement. Unrelated commands are preserved and timed movement blocks edits.
+
+## Subtitle encoding
+
+The import boundary in vsf-application checks byte-order marks, then strict
+UTF-8, then scores bounded line-aligned samples from the start, middle and
+end using chardetng. It validates the complete decoded text and format before
+returning. Both file and Unicode text budgets are 16 MiB. encoding_rs supplies
+Windows-1250, 1251, 1252 and the Windows Shift JIS mapping for CP932. A guess
+never authorizes a source overwrite. Output must decode back to identical
+Unicode. The quality CLI shares import and keeps encoding notices on stderr.
+Reference readers keep the original fingerprint and a decoded Unicode view.
+For translation, a guessed reading pauses attachment or target creation for
+confirmation. The worker produces samples only for guesses or explicit checks.
+A choice must match an offered codec and the current job and reference key.
+The worker parses the retained bytes again and acceptance rechecks the file
+identity. Changing the reference reading preserves the offset and target.
+Portable reviews and recovery can carry a legacy codec alongside the original
+bytes. Untagged package members retain strict UTF-8 and BOM-marked UTF-16
+validation. Project reference choices apply only to matching byte identities.
+
+The desktop retains the original byte baseline beside the detected codec.
+Samples are decoded on demand in a blocking worker. Confirming the current
+reading keeps the editor and its history. A different reading validates the
+saved bytes first, protects unsaved work with a new UTF-8 copy and advances
+the document generation. Save checks the original on disk before replacing
+it. A confirmed per-file choice in project version 8 is bound to the digest
+of the saved bytes. Recovery version 10 stores a legacy baseline as base64
+separately from accepted Unicode edits. Older files keep their minimum versions.
+Layout-only and confirmed-encoding updates patch the attached project baseline
+under its writer lease. They rotate the attachment token without checkpointing
+pending document or project changes. Encoding updates also verify the original
+project reference and current on-disk subtitle digest.
+
+Release SRT is an independent projection in the application conversion module.
+The projection resolves named styles and local overrides before removing the
+style sheet, closes and reopens overlapping emphasis in nesting order, and
+keeps cue identity through review. Extended SRT maps static script positions once to the placement module's
+384 × 288 canvas. Each axis is scaled independently, rounded to one
+thousandth of a unit and flagged when the source dimensions are estimated.
+SRT input keeps its original coordinate values. Only the writer renumbers the surviving
+cues. The clean and plain outputs share timing and differ in basic emphasis.
+
+Release review runs on a blocking worker, capturing the document, source,
+protected paths and checkpoint key under the document lock. At most four
+outputs share the capture. Rust keeps the exact reviewed bytes in one slot
+and returns bounded examples to the UI. A new review, cancellation or changed
+key invalidates the slot. The worker checks every destination, uses strict
+encoding, reparses each output and stages all bytes before the final key check.
+New paths use no-clobber publication. Replacement requires per-file approval
+bound to the resolved path, file identity, timestamp, size and SHA-256 digest.
+The application uses same-file for cross-platform identity checks, rejects
+links to protected inputs and holds a save lease through each replacement.
+It verifies the bytes after staging, outside the document lock. A final
+identity check and atomic renames run under the lock. Other applications
+can bypass the lease. A last-moment external write between verification and
+rename cannot be excluded. A late failure can produce a partial result. The UI shows each
+outcome and excludes completed files on retry. Project version 9 can store
+filename templates, selection, scope, precision and encoding options. Output
+folders, write authority, temporary files and publication state stay local.
+The UI caches the last successful folder for up to 20 project paths on this
+device. Neither substitutions nor replacement approvals enter the recipe.
+Rust validates each proposed substitution against the first unsupported
+visible run and its original cue context. A bulk decision matches the same
+literal text only within contiguous visible bytes in that output. The 128
+decision limit counts a bulk action once. Size checks bound expansion and
+strict encoding and reopen checks include the resulting changes. Selecting
+a different preview cue retires the plan while retaining substitutions and
+destination fingerprints for fresh validation.
+The attached project owns a pending recipe. A clean quit autosaves it with
+the view. Replacement and other unsaved work share one project decision.
+Standalone export cannot change Save behavior.
+
+The native menu, command palette, workspace shortcuts and cue editor share
+command dispatch. The Tools popover only moves focus during navigation.
+Placement keys belong to that modal and are stored locally. They ignore
+text entry and modifier chords. The Rust placement operation still applies
+the reviewed changes in one edit.
+
+ASS release copies use conventional Events column order for demuxers that
+assume fixed positions. The format layer remaps Dialogue and structured
+Comment records and reports omitted custom columns. Ordinary Save retains
+the original format lines, field order and private metadata.
+
+## ASS sequence import
+
+The document review worker reads one bounded UTF-8 input and retains an
+immutable proposal. Event indices count Dialogue and Comment records in
+file order. The format adapter matches declared columns and appends before
+trailing sections. The application maps required styles and named resets,
+shifts times together, validates the serialized result and checks that every
+existing cue is unchanged. Attachments stay with their owning scripts.
+
+The dialog holds only the review ID, settings and summary. Acceptance checks
+the capture key, allocates new identities through the structural editor
+and binds the full script to that order in one history entry. Source binding
+compares identities and serializable fields. The editor retains project-only
+timing assignments for existing IDs. Shot review uses the paused frame
+protocol on explicit seeks, including visible scene boundaries.
+
+## Lyric timing
+
+The Lyrics dialog holds a segment draft for one accepted ASS cue. A fixed
+ruler uses one bounded peak window from the current timeline analysis.
+The generation and component lifetime guard late responses. Scrubbing
+changes the markers without requesting audio or rebuilding the peak path. Playback
+uses the existing media run and settled clock. The modal stops its loop on
+exit. Taps round absolute offsets to centiseconds before calculating
+durations. A marker edit keeps later boundaries where possible and never
+makes a segment negative. A rest is an empty segment with its own duration.
+
+The application parses plain text and isolated k and kf commands, rejects
+unsupported combinations, checks timing locks and whole grapheme boundaries
+and produces a single cue edit. No segmentation or highlight animation runs
+in the closed editor. The generated ASS remains the source of truth for
+Undo, saved files, reopening and recovery.
+
+## Motion and shot review
+
+A revision-bound capture reads the selected event and up to 64 overlapping
+events. The motion editor samples anchor proximity at shared endpoints,
+midpoints and visible cuts. This is a geometric warning. Only the renderer
+can establish the shape and visibility of the glyphs. The picture control
+fits a preview overlay inside the captured image and keeps the outer viewport
+fixed while a seek settles.
+
+The Rust application accepts a single position or linear move and checks
+bounded static transforms. A one-operation link applies the same path to
+at most 32 co-timed, positioned events, preserving each start offset,
+clip, layer and style. Acceptance checks the captured revision and records
+one text transaction. External track samples stay in the dialog. Only the
+chosen endpoints and time bounds enter the event. Closed tools add no
+per-frame collision or tracking work.

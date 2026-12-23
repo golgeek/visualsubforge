@@ -5,6 +5,7 @@ import type {
   MediaAction,
   MediaStatus,
   ReviewAction,
+  SaveProjectRequest,
 } from '../../../src/lib/client';
 
 // Layer controlled IPC outcomes over the comparison fixture. The app keeps its
@@ -127,7 +128,15 @@ export class DraftSafetyModel {
       return true;
     }
     if (command === 'project_save' || command === 'create_project') {
-      this.record(command);
+      const request = args.request as SaveProjectRequest;
+      this.record(
+        command === 'project_save' &&
+          request.layoutOnly &&
+          !request.encodingOnly &&
+          !request.updateSubtitleReference
+          ? 'project_save layoutOnly'
+          : command,
+      );
       return {
         kind: command === 'project_save' ? 'saved' : 'created',
         attachment: { path: '/test.vsfproject', token: 1 },

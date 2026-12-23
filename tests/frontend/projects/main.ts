@@ -70,6 +70,7 @@ const referenceSummary = {
     sha256: 'a'.repeat(64),
     cues: 201,
     offsetMs: -1500,
+    decoding: { codec: 'utf-8', evidence: 'utf8' } as const,
   },
 };
 let attachReference = false;
@@ -302,7 +303,41 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           if (referenceTrial === 'recover' || query.has('pendingRecovery'))
             return structuredClone(recovery);
           return { entries: [], error: null };
+        case 'release_prepare':
+          return {
+            blocked: false,
+            omitted: 0,
+            omittedIds: [],
+            files: ['ass', 'srt', 'no-tags.srt'].map((ext, index) => ({
+              index,
+              name: 'Test.' + ext,
+              cues: 1,
+              bytes: 50,
+              sample: 'Project cue',
+              errors: [],
+              issues: [],
+              losses: [],
+              lossCount: 0,
+              changes: [],
+              proposal: null,
+              existing: null,
+            })),
+          };
+        case 'release_publish':
+          document.body.dataset.published = 'yes';
+          return ['ass', 'srt', 'no-tags.srt'].map((ext, index) => ({
+            index,
+            name: 'Test.' + ext,
+            error: null,
+          }));
+        case 'release_cancel':
+          return null;
         case 'choose_file':
+          if (query.has('releaseTrial')) {
+            if (args.kind === 'projectFolder') return '/demo/release';
+            if (args.kind === 'subtitles') return '/second.srt';
+            if (args.kind === 'project') return '/other.vsfproject';
+          }
           if (document.body.dataset.badReference && args.kind === 'subtitles')
             return '/invalid.srt';
           if (
@@ -460,6 +495,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           currentAttachment = null;
           return true;
         case 'project_save':
+          if (
+            query.has('releaseTrial') &&
+            query.has('retryRelease') &&
+            !document.body.dataset.retryRelease
+          ) {
+            document.body.dataset.retryRelease = 'yes';
+            throw { kind: 'busy' };
+          }
           if (saving) {
             document.body.dataset.projectWrites = String(++projectWrites);
             if (query.has('partial') && projectWrites === 1) {
@@ -498,6 +541,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           savedSubtitle = args.request!.subtitlePath as string | null;
           document.body.dataset.savedSubtitle = savedSubtitle ?? '';
           saves.push(args.request!);
+          if (query.has('releaseTrial'))
+            document.body.dataset.savedOptions = JSON.stringify(
+              args.request!.options,
+            );
           if (referenceTrial === 'recentRefused') {
             document.body.dataset.offlineSave = JSON.stringify([
               args.request!.token,
@@ -536,6 +583,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               document: null,
             } satisfies TranslationReply;
           }
+          const samples = [
+            { codec: 'windows-1252', lines: ['Õrült'] },
+            { codec: 'windows-1250', lines: ['Őrült'] },
+          ] as const;
           if (action.kind === 'load') {
             if (action.path === '/invalid.srt')
               throw new Error('Invalid reference file');
@@ -545,8 +596,55 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               copy: action.copy,
               phase: 'working',
               reference: { ...referenceSummary.reference, path: action.path },
+              ...(query.has('legacyReference')
+                ? {
+                    reference: {
+                      ...referenceSummary.reference,
+                      path: action.path,
+                      decoding: {
+                        codec: 'windows-1252',
+                        evidence: 'ambiguous',
+                      },
+                    },
+                    samples: samples.map((s) => ({
+                      codec: s.codec,
+                      lines: [...s.lines],
+                    })),
+                  }
+                : { samples: null }),
               page: null,
               error: null,
+            };
+          } else if (
+            action.kind === 'encodings' &&
+            doc.translation?.reference
+          ) {
+            translationJob = {
+              id: ++translationId,
+              key: key(),
+              phase: 'ready',
+              copy: false,
+              page: null,
+              error: null,
+              reference: doc.translation.reference,
+              samples: samples.map((s) => ({
+                codec: s.codec,
+                lines: [...s.lines],
+              })),
+            };
+          } else if (
+            action.kind === 'recode' &&
+            translationJob?.reference &&
+            action.id === translationJob.id
+          ) {
+            translationJob = {
+              ...translationJob,
+              id: ++translationId,
+              samples: null,
+              reference: {
+                ...translationJob.reference,
+                decoding: { codec: action.codec, evidence: 'confirmed' },
+              },
             };
           } else if (action.kind === 'query') {
             const rows =
@@ -565,6 +663,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   ? 'working'
                   : 'ready',
               reference: null,
+              samples: null,
               page: {
                 total: rows.length,
                 offset: action.offset,
@@ -754,6 +853,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           return structuredClone(media);
         }
+        case 'encoding_samples':
+          return [{ codec: 'windows-1252', lines: ['Café'] }];
         case 'document_action': {
           const action = args.action as DocumentAction;
           if (action.kind === 'status' && startupFailure === 'status')
@@ -772,6 +873,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 { id: 1, startMs: 1000, endMs: 2000, text: 'Project cue' },
               ],
             };
+          }
+          if (query.has('legacyTrial')) {
+            if (action.kind === 'open') {
+              doc.decoding = { codec: 'windows-1252', evidence: 'likely' };
+              doc.dirty = true;
+            }
+            if (action.kind === 'changeEncoding')
+              doc.decoding = { codec: 'windows-1252', evidence: 'confirmed' };
+            if (action.kind === 'save')
+              document.body.dataset.legacyWritten = 'yes';
           }
           if (saving && action.kind === 'open') {
             doc.dirty = true;
@@ -849,6 +960,10 @@ function workspaceReady() {
     !!menuState!.enabled.includes('settings')
   );
 }
+if (query.has('releaseTrial'))
+  window.addEventListener('trial-action', (e) =>
+    menuAction((e as CustomEvent<string>).detail),
+  );
 function menuAction(action: string) {
   callbacks.get(eventHandler)!({ payload: action });
 }

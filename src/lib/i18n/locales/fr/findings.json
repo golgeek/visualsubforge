@@ -84,6 +84,8 @@
   "minimumRs": "RS d’au moins {{value}}",
   "belowRs": "RS strictement inférieure à {{value}}",
   "finiteCps": "Valeur de CPS finie",
+  "reviewText": "Vérifier le texte visible",
+  "why_text_coverage": "Le comptage est incertain. Vérifiez les balises et la longueur des lignes.",
   "finiteRs": "Valeur de RS finie",
   "maximumLines_one": "Au plus {{count}} ligne",
   "maximumLines_other": "Au plus {{count}} lignes",

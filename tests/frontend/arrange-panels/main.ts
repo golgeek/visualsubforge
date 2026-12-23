@@ -33,6 +33,7 @@ const snapshot = {
   ...emptyDocument,
   loaded: true,
   path: '/captions.srt',
+  decoding: { codec: 'windows-1252', evidence: 'ambiguous' },
   generation: 1,
   cues: Array.from({ length: 80 }, (_, index) => ({
     id: index + 1,

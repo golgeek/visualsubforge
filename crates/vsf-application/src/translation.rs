@@ -73,6 +73,7 @@ pub struct Reference(Arc<Data>);
 struct Data {
     bytes: Vec<u8>,
     fingerprint: String,
+    decoding: crate::encoding::Decoding,
     parsed: Parsed,
     // Chronological order with original order breaking ties. Prefix maxima allow
     // skipping early cues without dropping a long cue spanning later short ones.
@@ -89,19 +90,44 @@ impl Reference {
         extension: Option<&str>,
         mut checkpoint: impl FnMut() -> Result<()>,
     ) -> Result<Self> {
+        Self::parse_with(bytes, extension, None, &mut checkpoint)
+    }
+    pub fn parse_with(
+        bytes: Vec<u8>,
+        extension: Option<&str>,
+        codec: Option<crate::encoding::Codec>,
+        mut checkpoint: impl FnMut() -> Result<()>,
+    ) -> Result<Self> {
         checkpoint()?;
-        let parsed = crate::subtitle_file::parse_document(&bytes, extension)?;
-        Self::indexed(bytes, parsed, checkpoint)
+        let (parsed, choice) = crate::subtitle_file::import_document(&bytes, extension, codec)?;
+        Self::indexed(bytes, parsed, choice, checkpoint)
+    }
+    pub fn decoding(&self) -> crate::encoding::Decoding {
+        self.0.decoding
+    }
+    pub fn legacy_codec(&self) -> Option<crate::encoding::Codec> {
+        let codec = self.decoding().codec;
+        crate::encoding::LEGACY.contains(&codec).then_some(codec)
+    }
+    pub fn embedded(&self, name: &str) -> crate::review_package::Subtitle {
+        crate::review_package::Subtitle::capture(name, self.format(), self.original_bytes())
+            .with_codec(self.legacy_codec())
     }
     pub fn from_embedded(subtitle: &crate::review_package::Subtitle) -> Result<Self> {
         let bytes = subtitle.decode()?;
         let format = Format::from_extension(&subtitle.format).ok_or("Unsupported review format")?;
-        let parsed = crate::review_package::parse_embedded(&bytes, format)?;
-        Self::indexed(bytes, parsed, || Ok(()))
+        let text = subtitle.text(&bytes)?;
+        let parsed = crate::subtitle_file::parse_document(&text, Some(format.extension()))?;
+        let decoding = match subtitle.codec {
+            Some(codec) => crate::encoding::Decoding::confirmed(codec),
+            None => crate::encoding::detect(&bytes, None, format == Format::WebVtt)?.0,
+        };
+        Self::indexed(bytes, parsed, decoding, || Ok(()))
     }
     fn indexed(
         bytes: Vec<u8>,
         parsed: Parsed,
+        decoding: crate::encoding::Decoding,
         mut checkpoint: impl FnMut() -> Result<()>,
     ) -> Result<Self> {
         checkpoint()?;
@@ -132,6 +158,7 @@ impl Reference {
         Ok(Self(Arc::new(Data {
             bytes,
             fingerprint,
+            decoding,
             parsed,
             timeline,
         })))

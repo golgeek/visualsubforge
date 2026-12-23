@@ -58,6 +58,8 @@ pub(crate) fn samples() -> Vec<(&'static str, &'static str, Value)> {
         subtitle_formats::parse(super::ass_tests::ASS, Some(subtitle_formats::Format::Ass))
             .unwrap();
     store.loaded = Some(Loaded {
+        decoding: None,
+        groups: Default::default(),
         extracted_from: None,
         editor: Editor::with_properties(parsed.document, parsed.source),
         path: None,
@@ -143,6 +145,7 @@ fn response_codecs_reject_lossy_ids_times_revisions_and_optional_metadata() {
         text: "A".into(),
         style: None,
         actor: None,
+        assignment: None,
     };
     assert_eq!(
         serde_json::to_value(&valid).unwrap()["id"],
@@ -160,6 +163,7 @@ fn response_codecs_reject_lossy_ids_times_revisions_and_optional_metadata() {
             text: "A".into(),
             style: None,
             actor: None,
+            assignment: None,
         },
         CueView {
             id: 1,
@@ -168,6 +172,7 @@ fn response_codecs_reject_lossy_ids_times_revisions_and_optional_metadata() {
             text: "A".into(),
             style: None,
             actor: None,
+            assignment: None,
         },
     ] {
         assert!(serde_json::to_value(cue).is_err());
@@ -212,7 +217,11 @@ fn open_errors_leave_the_active_document_and_undo_history_intact() {
         .unwrap();
     for (bytes, reason) in [
         (None, "openMissing"),
-        (Some(&b"\xff\xfe"[..]), "openEncoding"),
+        (
+            Some(&b"1\n00:00:00,000 --> bad\nCaf\xe9\n"[..]),
+            "openTimestamp",
+        ),
+        (Some(&b"\xff\xfe\x80"[..]), "openEncoding"),
         (Some(&b"1\nnot a timing line\ntext\n"[..]), "openInput"),
     ] {
         if let Some(bytes) = bytes {
@@ -232,6 +241,9 @@ fn open_errors_leave_the_active_document_and_undo_history_intact() {
         let wire = serde_json::to_value(&err).unwrap();
         assert_eq!(wire["kind"], "rejected");
         assert_eq!(wire["reason"]["kind"], reason);
+        if reason == "openTimestamp" {
+            assert_eq!(wire["reason"]["value"], 1);
+        }
         assert!(!err.message().is_empty());
         let after = docs.apply_command(Action::Status, 0, 0).unwrap();
         assert_eq!(

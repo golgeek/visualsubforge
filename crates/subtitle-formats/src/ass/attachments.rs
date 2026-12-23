@@ -340,7 +340,9 @@ fn body(raw: &str) -> &str {
         .or_else(|| raw.strip_suffix('\n'))
         .unwrap_or(raw)
 }
-pub(super) fn section_header(text: &str, in_attachment: bool) -> bool {
+/// Uses the same payload alphabet and line-length test as the attachment reader.
+/// A bracketed line of encoded data can otherwise resemble a private section.
+pub fn section_header(text: &str, in_attachment: bool) -> bool {
     text.starts_with('[')
         && text.ends_with(']')
         && (!in_attachment

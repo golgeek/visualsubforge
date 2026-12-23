@@ -39,5 +39,7 @@
   "merge": "Aucun sous-titre à fusionner de ce côté.",
   "minimum_one": "La durée minimale du nouveau sous-titre est de {{count}} milliseconde.",
   "minimum_other": "La durée minimale du nouveau sous-titre est de {{count}} millisecondes.",
-  "minimum_many": "La durée minimale du nouveau sous-titre est de {{count}} millisecondes."
+  "minimum_many": "La durée minimale du nouveau sous-titre est de {{count}} millisecondes.",
+  "assOnly": "Ouvrez des sous-titres ASS",
+  "noWebvttTools": "Cet outil ne prend pas en charge le WebVTT"
 }

@@ -87,7 +87,7 @@ async function until(condition: () => boolean) {
           ' occluded=' +
           occluded +
           ' menu=' +
-          !!host.querySelector('[role=menu]'),
+          !!host.querySelector('.cue-menu[role=menu]'),
       );
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
@@ -413,7 +413,7 @@ async function run() {
       );
     }
     rightClickWaveform(5.5);
-    await until(() => !!host.querySelector('[role=menu]'));
+    await until(() => !!host.querySelector('.cue-menu[role=menu]'));
     assert(
       !!host.textContent?.includes('Create cue from selection'),
       'Selection menu missing creation',
@@ -445,8 +445,8 @@ async function run() {
         clientY: 200,
       }),
     );
-    await until(() => !!host.querySelector('[role=menu]'));
-    [...host.querySelectorAll<HTMLButtonElement>('[role=menuitem]')]
+    await until(() => !!host.querySelector('.cue-menu[role=menu]'));
+    [...host.querySelectorAll<HTMLButtonElement>('.cue-menu [role=menuitem]')]
       .find((b) => b.textContent?.trim() === 'Delete cue')!
       .click();
     await until(
@@ -463,13 +463,13 @@ async function run() {
     passed('Row context deletion targets the clicked cue without seeking');
     canvas.focus();
     rightClickWaveform(5.5);
-    await until(() => !!host.querySelector('[role=menu]'));
+    await until(() => !!host.querySelector('.cue-menu[role=menu]'));
     assert(!!button('Edit cue text'), 'Existing cue menu missing');
     key(document.activeElement!, 'ArrowDown');
     key(document.activeElement!, 'Escape');
     await until(
       () =>
-        !host.querySelector('[role=menu]') &&
+        !host.querySelector('.cue-menu[role=menu]') &&
         !!menuState?.enabled.includes('settings'),
     );
     assert(

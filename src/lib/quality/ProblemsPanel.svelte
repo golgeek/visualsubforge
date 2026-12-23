@@ -27,6 +27,8 @@
     onreviewcue,
     blockFix = false,
     onfixtiming,
+    ongroups,
+    groupConflict = false,
     documentLoaded = true,
     disabled,
     onnavigate,
@@ -39,6 +41,8 @@
     onreviewcue?: (rule: Finding['rule'], cueId: number) => void;
     blockFix?: boolean;
     onfixtiming?: () => void;
+    ongroups?: () => void;
+    groupConflict?: boolean;
     documentLoaded?: boolean;
     disabled: boolean;
     onnavigate: (id: string, origin: HTMLButtonElement) => void;
@@ -318,7 +322,18 @@
 
 <section class="problems" aria-label={t('region')}>
   <header>
-    <div class="status-slot" data-summary={summary || t('open')}>
+    <div
+      class="status-slot"
+      data-summary={summary || t('open')}
+      data-failure={t('failed')}
+    >
+      {#if view?.languageCoverage?.enabled}
+        <!-- Keep the largest translated retry message in the same grid cell
+             so an unsuccessful dictionary write cannot push findings down. -->
+        {#each [t('wordsStorage'), t('wordsStale'), t('wordsInvalid'), t('wordsNotReady'), t('wordsUnavailable')] as message, i (i)}
+          <span aria-hidden="true" class="reserve">{message}</span>
+        {/each}
+      {/if}
       {#if error}<span
           role="alert"
           title={detail ? error + ' · ' + detail : error}>{error}</span
@@ -336,6 +351,23 @@
         >
       {/if}
     </div>
+    {#if ongroups}
+      {@const name = interfaceText().t(
+        groupConflict ? 'issues:conflict' : 'issues:timingGroups',
+      )}
+      <button
+        onclick={ongroups}
+        disabled={disabled || blockFix || !documentLoaded}
+        aria-label={name}
+        title={name}
+        class:warn={groupConflict}
+      >
+        <span>{interfaceText().t('issues:timingGroups')}</span>
+        <svg aria-hidden="true" viewBox="0 0 20 20"
+          ><path d="M1 4h11v4H1zM7 12h12v4H7z" /></svg
+        >
+      </button>
+    {/if}
     {#if onfixtiming && view?.timingFindingsCount}<button
         disabled={!usable}
         data-review-timing
@@ -687,9 +719,17 @@
     display: grid;
     min-width: 0;
   }
+  .status-slot::after,
   .status-slot span,
   .status-slot::before {
     grid-area: 1 / 1;
+  }
+  .status-slot::after {
+    content: attr(data-failure);
+    visibility: hidden;
+  }
+  .status-slot .reserve {
+    visibility: hidden;
   }
   .status-slot::before {
     content: attr(data-summary);
@@ -794,6 +834,9 @@
     max-width: 100%;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  header button.warn {
+    color: var(--accent);
   }
   header svg {
     display: none;

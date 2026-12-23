@@ -1,5 +1,31 @@
 # Cue editing
 
+## Cue tools in development
+
+The editor’s **Tools** list groups placement and export for SRT, ASS and SSA.
+ASS also offers sequence import, motion and lyrics. For a single styled word,
+select the text and choose [Format selection](text-editing.md#format-selection).
+See the [station example](episode-release.md) for all three outputs.
+
+## Time lyrics
+
+Choose **Tools → Time lyrics** for a plain ASS cue or separate `\k` and
+`\kf` segments. Split at the cursor or join adjacent segments. Keep a blank
+segment for a rest. Divide Japanese text manually and time romanization and
+translation on their own cues. Check the duration in centiseconds. Use
+**Loop phrase**, tap **T** outside text fields, then drag or nudge a boundary.
+When audio analysis is ready the ruler shows this phrase’s waveform.
+The orange handle sets the selected segment’s end. The other markers show
+boundaries and the listening position. Without audio, the same time ruler
+and arrow keys work. **Sweep** changes the highlight. The local sample
+estimates playback.
+
+Apply records a single edit. A timing lock protects existing segment durations.
+Review gaps or overruns after changing cue length. Composite commands and
+other effects stay in source. SRT releases keep words without the timing tags.
+
+## Commit a draft
+
 Text, style and exact time fields commit after a 700 ms typing pause, ordinary
 blur, moving to another cue or a cue command. Split/Merge/Delete commit pending
 fields first. IME composition holds commits until completion. Saving the subtitle

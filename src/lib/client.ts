@@ -12,7 +12,7 @@ import { shortcutPreset } from './workspace/shortcut-settings';
 import { defaultLayout } from './layout/layout-presets';
 import { commands, events } from './generated/ipc';
 import type * as IPC from './generated/ipc';
-import { isTauri } from '@tauri-apps/api/core';
+import { convertFileSrc, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { defaultTiming } from './timing/magnetic-timing';
 import { defaultQualityProfile } from './generated/quality-defaults';
@@ -293,6 +293,7 @@ export async function pluginCancel(id: number): Promise<void> {
 export type StyleForm = Awaited<ReturnType<typeof commands.styleForm>>;
 export type StyleReview = Awaited<ReturnType<typeof commands.styleView>>;
 export type StyleOperation = Parameters<typeof commands.styleStart>[2];
+export const fontFamilies = () => commands.fontFamilies();
 export const styleForm = (
   document: Pick<DocumentSnapshot, 'generation' | 'revision'>,
   name: string | null,
@@ -363,6 +364,99 @@ export async function textCancel(id: number): Promise<void> {
 }
 export const textAccept = (id: number, target: TextTarget = null) =>
   commands.textAccept(id, target);
+export function placementFrame(session: number, clock: number) {
+  return convertFileSrc(String(session) + '-' + String(clock), 'vsfframe');
+}
+export const { blockStart, blockView, blockAccept, blockCancel } = commands;
+export type BlockSummary = NonNullable<Awaited<ReturnType<typeof blockView>>>;
+export const releasePrepare = commands.releasePrepare;
+export const releaseCancel = commands.releaseCancel;
+export const releasePublish = commands.releasePublish;
+export type ReleaseRequest = Parameters<typeof releasePrepare>[3];
+export type ReleaseRecipe = ReleaseRequest['recipe'];
+export type ReleaseSummary = Awaited<ReturnType<typeof releasePrepare>>;
+export type ReleaseWrite = Awaited<ReturnType<typeof releasePublish>>[number];
+export async function chooseReleaseFolder(current: string) {
+  const text = interfaceText();
+  try {
+    return await commands.chooseFile('projectFolder', current || null, {
+      title: text.t('conversion:releaseFolder'),
+      filter: '',
+    });
+  } catch (cause) {
+    throw new FileDialogError(cause, text);
+  }
+}
+export const encodingSamples = commands.encodingSamples;
+export type EncodingSample = Awaited<
+  ReturnType<typeof encodingSamples>
+>[number];
+export type Codec = EncodingSample['codec'];
+export const { motionApply } = commands;
+type WireMotionView = NonNullable<
+  Awaited<ReturnType<typeof commands.motionView>>[number]
+>;
+export type Motion = Omit<WireMotionView['motion'], 'start' | 'end'> & {
+  start: [number, number] | null;
+  end: [number, number] | null;
+};
+export type MotionView = Omit<WireMotionView, 'motion'> & { motion: Motion };
+export async function motionView(
+  ...args: Parameters<typeof commands.motionView>
+): Promise<(MotionView | null)[]> {
+  const views = await commands.motionView(...args);
+  function point(value: WireMotionView['motion']['start']): Motion['start'] {
+    if (!value) return null;
+    if (!value.every(Number.isFinite)) throw new Error('Invalid motion');
+    return [value[0]!, value[1]!];
+  }
+  return views.map(
+    (v) =>
+      v && {
+        ...v,
+        motion: {
+          ...v.motion,
+          start: point(v.motion.start),
+          end: point(v.motion.end),
+        },
+      },
+  );
+}
+export const lyricReview = commands.lyricReview;
+export type LyricSegment = Awaited<
+  ReturnType<typeof lyricReview>
+>['segments'][number];
+type WirePlacement = Awaited<ReturnType<typeof commands.cuePlacement>>;
+export type Placement = Omit<WirePlacement['placement'], 'point'> & {
+  point: [number, number] | null;
+};
+export type PlacementView = Omit<WirePlacement, 'placement'> & {
+  placement: Placement;
+};
+export async function cuePlacement(
+  ...args: Parameters<typeof commands.cuePlacement>
+): Promise<PlacementView> {
+  const data = await commands.cuePlacement(...args);
+  const point = data.placement.point;
+  // Serde represents non-finite floats as null. Never draw one at (0,0).
+  if (
+    point &&
+    (point[0] === null || point[1] === null || !point.every(Number.isFinite))
+  )
+    throw new Error('Invalid placement');
+  return {
+    ...data,
+    placement: {
+      ...data.placement,
+      point: point ? [point[0]!, point[1]!] : null,
+    },
+  };
+}
+export const textSelection = commands.textSelection;
+export type SelectionView = Awaited<ReturnType<typeof textSelection>>;
+export type SelectionProperty = NonNullable<
+  Parameters<typeof textSelection>[5]
+>[0];
 export const textFormat = (
   text: string,
   start: number,

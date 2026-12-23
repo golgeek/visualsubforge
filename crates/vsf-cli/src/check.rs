@@ -19,13 +19,15 @@ pub fn run(args: Check, cancel: &Cancellation) -> quality::Result<u8> {
         Some(profile) => profile,
         None => quality::read_profile(Path::new(&args.profile))?,
     };
-    let report = quality::check_file(&args.subtitles, &profile, |_, _| {
-        if cancel.is_cancelled() {
-            Err(Error::Cancelled)
-        } else {
-            Ok(())
-        }
-    })?;
+    let (report, choice) =
+        quality::check_encoded(&args.subtitles, &profile, args.encoding, |_, _| {
+            if cancel.is_cancelled() {
+                Err(Error::Cancelled)
+            } else {
+                Ok(())
+            }
+        })?;
+    encoding_notice(choice, args.encoding.is_some());
     let status = if !report.complete {
         3
     } else if report.findings.is_empty() {
@@ -117,4 +119,15 @@ pub fn run(args: Check, cancel: &Cancellation) -> quality::Result<u8> {
     }
     stdout.flush().map_err(|e| Error::Io(e.to_string()))?;
     Ok(status)
+}
+
+pub fn encoding_notice(choice: vsf_application::encoding::Decoding, explicit: bool) {
+    if choice.guessed() {
+        super::diagnostic(format!(
+            "Guessed {}. Verify the text or use --encoding CODEC.",
+            choice.codec.label()
+        ));
+    } else if explicit || choice.codec != vsf_application::encoding::Codec::Utf8 {
+        super::diagnostic(format!("Using {}.", choice.codec.label()));
+    }
 }

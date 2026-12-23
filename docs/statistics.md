@@ -60,8 +60,10 @@ speech synchronization. Completed visual scene detection is still heuristic.
 
 ## CLI
 
-Both SRT and UTF-8 ASS/SSA inputs are accepted. The named counting policy is
-unchanged; these are source metrics, not rendered text measurements. See the
+SRT, ASS and SSA use the [shared file reader](episode-release.md#check-the-encoding)
+in development builds. Pass an explicit code page with `--encoding` when needed.
+The profile selects historical source counts or visible text. Neither measures
+glyph widths or font fallback. See the
 [ASS/SSA integration guide](ass-ssa-documents.md) for the current acceptance scope.
 
 ```sh

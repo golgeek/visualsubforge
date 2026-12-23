@@ -103,13 +103,8 @@ export async function conversionPerformance({
               document.querySelector('main').getAttribute('aria-busy') ===
                 'false' &&
               !document.querySelector('dialog[open]') &&
-              [
-                ...document.querySelectorAll(
-                  'button:not(dialog:not([open]) button)',
-                ),
-              ].some(
-                (b) =>
-                  b.textContent.trim() === 'Export subtitles…' && !b.disabled,
+              !!document.querySelector(
+                '.editor button.tools:enabled + .tool-menu button[value="convert"]:enabled',
               ),
             select: (label, value) => {
               const field = document.querySelector(`[aria-label="${label}"]`);
@@ -152,7 +147,8 @@ export async function conversionPerformance({
               await b.wait(b.ready);
               const before = await b.state(),
                 opening = performance.now();
-              b.button('Export subtitles…').click();
+              document.querySelector('.tools').click();
+              document.querySelector('.tool-menu [value=convert]').click();
               await b.wait(() =>
                 document.querySelector('[aria-label="Conversion format"]'),
               );

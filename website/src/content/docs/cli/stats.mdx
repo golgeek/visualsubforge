@@ -17,6 +17,8 @@ Statistics use the same quality profile and full-document reading context as che
 
 Findings stay visible alongside the measurements. Use <a href={sitePath("cli/check/")}>`vsf check`</a> when results need to drive a quality-gate decision.
 
+**Development preview.** For older SRT, ASS or SSA files, compare any encoding guess on standard error with the text you expect. Use `--encoding windows-1250`, `windows-1251`, `windows-1252` or `cp932` for a known code page. WebVTT requires UTF-8.
+
 ## Usage
 
 <CliHelp command="stats" part="usage" />

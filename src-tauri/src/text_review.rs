@@ -155,3 +155,115 @@ pub(crate) async fn text_format(
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn text_selection(
+    app: tauri::AppHandle,
+    context: FormattingContext,
+    text: String,
+    start: u32,
+    end: u32,
+    visible: bool,
+    change: Option<(vsf_application::text::selection::Property, Option<String>)>,
+) -> Result<vsf_application::text::selection::SelectionView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Documents>().selection(
+            &context,
+            vsf_application::text::selection::Selection {
+                text: &text,
+                start,
+                end,
+                visible,
+                change: change
+                    .as_ref()
+                    .map(|(property, value)| (*property, value.as_deref())),
+            },
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn cue_placement(
+    app: tauri::AppHandle,
+    generation: SafeU64,
+    revision: SafeU64,
+    cue_id: SafeU64,
+) -> Result<vsf_application::placement::PlacementView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Documents>()
+            .placement(generation.get(), revision.get(), cue_id.get())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn lyric_review(
+    app: tauri::AppHandle,
+    generation: SafeU64,
+    revision: SafeU64,
+    cue_id: SafeU64,
+    draft: Option<Vec<vsf_application::authoring::lyrics::LyricSegment>>,
+) -> Result<vsf_application::authoring::lyrics::LyricView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (source, cue) = app.state::<Documents>().authoring_cue(
+            generation.get(),
+            revision.get(),
+            cue_id.get(),
+        )?;
+        vsf_application::authoring::lyrics::review(&cue, source.format(), draft)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn motion_view(
+    app: tauri::AppHandle,
+    generation: SafeU64,
+    revision: SafeU64,
+    ids: Vec<SafeU64>,
+) -> Result<Vec<Option<vsf_application::authoring::motion::MotionView>>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Documents>().motion_view(
+            generation.get(),
+            revision.get(),
+            ids.into_iter()
+                .map(|id| subtitle_core::CueId(id.get()))
+                .collect(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn motion_apply(
+    app: tauri::AppHandle,
+    generation: SafeU64,
+    revision: SafeU64,
+    cue_id: SafeU64,
+    motion: vsf_application::authoring::motion::Motion,
+    links: Vec<SafeU64>,
+) -> Result<Snapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Documents>().motion_apply(
+            generation.get(),
+            revision.get(),
+            subtitle_core::CueId(cue_id.get()),
+            motion,
+            links
+                .into_iter()
+                .map(|id| subtitle_core::CueId(id.get()))
+                .collect(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}

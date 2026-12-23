@@ -109,7 +109,7 @@ for (const action of actions) {
     test(`a rejected draft survives ${action} (${mode})`, async ({ page }) => {
       test.skip(
         action === 'Save project layout' && mode !== 'rejected',
-        'Layout-only save reads status. There is no commit to resolve false or invalidate while awaiting it.',
+        'Layout-only save leaves the draft alone. There is no commit to resolve false or invalidate while awaiting it.',
       );
       await setup(page, mode, action === 'Save project layout');
       await draft(page, '00:00:29.000');
@@ -136,7 +136,7 @@ for (const action of actions) {
       const issued = (await calls(page)).slice(before);
       expect(issued).toContain(
         action === 'Save project layout'
-          ? 'project_save'
+          ? 'project_save layoutOnly'
           : mode === 'false'
             ? 'status'
             : 'edit',
@@ -165,7 +165,7 @@ for (const action of actions) {
   }) => {
     test.skip(
       action === 'Save project layout',
-      'Layout-only save reads status and has no commit to hold.',
+      'Layout-only save has no subtitle commit to hold.',
     );
     await setup(page, 'accepted-stale');
     await draft(page, '00:00:04.125');
@@ -237,10 +237,8 @@ test('a still-typing draft survives Save project layout', async ({ page }) => {
   const before = (await calls(page)).length;
   await act(page, 'Save project layout');
   const issued = (await calls(page)).slice(before);
-  expect(issued.slice(0, issued.indexOf('status') + 1)).toEqual([
-    'project_save',
-    'status',
-  ]);
+  // Layout patches rotate the attachment token without refreshing the document.
+  expect(issued).toEqual(['project_save layoutOnly']);
   await host(page).dispatchEvent('fixture-read-version');
   expect(await host(page).getAttribute('data-accepted-cue')).toBe(acceptedCue);
   await expect(editor(page)).toHaveValue('Local draft');

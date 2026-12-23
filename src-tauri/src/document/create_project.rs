@@ -13,6 +13,7 @@ impl Documents {
             Option<subtitle_formats::Format>,
             &translation::Context,
             &review::Context,
+            codecs::ProjectSource,
         ) -> crate::project::SaveResult<T>,
     ) -> std::result::Result<Outcome<T, CreateFailure>, CreateFailure> {
         let mut store = self.0.lock().map_err(|_| CreateFailure::Document {

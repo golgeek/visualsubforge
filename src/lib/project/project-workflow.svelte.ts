@@ -101,6 +101,7 @@ export interface ProjectWorkspace {
   detachLayout?(check: () => void): Promise<void>;
   refreshMarkers?(attaching?: boolean): Promise<MarkerStatus | null>;
   markersDirty?(): boolean;
+  reviewEncoding?(): Promise<void>;
   protect(
     saveContext: () => Promise<boolean>,
     onDiscard?: () => void,
@@ -120,6 +121,18 @@ export interface ProjectWorkspace {
 // a complete restore/save. A failed open cannot autosave the old project path.
 export class ProjectWorkflow {
   private attachment = $state.raw<ProjectAttachment | null>(null);
+  release = $state.raw<ProjectOptions['release']>(null);
+  private savedRelease = $state.raw<ProjectOptions['release']>(null);
+  // Recipes are tiny and ordered. Compare values, since the dialog returns a fresh object.
+  get releaseDirty(): boolean {
+    return (
+      !!this.path &&
+      JSON.stringify(this.release) !== JSON.stringify(this.savedRelease)
+    );
+  }
+  discardRelease() {
+    this.release = this.savedRelease;
+  }
   private savedSubtitle = $state<string | null>(null);
   get referenceChanged() {
     return (
@@ -175,7 +188,8 @@ export class ProjectWorkflow {
     if (
       !saveProjectToReplace &&
       !markers?.dirty &&
-      !this.document.snapshot.projectRulesDirty
+      !this.document.snapshot.projectRulesDirty &&
+      !this.releaseDirty
     )
       return { discard: null };
     let discard: MarkerDiscard | null = null;
@@ -217,6 +231,7 @@ export class ProjectWorkflow {
         return;
       }
       this.attachment = null;
+      this.release = this.savedRelease = null;
       await this.workspace.refreshMarkers?.();
       if (
         this.document.snapshot.projectRulesDirty ||
@@ -414,6 +429,7 @@ export class ProjectWorkflow {
       originalSession = this.media.status.session;
       originalGeneration = this.document.snapshot.generation;
       this.attachment = null;
+      this.release = this.savedRelease = null;
 
       let session = this.media.status.session;
       if (project.mediaPath) {
@@ -458,11 +474,23 @@ export class ProjectWorkflow {
       }
       if (project.subtitlePath) {
         if (
-          !(await this.document.command({
-            kind: 'open',
-            path: project.subtitlePath,
-            discard: true,
-          }))
+          !(await this.document.command(
+            project.subtitleEncoding
+              ? {
+                  kind: 'changeEncoding',
+                  change: {
+                    kind: 'project',
+                    path: project.subtitlePath,
+                    discard: true,
+                    encoding: project.subtitleEncoding,
+                  },
+                }
+              : {
+                  kind: 'open',
+                  path: project.subtitlePath,
+                  discard: true,
+                },
+          ))
         )
           return;
       } else if (this.document.snapshot.loaded) {
@@ -507,6 +535,7 @@ export class ProjectWorkflow {
       );
       this.check(operation, session);
       this.savedSubtitle = project.subtitlePath;
+      this.release = this.savedRelease = project.options.release ?? null;
       this.attachment = attached;
       completed = true;
       this.workspace.notify(
@@ -548,7 +577,27 @@ export class ProjectWorkflow {
   }
   async saveView() {
     if (!this.path) throw new Error(interfaceText().t('project:saveFirst'));
-    return this.saveAt(++this.operation, false, false);
+    return this.patchProject('layoutOnly');
+  }
+  private async patchProject(kind: 'layoutOnly' | 'encodingOnly') {
+    const attachment = this.attachment;
+    if (!attachment) return false;
+    const outcome = await this.client.saveProject({
+      ...this.workspaceInput(this.media.status.session),
+      path: attachment.path,
+      token: attachment.token,
+      [kind]: true,
+    });
+    if (
+      !this.alive ||
+      this.attachment !== attachment ||
+      outcome.kind !== 'saved'
+    )
+      return false;
+    if (this.unconfirmedSaveToken === attachment.token)
+      this.unconfirmedSaveToken = outcome.attachment.token;
+    this.attachment = outcome.attachment;
+    return true;
   }
   async save(as: boolean) {
     const operation = ++this.operation;
@@ -560,11 +609,16 @@ export class ProjectWorkflow {
   private standalone = $state.raw<{ generation: number; path: string } | null>(
     null,
   );
-  private needsProject(markers = this.workspace.markersDirty?.()) {
+  private needsProject(
+    markers = this.workspace.markersDirty?.(),
+    includeRelease = true,
+  ) {
     const doc = this.document.snapshot;
     return !!(
       markers ||
       doc.projectRulesDirty ||
+      doc.groupsDirty ||
+      (includeRelease && this.releaseDirty) ||
       doc.translation?.dirty ||
       doc.review?.dirty
     );
@@ -579,9 +633,34 @@ export class ProjectWorkflow {
       !this.needsProject()
     );
   }
+  private async needsEncodingReview() {
+    const { dirty, decoding } = this.document.snapshot;
+    if (
+      !this.workspace.reviewEncoding ||
+      (!dirty && !this.document.dirty) ||
+      (decoding?.evidence !== 'likely' && decoding?.evidence !== 'ambiguous')
+    )
+      return false;
+    if (await this.document.apply()) await this.workspace.reviewEncoding();
+    return true;
+  }
   async saveSubtitles(as: boolean) {
+    if (await this.needsEncodingReview()) return false;
     if (!(await this.document.save(as))) return false;
     const { generation, path } = this.document.snapshot;
+    if (
+      this.path &&
+      path &&
+      path === this.savedSubtitle &&
+      this.document.snapshot.decoding?.evidence === 'confirmed'
+    ) {
+      try {
+        if (!(await this.patchProject('encodingOnly'))) return false;
+      } catch {
+        this.workspace.notify(interfaceText().t('project:encodingPending'));
+        return false;
+      }
+    }
     if (!this.path && path) this.standalone = { generation, path };
     this.workspace.notify(interfaceText().t('project:subtitleSuccess'));
     return true;
@@ -606,10 +685,13 @@ export class ProjectWorkflow {
       subtitlePath: this.document.snapshot.path,
       session,
       positionSeconds: this.media.projectPosition ?? 0,
-      options: current.options,
+      options: this.release
+        ? { ...current.options, release: this.release }
+        : current.options,
     };
   }
   private async createAt(operation: number, allowStandalone = false) {
+    if (await this.needsEncodingReview()) return false;
     if (this.document.committing) await this.waitForCueCommit();
     this.check(operation);
     const opening = this.document.snapshot;
@@ -671,7 +753,10 @@ export class ProjectWorkflow {
           try {
             await this.document.command({ kind: 'status' });
             expected = this.document.snapshot;
-            if (outcome.kind === 'created') this.savedSubtitle = expected.path;
+            if (outcome.kind === 'created') {
+              this.savedSubtitle = expected.path;
+              this.savedRelease = this.release;
+            }
             const markers = await this.workspace.refreshMarkers?.();
             if (markers && !markers.dirty) omitted = false;
           } catch (error) {
@@ -754,6 +839,7 @@ export class ProjectWorkflow {
       saveSubtitles &&
       doc.loaded &&
       (doc.dirty || this.document.dirty || doc.requiresSaveAs);
+    if (write && (await this.needsEncodingReview())) return false;
     const plan = write ? await this.document.prepareSave(false) : null;
     if (write && !plan) return false;
     if (plan) doc = plan.document; // Applying the draft may advance the revision.
@@ -844,6 +930,7 @@ export class ProjectWorkflow {
       check();
       if (outcome.kind === 'saved') {
         this.savedSubtitle = request.subtitlePath;
+        this.savedRelease = this.release;
         this.attachment = outcome.attachment;
         break;
       }
@@ -900,7 +987,9 @@ export class ProjectWorkflow {
     if (this.document.committing) await this.waitForCueCommit();
     this.check(operation);
     const markers = await this.workspace.refreshMarkers?.();
-    const contextWasDirty = this.needsProject(markers?.dirty);
+    // A clean quit persists the opted-in recipe with the playhead and layout.
+    // Other unsaved work gets one joint Save/Discard/Cancel decision.
+    const contextWasDirty = this.needsProject(markers?.dirty, false);
     let saved = false;
     const promptedDocument = this.document.snapshot;
     let discardVersion: DocumentSnapshot | null = null;

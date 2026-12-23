@@ -5,6 +5,38 @@ with workspace settings. The extension is case-insensitive. Saving an attached p
 project and its files together when moving a folder between machines. References
 inside the project folder use relative paths with forward slashes.
 
+## Timing groups
+
+Projects with [cue roles and timing groups](subtitle-quality.md#timing-groups)
+use at least version 7. Save the project after editing the subtitle file so the
+assignments match its latest saved bytes. If another program changes the
+file, VSF leaves the saved assignments aside. In **Issues → Timing groups**,
+check the current cues and confirm the new assignments before replacing
+the old ones. Reopen the original matching pair of files to retain the old
+assignments.
+
+## Encoding and release settings
+
+Development projects can remember a [confirmed encoding](episode-release.md#check-the-encoding)
+from version 8. The saved subtitle bytes must match. A changed file triggers
+fresh detection. **Keep these settings on the next project save** stores
+the checked variants, patterns, scope, precision and code pages in version 9.
+Only an attached project offers that checkbox. A clean quit saves pending
+settings with the layout and playhead. Switching projects lets you save,
+discard or cancel. A layout-only save leaves pending subtitle and timing
+group edits alone. Saving just the subtitles updates a confirmed encoding
+for the new file bytes without publishing pending project settings.
+
+The last successful export folder is a local suggestion for each of the
+20 most recent project paths. Check the folder and review each export.
+Substitutions and overwrite permissions expire with the review. Older
+projects without these options retain their existing defaults.
+
+Recovery version 10 can keep the original legacy bytes alongside the edited
+Unicode text. Open the recovered copy and check the reading before saving.
+Changing the encoding by reopening starts a new Undo history. Keep a separate
+copy of edits before switching.
+
 ## Launching the editor with files
 
 Pass a project path to the desktop executable to open the workspace directly.
@@ -115,7 +147,7 @@ If video content changes in place, **Save without scene changes** saves other pr
 **Manual scene changes** are saved with the project. Additions and removals use
 the selected video track and retain their times across visual scans. Audio-only
 media keeps an explicit audio-only correction set. A project
-with manual changes uses format version 6. Projects with an empty correction set
+with manual changes uses at least format version 6. Projects with an empty correction set
 use the earliest format that can represent their other features. Unsaved manual
 scene changes are lost after a crash. Use **Save** to keep them.
 

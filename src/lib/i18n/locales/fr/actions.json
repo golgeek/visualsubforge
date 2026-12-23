@@ -105,5 +105,10 @@
   "copyCues": "Copier les sous-titres",
   "pasteCues": "Coller les sous-titres",
   "pasteCuesAtCursor": "Coller les sous-titres au curseur",
-  "fitCueEnd": "Ajuster la fin du sous-titre à la vitesse de lecture"
+  "fitCueEnd": "Ajuster la fin du sous-titre à la vitesse de lecture",
+  "exportVariants": "Exporter les variantes…",
+  "placeSubtitle": "Placer le sous-titre…",
+  "editMotion": "Mouvement et découpe…",
+  "editLyrics": "Synchroniser les paroles…",
+  "importSequence": "Importer une séquence ASS…"
 }

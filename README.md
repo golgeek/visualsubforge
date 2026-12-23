@@ -27,6 +27,24 @@ VisualSubForge is a free, open-source desktop subtitle editor for SRT, ASS/SSA a
 - [Extract an embedded subtitle track](docs/subtitle-extraction.md) and edit it with the video open.
 - [Create and edit ASS/SSA styles](docs/style-authoring.md) and apply them to dialogue cues.
 
+## Style a sign and release an episode
+
+**In development.** [Try the station example](docs/episode-release.md) to
+format one word, drag a sign into position and check two speakers without
+moving the sign. ASS and SSA carry named styles. ASS also supports the new
+motion and lyric tools. Ordinary SRT still works without any setup.
+
+[Export variants](docs/format-conversion.md#export-variants) prepares an ASS
+master, an extended SRT with player-dependent positioning and an SRT without
+extra tags. The default names group these files and the optional ANSI copy
+under the same prefix in your chosen folder, for example `E03.export.ass`
+and `E03.export.ansi.srt`. Keep basic emphasis or choose plain text without
+emphasis. [Check the encoding](docs/episode-release.md#check-the-encoding)
+when an older file or player needs a specific Windows code page. Open
+**File → Export Variants…** to review text substitutions in one output,
+choose rounding for ASS or replace a previous export. Standalone Save
+continues to work after export.
+
 ## Coming from VisualSubSync?
 
 VisualSubForge is inspired by VisualSubSync’s waveform-first way of timing subtitles.
@@ -46,6 +64,10 @@ Check a subtitle file against the default quality profile with the `vsf` CLI.
 ```sh
 vsf check --subtitles bluray.en.srt --profile vsf-default
 ```
+
+For older SRT, ASS or SSA files, `vsf check` and `vsf stats` report encoding
+guesses on standard error. Use `--encoding windows-1250`, `windows-1251`,
+`windows-1252` or `cp932` for a known code page. WebVTT requires UTF-8.
 
 See the [command line guide](https://visualsubforge.app/cli/) for more commands and examples.
 

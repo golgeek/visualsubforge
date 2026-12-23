@@ -30,7 +30,11 @@ pub fn run(args: Stats, cancel: &Cancellation) -> quality::Result<u8> {
         Some(p) => p,
         None => quality::read_profile(Path::new(&args.profile))?,
     };
-    let quality = quality::check_file(&args.subtitles, &profile, |_, _| checkpoint())?;
+    let (quality, choice) =
+        quality::check_encoded(&args.subtitles, &profile, args.encoding, |_, _| {
+            checkpoint()
+        })?;
+    super::check::encoding_notice(choice, args.encoding.is_some());
     let report = statistics::summarize(
         quality,
         Selection {

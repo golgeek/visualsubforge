@@ -133,5 +133,8 @@
   "openInvalidSubtitles": "Vérifiez le format des sous-titres du projet.",
   "openProtected": "Séparez les sous-titres du fichier source.",
   "openReplaced": "Ouverture remplacée. Réessayez.",
-  "openFailed": "Ouverture du projet impossible. Réessayez."
+  "openFailed": "Ouverture du projet impossible. Réessayez.",
+  "encodingPending": "Sous-titres enregistrés. Impossible de mettre à jour l’encodage du projet. Vérifiez le projet et enregistrez-le à nouveau.",
+  "groupConflict": "Dans Problèmes, vérifiez les groupes de calage des sous-titres modifiés avant d’enregistrer.",
+  "saveGroupsFirst": "Enregistrez les sous-titres avant d’enregistrer les groupes de calage."
 }

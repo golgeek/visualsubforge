@@ -30,6 +30,7 @@ const ruleIds: QualityRule[] = [
   'capitalization',
   'dialogue_marker',
   'language_coverage',
+  'text_coverage',
 ];
 export const qualityRules = ruleIds.map((id) => ({
   id,

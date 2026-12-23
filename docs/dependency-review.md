@@ -16,6 +16,17 @@ means that its declared inputs were captured; it is not, by itself, a review of
 all code embedded in a binary. Release publication and manual runtime acceptance
 remain separate gates in [releases.md](releases.md).
 
+## Development subtitle tools
+
+The application pins `encoding_rs` 0.8.44 ((Apache-2.0 OR MIT) AND
+BSD-3-Clause) for strict conversion and `chardetng` 1.0.0 (Apache-2.0 OR
+MIT) for offline suggestions. Detection never chooses the interface language.
+The desktop pins `fontdb` 0.24.0 (MIT, fontconfig without default features)
+for the shared installed-family index and `ttf-parser` 0.25.1 (MIT OR
+Apache-2.0, std) for glyph checks. The index is lazy. Font scans read
+bounded files on the worker. They do not embed or install fonts.
+The release audit must include these dependencies and notices.
+
 ## Desktop text clipboard
 
 The desktop shell pins **arboard 3.7.0** (MIT OR Apache-2.0) with default

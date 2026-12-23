@@ -33,6 +33,8 @@ impl Documents {
             .serialize(&prepared.parsed.document)?
             .into_bytes();
         store.loaded = Some(Loaded {
+            decoding: None,
+            groups: Default::default(),
             review: Default::default(),
             editor: Editor::with_properties(prepared.parsed.document, prepared.parsed.source),
             path: None,

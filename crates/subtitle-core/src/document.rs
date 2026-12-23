@@ -101,8 +101,26 @@ impl CueMetadata {
     }
 }
 
+/// Project annotations never occupy a subtitle event field. Unassigned
+/// cues share the historical timeline. Group numbers are local to a project.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Speech,
+    Sign,
+    Lyric,
+    Mask,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Assignment {
+    pub role: Role,
+    pub group: std::num::NonZeroU16,
+    pub locked: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cue {
+    pub(crate) assignment: Option<Assignment>,
     pub(crate) id: CueId,
     pub(crate) start: Milliseconds,
     pub(crate) end: Milliseconds,
@@ -110,6 +128,19 @@ pub struct Cue {
     pub(crate) metadata: Option<CueMetadata>,
 }
 impl Cue {
+    pub fn assignment(&self) -> Option<Assignment> {
+        self.assignment
+    }
+    pub fn timing_group(&self) -> Option<std::num::NonZeroU16> {
+        self.assignment.map(|a| a.group)
+    }
+    pub fn timing_locked(&self) -> bool {
+        self.assignment.is_some_and(|a| a.locked)
+    }
+    pub fn with_assignment(mut self, assignment: Option<Assignment>) -> Self {
+        self.assignment = assignment;
+        self
+    }
     pub fn id(&self) -> CueId {
         self.id
     }
@@ -137,6 +168,7 @@ impl Cue {
             end,
             text,
             metadata: None,
+            assignment: None,
         })
     }
     /// Validate imported cue content against the same invariants as the editor.
@@ -182,7 +214,9 @@ impl Document {
                     first: pair[0],
                     second: pair[1],
                 })?;
-            if next.metadata != self.cues[start].metadata {
+            if next.metadata != self.cues[start].metadata
+                || next.assignment != self.cues[start].assignment
+            {
                 return Err(Error::MergeMetadataMismatch);
             }
         }

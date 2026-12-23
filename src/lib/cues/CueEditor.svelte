@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SubtitleTools from './SubtitleTools.svelte';
   import { interfaceText } from '../i18n/interface.svelte';
   import { getContext } from 'svelte';
   import { LiveFeedback } from '../authoring/live-feedback.svelte';
@@ -68,6 +69,8 @@
       fixCurrentCue: () => void;
       reviewIssue: (rule: QualityRule) => void;
       openAuthoring: (kind: AuthoringModal) => Promise<void>;
+      chooseEncoding: () => void;
+      formatSelection: () => void;
       formatText: (style: TextFormat) => Promise<void>;
     };
   } = $props();
@@ -340,12 +343,18 @@
       <small title={t('vttHelp')}>{t('vtt')}</small>
     {/if}
     {#if doc.loaded && doc.format?.name !== 'vtt'}
-      <button
-        type="button"
-        disabled={busy || confirming || !ready}
-        onclick={() => void workspace.run('convertSubtitles')}
-        >{t('export')}</button
-      >
+      <SubtitleTools
+        disabled={busy ||
+          confirming ||
+          !ready ||
+          editing.composing ||
+          editing.discarding}
+        ass={doc.format?.name === 'ass'}
+        cue={!!cue}
+        cues={!!doc.cues.length}
+        canPlace={!!cue && !media.pending && !media.status.seeking}
+        run={(item) => void workspace.run(item)}
+      />
     {/if}
   </div>
   <div
@@ -526,6 +535,18 @@
       onclick={() => void actions.formatText('underline')}
       >{t('underline')}</button
     >
+    {#if subtitles.styled}
+      <button
+        disabled={!cue ||
+          busy ||
+          confirming ||
+          editing.composing ||
+          editing.discarding}
+        onmousedown={(e) => e.preventDefault()}
+        onclick={actions.formatSelection}
+        >{interfaceText().t('styles:selection')}</button
+      >
+    {/if}
     <button
       disabled={(!doc.canUndo && !draftDirty) || busy}
       onclick={(e) => void workspace.run('undo', e)}
@@ -546,6 +567,22 @@
       onmousedown={(e) => e.preventDefault()}
       onclick={() => void editing.discard()}>{t('discard')}</button
     >
+    {#if doc.decoding}
+      {@const guess =
+        doc.decoding.evidence === 'ambiguous' ||
+        doc.decoding.evidence === 'likely'}
+      <button
+        class="codec"
+        title={t('encodingTitle')}
+        disabled={busy ||
+          confirming ||
+          !ready ||
+          editing.composing ||
+          editing.discarding}
+        onclick={actions.chooseEncoding}
+        >{doc.decoding.codec.toUpperCase()}{guess ? ' ?' : ''}</button
+      >
+    {/if}
     <div
       class="edit-status"
       class:recovery={(retrying || !!subtitles.editError) && !draftTimeError}
@@ -590,6 +627,10 @@
 </section>
 
 <style>
+  .codec {
+    min-width: 10ch;
+    font-variant-numeric: tabular-nums;
+  }
   .removal-nav {
     display: flex;
     align-items: center;
@@ -652,6 +693,14 @@
     flex: 1 1 22rem;
     min-width: 0;
     min-height: var(--control-height);
+  }
+
+  /* Reserve the encoding control from the existing status allowance.
+     Its confirmation marker must not push the row onto another line. */
+  @container (width > 42rem) {
+    .codec + .edit-status:not(.recovery) {
+      flex-basis: 11rem;
+    }
   }
 
   .edit-status button {
@@ -796,6 +845,15 @@
     gap: 8px;
     flex-wrap: wrap;
     flex-shrink: 0;
+  }
+
+  /* Native select metrics differ across webviews. Keep compact rows
+     within the measured pane allowance even when a control wraps. */
+  @container (max-width: 70rem) {
+    .editorbar,
+    .editorfooter {
+      gap: 4px;
+    }
   }
 
   /* Fallback glyphs can otherwise increase both bars by several pixels.

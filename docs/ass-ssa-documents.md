@@ -8,7 +8,40 @@ Mac scopes. Font
 availability is runtime-dependent; Windows/Linux installation and physical
 GPU/audio acceptance remain separate.
 
+## Reuse a sequence
+
+In a development build, open the destination ASS, choose **Tools → Import
+ASS sequence** in the cue editor and choose another UTF-8 ASS file.
+Count Dialogue and Comment events from 1. Select up to 1,000 contiguous
+records. Map a reference time to the destination time on the 10 ms grid.
+Mapping 1,000 to 17,000 ms shifts every selected event by 16 seconds without
+stretching the song. Review the layer offset, shots, style conflicts and
+named resets. Conflicts receive distinct names unless you choose to reuse
+matching destination styles. Attachments stay in the source. Check the
+destination fonts and confirm any estimated or differing script resolutions.
+Coordinates stay in their original units. Undo removes the entire import.
+
+**Sign motion and clipping** handles one position or linear move, relative
+millisecond bounds, static rotation, X/Y tilt, scale and a rectangular clip.
+Position and motion accept fractional coordinates such as `\pos(600,337.5)`.
+Time bounds stay in whole milliseconds. Rotating or scaling a sign with
+inherited placement keeps its style margins.
+Link co-timed positioned events for this operation only. Check the offsets
+and confirm the stack. Each layer retains its own transforms and clip.
+Sampled anchor proximity can miss a collision. Check actual start, middle,
+end and cut frames after shifting or changing resolution. Edit competing
+paths, animated transforms and vector clips in source.
+
+Paste [five tracking samples](../tests/fixtures/subtitles/station-track.csv)
+into **Import track samples** for cue 5 of [station.ass](../tests/fixtures/subtitles/station.ass).
+Each line gives an increasing cue-relative millisecond, X and Y in script
+units. A single move joins the endpoints, including fractional coordinates. The sample deviates by up
+to four units between them. The limit is 2,048 samples and 65,536 characters.
+
 ## Preservation policy
+
+The [desktop importer](episode-release.md#check-the-encoding) decodes legacy
+bytes before calling the format adapter. It retains the original byte baseline.
 
 The pure `subtitle-formats` adapter accepts UTF-8 ASS v4.00+ and SSA v4.00 with an
 optional BOM. No-op serialization preserves all bytes, including mixed LF/CRLF,
@@ -61,7 +94,7 @@ style, text and timing together, so one Undo restores all three. **Inspect style
 shows original style fields and script settings without assigning or editing them;
 opening it preserves the current draft. Undefined existing style names remain
 preserved but must be replaced with an existing definition before using formatting
-shortcuts. There is no style designer or font attachment manager.
+shortcuts. See the [style editor and font manager](style-authoring.md).
 
 Typed endpoints must be representable exactly. Playhead, creation, splitting and
 waveform gestures quantize to the source grid before committing; waveform previews
@@ -270,3 +303,36 @@ and retained failures are in the [ASS/SSA integration guide](ass-ssa-documents.m
 Style design, attachment management and conversion were deferred at that milestone;
 their subsequent increments and ASS/SSA resync are recorded above. Windows/Linux feature execution, Linux picker
 filters, installation and physical GPU/audio acceptance remain unverified.
+
+### Legacy SubRip rectangles
+
+A timing line may end with four ordered, nonnegative coordinates such as
+`X1:48 X2:144 Y1:36 Y2:108`. VSF preserves the suffix on the original cue.
+Right and bottom cannot precede left and top. Incomplete, reversed or extra
+fields prevent opening. A rectangle has no declared reference image size.
+VSF does not translate it into an inline anchor. Reviewed ASS and SSA
+conversion warns before omitting it.
+
+## Positioning a sign
+
+Use **Place…** in the cue editor. Playback pauses. The list includes the
+selected subtitle and cues on this frame. Choose the sign, then pick one of
+the nine anchors. Drag its handle or click the picture to set an exact
+position. Arrow keys move one script unit, Shift and an arrow move one grid
+step. Turn on **Snap** to use that grid while dragging. You can also type X
+and Y. The origin is at the top left. The label marks the anchor and is
+approximate. Check playback after applying. If no picture is available, the
+dialog shows a reference canvas.
+
+ASS and SSA use the script resolution. Check estimated values when PlayRes
+is missing. You can change event margins and, in ASS, the layer. Explicit
+positions can override margins. **Reset placement** removes the inline
+anchor and position. Escape cancels. Applying creates one Undo step.
+Edit existing motion or competing commands in source.
+
+For SRT, explicitly enable extended placement. VSF uses a 384 × 288 canvas.
+At 93.75% across and down, bottom right writes
+`{\an3}{\pos(360,270)}`. Existing `{\a3}` also means bottom right.
+Players vary. FFmpeg 7.1.5 retained separate modern blocks in a decoder test
+and dropped both the combined block and legacy alignment. See also
+[legacy rectangles](#legacy-subrip-rectangles).

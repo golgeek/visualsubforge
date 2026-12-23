@@ -14,6 +14,7 @@ fn failure(problem: FontProblem, detail: impl ToString) -> WorkerFailure {
 
 pub(super) enum PreparedFont {
     Inventory(fonts::AttachmentInventory),
+    Audit(crate::font_audit::FontAudit),
     VideoFonts(Vec<media_analysis::subtitle_tracks::FontAttachment>),
     Edit(Box<fonts::Proposal>),
 }
@@ -26,6 +27,7 @@ impl Documents {
     ) -> Result<u64> {
         if let FontOperation::Add { path }
         | FontOperation::Replace { path, .. }
+        | FontOperation::Audit { video: Some(path) }
         | FontOperation::VideoFonts { path }
         | FontOperation::EmbedVideoFont { path, .. } = &operation
             && (path.is_empty() || path.len() > 32_768)
@@ -69,6 +71,18 @@ impl Documents {
                         .map_err(WorkerFailure::from);
                 }
                 let token = media_analysis::Cancellation::from_flag(cancel.clone());
+                if let FontOperation::Audit { video } = &request {
+                    return crate::font_audit::scan(
+                        document.as_ref().ok_or("Missing document")?,
+                        &source,
+                        video.as_deref(),
+                        &token,
+                        checkpoint,
+                    )
+                    .map(PreparedFont::Audit)
+                    .map(Prepared::Font)
+                    .map_err(WorkerFailure::from);
+                }
                 if let FontOperation::VideoFonts { path } = &request {
                     let listing = media_analysis::subtitle_tracks::list(
                         &media_analysis::Tools::discover()
@@ -122,7 +136,7 @@ impl Documents {
                         return Err("Font listing was already handled".into());
                     }
                     FontOperation::Remove { id } => fonts::FontEdit::Remove { id: *id },
-                    FontOperation::Inspect => {
+                    FontOperation::Inspect | FontOperation::Audit { .. } => {
                         return Err("Font inspection was already handled".into());
                     }
                 };
@@ -167,6 +181,10 @@ impl Documents {
             phase: phase(job, closed),
             operation,
             inventory,
+            audit: match &job.proposal {
+                Some(Prepared::Font(PreparedFont::Audit(audit))) => Some(audit.clone()),
+                _ => None,
+            },
             video_fonts: match &job.proposal {
                 Some(Prepared::Font(PreparedFont::VideoFonts(fonts))) => Some(fonts.clone()),
                 _ => None,

@@ -3,6 +3,7 @@
 //! preserves cue labels, text, BOM/newline style; normalizes separator whitespace
 //! and timestamp padding. Unsupported timing suffixes are rejected, never dropped.
 use crate::{Error, Result};
+use std::collections::HashMap;
 use subtitle_core::{Cue, CueId, Document, Milliseconds};
 
 pub fn parse_time(text: &str) -> Result<Milliseconds> {
@@ -43,6 +44,7 @@ pub fn format_time(time: Milliseconds) -> String {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Source {
     labels: Vec<(CueId, String)>,
+    rectangles: HashMap<CueId, Rectangle>,
     crlf: bool,
     bom: bool,
 }
@@ -52,11 +54,58 @@ pub enum LineEnding {
     Crlf,
 }
 
+/// Legacy timestamp coordinates have no declared resolution. Retain the
+/// exact suffix, including spacing, separately from any inline overrides.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rectangle {
+    pub x1: u32,
+    pub x2: u32,
+    pub y1: u32,
+    pub y2: u32,
+    raw: String,
+}
+
+impl Rectangle {
+    pub fn suffix(&self) -> &str {
+        &self.raw
+    }
+    fn parse(suffix: &str) -> Option<Self> {
+        let mut words = suffix.split_ascii_whitespace();
+        let mut field = |key: &str| {
+            let value = words.next()?.strip_prefix(key)?;
+            if !value.bytes().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            value.parse::<u32>().ok()
+        };
+        let (x1, x2, y1, y2) = (field("X1:")?, field("X2:")?, field("Y1:")?, field("Y2:")?);
+        (x1 <= x2 && y1 <= y2 && words.next().is_none()).then(|| Self {
+            x1,
+            x2,
+            y1,
+            y2,
+            raw: suffix.into(),
+        })
+    }
+}
 impl Source {
+    pub fn rectangle(&self, id: CueId) -> Option<&Rectangle> {
+        self.rectangles.get(&id)
+    }
+
+    /// Renumber surviving cues but keep their optional timestamp coordinates.
+    pub fn renumbered(&self, ending: LineEnding) -> Self {
+        Self {
+            rectangles: self.rectangles.clone(),
+            ..Self::canonical(ending)
+        }
+    }
+
     /// Renumber all cues and omit the BOM, independently of any imported source.
     pub fn canonical(ending: LineEnding) -> Self {
         Self {
             labels: Vec::new(),
+            rectangles: HashMap::new(),
             crlf: ending == LineEnding::Crlf,
             bom: false,
         }
@@ -96,6 +145,7 @@ pub(super) fn parse_with_ids(input: &str, id_at: impl Fn(usize) -> CueId) -> Res
     }
     let mut cues = Vec::new();
     let mut labels = Vec::new();
+    let mut rectangles = HashMap::new();
     let mut block = Vec::new();
     let mut block_line = 1;
     for (line_index, line) in normalized.lines().chain(std::iter::once("")).enumerate() {
@@ -106,6 +156,9 @@ pub(super) fn parse_with_ids(input: &str, id_at: impl Fn(usize) -> CueId) -> Res
                         line: block_line,
                         source: Box::new(e),
                     })?;
+                if let Some(rectangle) = parsed.2 {
+                    rectangles.insert(parsed.0.id(), rectangle);
+                }
                 labels.push((parsed.0.id(), parsed.1));
                 cues.push(parsed.0);
                 block.clear();
@@ -119,10 +172,15 @@ pub(super) fn parse_with_ids(input: &str, id_at: impl Fn(usize) -> CueId) -> Res
     }
     Ok(Parsed {
         document: Document::new(cues)?,
-        source: Source { labels, crlf, bom },
+        source: Source {
+            labels,
+            rectangles,
+            crlf,
+            bom,
+        },
     })
 }
-fn parse_block(lines: &[&str], id: CueId) -> Result<(Cue, String)> {
+fn parse_block(lines: &[&str], id: CueId) -> Result<(Cue, String, Option<Rectangle>)> {
     if lines.len() < 2 {
         return Err(Error::SrtMissingTiming);
     }
@@ -132,10 +190,21 @@ fn parse_block(lines: &[&str], id: CueId) -> Result<(Cue, String)> {
     }
     let (start, end) = lines[1].split_once("-->").ok_or(Error::SrtMissingArrow)?;
     let start = parse_time(start.trim())?;
-    let end = parse_time(end.trim())?;
+    let end = end.trim_start();
+    let boundary = end.find(char::is_whitespace).unwrap_or(end.len());
+    let suffix = &end[boundary..];
+    let rectangle = if suffix.trim().is_empty() {
+        None
+    } else {
+        Some(
+            Rectangle::parse(suffix)
+                .ok_or_else(|| Error::InvalidSrtTimestamp { text: end.into() })?,
+        )
+    };
+    let end = parse_time(&end[..boundary])?;
     let text = lines[2..].join("\n");
     validate_text(&text)?;
-    Ok((Cue::new(id, start, end, text)?, label.into()))
+    Ok((Cue::new(id, start, end, text)?, label.into(), rectangle))
 }
 pub fn serialize(document: &Document, source: &Source) -> Result<String> {
     let mut text = String::new();
@@ -179,6 +248,9 @@ fn write_srt(document: &Document, source: &Source, mut write: impl FnMut(&str)) 
         write(&format_time(cue.start()));
         write(" --> ");
         write(&format_time(cue.end()));
+        if let Some(rectangle) = source.rectangle(cue.id()) {
+            write(rectangle.suffix())
+        }
         write(newline);
         for (line, text) in cue.text().split('\n').enumerate() {
             if line > 0 {
@@ -328,5 +400,43 @@ mod tests {
         ] {
             assert!(parse(unsupported).is_err());
         }
+    }
+}
+
+#[test]
+fn legacy_rectangles_are_exact_and_follow_the_original_identity() {
+    let suffix = "  X1:048 X2:144\tY1:36 Y2:108 ";
+    let make = |suffix: &str| {
+        format!(
+            "09\n00:00:00,000 --> 00:00:01,000{suffix}\n{{\\a3}}West\n\n10\n00:00:01,000 --> 00:00:02,000\nGate\n\n"
+        )
+    };
+    let input = make(suffix);
+    let parsed = parse(&input).unwrap();
+    let rect = parsed.source.rectangle(CueId(1)).unwrap();
+    assert_eq!((rect.x1, rect.x2, rect.y1, rect.y2), (48, 144, 36, 108));
+    assert_eq!(rect.suffix(), suffix);
+    assert_eq!(serialize(&parsed.document, &parsed.source).unwrap(), input);
+    assert_eq!(
+        serialized_len(&parsed.document, &parsed.source).unwrap(),
+        input.len()
+    );
+    let mut editor = subtitle_core::Editor::new(parsed.document);
+    editor.delete(0, CueId(1)).unwrap();
+    assert!(
+        !serialize(editor.document(), &parsed.source)
+            .unwrap()
+            .contains("X1:")
+    );
+    editor.undo(1).unwrap();
+    assert_eq!(serialize(editor.document(), &parsed.source).unwrap(), input);
+    for bad in [
+        " X1:0",
+        " X1:1 X2:0 Y1:2 Y2:2",
+        " X1:1 X2:2 Y1:3 Y2:2",
+        " X1:-1 X2:3 Y1:2 Y2:9",
+        " X1:1 X2:2 Y1:3 Y2:4 extra",
+    ] {
+        assert!(parse(&make(bad)).is_err())
     }
 }

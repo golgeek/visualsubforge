@@ -116,12 +116,10 @@ impl Documents {
                 .loaded
                 .as_ref()
                 .filter(|local| {
-                    local
-                        .review
-                        .reference
-                        .reference
-                        .as_ref()
-                        .is_some_and(|r| r.reference.fingerprint() == p.original.sha256)
+                    local.review.reference.reference.as_ref().is_some_and(|r| {
+                        r.reference.fingerprint() == p.original.sha256
+                            && r.reference.legacy_codec() == p.original.codec
+                    })
                 })
                 .map(|local| (local.editor.document().clone(), local.source().clone()))
         };
@@ -181,7 +179,13 @@ impl Context {
     pub(crate) fn verify_source(&self) -> Result<()> {
         if let Some(link) = &self.package {
             let p = vsf_application::review_file::read(Path::new(&link.path))?;
-            if p.original.sha256 != link.sha256 {
+            if p.original.sha256 != link.sha256
+                || self
+                    .reference
+                    .reference
+                    .as_ref()
+                    .is_some_and(|r| r.reference.legacy_codec() != p.original.codec)
+            {
                 return Err("Review package original changed".into());
             }
             Ok(())
@@ -287,7 +291,11 @@ impl Documents {
                 _ => None,
             };
             Some((
-                review_package::embedded_text(&bytes)?.into_owned(),
+                if p.revised.codec.is_some() {
+                    bytes
+                } else {
+                    p.revised.text(&bytes)?.into_owned()
+                },
                 utf16_le,
             ))
         } else {
@@ -317,6 +325,11 @@ impl Documents {
                 utf16_le,
             };
             store.loaded = Some(Loaded {
+                decoding: p
+                    .revised
+                    .codec
+                    .map(vsf_application::encoding::Decoding::confirmed),
+                groups: Default::default(),
                 editor: Editor::with_properties(parsed.document, parsed.source),
                 path: None,
                 saved_bytes,
@@ -359,7 +372,7 @@ impl Documents {
                     })
                     .collect();
                 let bytes = p.revised.decode()?;
-                let text = review_package::embedded_text(&bytes)?;
+                let text = p.revised.text(&bytes)?;
                 let text = std::str::from_utf8(&text).map_err(|e| e.to_string())?;
                 l.editor
                     .replace_document(key.revision.get(), cues, |document| {
@@ -434,12 +447,13 @@ impl Documents {
                 },
                 exported_by: author.into(),
                 exported_at_ms: now_ms()?,
-                original: Subtitle::capture(
-                    original_name,
-                    orig.reference.format(),
-                    orig.reference.original_bytes(),
-                ),
-                revised: Subtitle::capture(revised_name, l.source().format(), &l.working_bytes()?),
+                original: orig.reference.embedded(original_name),
+                revised: Subtitle::capture(revised_name, l.source().format(), &l.working_bytes()?)
+                    .with_codec(
+                        l.decoding
+                            .filter(|_| !l.editor.dirty() && !l.recovered && !l.resynced)
+                            .map(|d| d.codec),
+                    ),
                 options: r.options.clone(),
                 threads: r.discussion.threads.clone(),
             };

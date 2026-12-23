@@ -166,9 +166,9 @@ pub(super) fn row(
                     .iter()
                     .all(|line| line.encode_utf16().count() <= maximum)
         } else {
-            metrics::text_for_format(&after, p.format, || Ok(())).is_ok_and(|m| {
-                m.lines.len() <= max_lines && m.lines.iter().all(|&n| n as usize <= maximum)
-            })
+            metrics::for_algorithm(&after, p.format, profile.text_algorithm, || Ok(())).is_ok_and(
+                |m| m.lines.len() <= max_lines && m.lines.iter().all(|&n| n as usize <= maximum),
+            )
         };
         if valid {
             row.after = Some(after);

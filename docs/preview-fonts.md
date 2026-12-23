@@ -1,5 +1,19 @@
 # Subtitle preview fonts
 
+## Check font coverage
+
+In the development build, open **Font attachments** and choose **Check font
+coverage**. Use **Include video fonts** to inspect video attachments too.
+Jump to the affected cue to review missing characters. The check samples one
+face per family, preferring embedded, then requested video, then installed
+fonts. Drawings have no glyphs. Weight, shaping, substitution and fallback
+vary by player. Check the real picture where coverage is uncertain.
+
+This check never copies fonts. ASS carries script attachments. SRT carries
+none. Verify licensing before including fonts in a release.
+
+## Playback font diagnostics
+
 Task 018 is complete within the Mac runtime scope below. Accepted subtitle text,
 style declarations, save bytes and history are unchanged by font selection.
 

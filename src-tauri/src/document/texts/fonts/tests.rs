@@ -421,3 +421,25 @@ fn video_font_uses_validated_review_and_exact_undo() {
     assert_eq!(bytes(&docs), original);
     docs.shutdown_texts().unwrap();
 }
+
+#[test]
+fn coverage_is_read_only_cancellable_and_retired_by_attachment_changes() {
+    let (root, docs, original) = fixture("ass");
+    let audit = || start(&docs, FontOperation::Audit { video: None });
+    let cancelled = audit();
+    docs.font_cancel(cancelled).unwrap();
+    assert!(ready(&docs, cancelled).audit.is_none());
+    let id = start(&docs, add(root.path()));
+    assert!(ready(&docs, id).changed);
+    docs.font_accept(id).unwrap();
+    let id = audit();
+    let report = ready(&docs, id);
+    assert!(report.audit.is_some());
+    assert!(!report.changed);
+    assert!(docs.font_accept(id).is_err());
+    action(&docs, Action::Undo);
+    let expired = ready(&docs, id);
+    assert_eq!(expired.phase, Phase::Stale);
+    assert!(expired.audit.is_none());
+    assert_eq!(bytes(&docs), original);
+}

@@ -59,6 +59,53 @@ pub fn parse_document(
     Ok(parsed)
 }
 
+/// Explicit import boundary. Byte-oriented callers such as package validators
+/// retain their strict UTF-8 contract through parse_document.
+pub fn import_document(
+    bytes: &[u8],
+    extension: Option<&str>,
+    codec: Option<crate::encoding::Codec>,
+) -> Result<(subtitle_formats::Parsed, crate::encoding::Decoding), String> {
+    import_detailed(bytes, extension, codec).map_err(|error| error.message())
+}
+
+#[derive(Debug)]
+pub enum ImportError {
+    Encoding(String),
+    Format(subtitle_formats::Error),
+    Limit(String),
+}
+impl ImportError {
+    pub fn message(self) -> String {
+        match self {
+            Self::Encoding(detail) | Self::Limit(detail) => detail,
+            Self::Format(detail) => detail.to_string(),
+        }
+    }
+}
+
+pub fn import_detailed(
+    bytes: &[u8],
+    extension: Option<&str>,
+    codec: Option<crate::encoding::Codec>,
+) -> Result<(subtitle_formats::Parsed, crate::encoding::Decoding), ImportError> {
+    let expected = extension.and_then(subtitle_formats::Format::from_extension);
+    let (choice, text) = crate::encoding::detect(
+        bytes,
+        codec,
+        expected == Some(subtitle_formats::Format::WebVtt),
+    )
+    .map_err(ImportError::Encoding)?;
+    let parsed = subtitle_formats::parse(&text, expected).map_err(ImportError::Format)?;
+    if parsed.source.format() == subtitle_formats::Format::WebVtt
+        && choice.codec != crate::encoding::Codec::Utf8
+    {
+        return Err(ImportError::Encoding("WebVTT requires UTF-8".into()));
+    }
+    validate_document(&parsed.document, &parsed.source).map_err(ImportError::Limit)?;
+    Ok((parsed, choice))
+}
+
 pub fn validate_document(
     document: &subtitle_core::Document,
     source: &subtitle_formats::Source,

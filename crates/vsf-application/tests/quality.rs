@@ -465,3 +465,39 @@ fn speed_explanations_identify_metrics_and_keep_line_length() {
         );
     }
 }
+
+#[test]
+fn visible_policy_marks_uncertainty_and_handles_large_styled_scripts() {
+    let mut profile = policy();
+    profile.text_algorithm = quality::profile::TextAlgorithm::VisibleUtf16V1;
+    let context = quality::Evaluation::from(&profile).with_format(subtitle_formats::Format::Ass);
+    let mut cues = (0..10000)
+        .map(|i| {
+            cue(
+                i + 1,
+                i * 3000,
+                i * 3000 + 2000,
+                r"{\p1}m 1 1 l 2 2{\p0}{\k60}East\NGate",
+            )
+        })
+        .collect::<Vec<_>>();
+    cues[1] = cue(2, 3000, 5000, "{comment}");
+    cues[2] = cue(3, 6000, 8000, r"{\unsupported}hello");
+    let report = quality::evaluate(&Document::new(cues).unwrap(), context, |_, _| Ok(())).unwrap();
+    assert!(!report.complete);
+    assert_eq!(report.metrics.last().unwrap().characters, 10);
+    assert!(
+        report
+            .findings
+            .iter()
+            .any(|f| f.cue_index == 1 && f.rule == Rule::Empty)
+    );
+    let uncertain = report
+        .findings
+        .iter()
+        .filter(|f| f.rule == Rule::TextCoverage)
+        .collect::<Vec<_>>();
+    assert_eq!(uncertain.len(), 1);
+    assert_eq!(uncertain[0].cue_index, 2);
+    assert_eq!(uncertain[0].severity, Severity::Advisory);
+}

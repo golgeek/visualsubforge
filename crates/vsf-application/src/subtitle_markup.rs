@@ -87,6 +87,7 @@ pub(super) struct Projection {
     pub layout: bool,
     pub escapes: bool,
     pub timed: bool,
+    pub drawing: bool,
     pub implicit_voice_end: bool,
     pub ass_document: bool,
     pub format: subtitle_formats::Format,
@@ -98,15 +99,15 @@ thread_local! { pub(crate) static PROJECTED_BYTES: std::cell::Cell<usize> = cons
 
 impl Projection {
     pub fn new(source: &str) -> Self {
-        let mut result = Self::parse(source, true, false);
+        let mut result = Self::parse::<false>(source, true, false);
         if result.unbalanced {
-            result = Self::parse(source, false, false);
+            result = Self::parse::<false>(source, false, false);
             result.ambiguous = Some(MarkupWarning::UnbalancedHtml);
         }
         result
     }
     pub fn for_ass_document(source: &str) -> Self {
-        Self::parse(source, false, true)
+        Self::parse::<false>(source, false, true)
     }
     pub fn for_format(source: &str, format: subtitle_formats::Format) -> Self {
         #[cfg(test)]
@@ -128,6 +129,7 @@ impl Projection {
             layout: false,
             escapes: false,
             timed: false,
+            drawing: false,
             implicit_voice_end: false,
             ass_document: false,
             format: subtitle_formats::Format::WebVtt,
@@ -150,7 +152,24 @@ impl Projection {
         result.implicit_voice_end = summary.implicit_voice_end;
         result
     }
-    fn parse(source: &str, hide_html: bool, ass_document: bool) -> Self {
+    /// Only requested by reading tools. Do not relax protection for search,
+    /// timing or automatic edits when a cue contains drawings or karaoke.
+    pub fn readable(source: &str, format: subtitle_formats::Format) -> Self {
+        use subtitle_formats::Format;
+        let mut result = match format {
+            Format::WebVtt => return Self::for_webvtt(source),
+            Format::Srt => Self::parse::<true>(source, true, false),
+            Format::Ass | Format::Ssa => Self::parse::<true>(source, false, true),
+        };
+        if result.unbalanced {
+            result = Self::parse::<true>(source, false, false);
+            result.ambiguous = Some(MarkupWarning::UnbalancedHtml);
+        }
+        result.format = format;
+        result
+    }
+
+    fn parse<const READING: bool>(source: &str, hide_html: bool, ass_document: bool) -> Self {
         let mut result = Self {
             visible: String::new(),
             units: vec![],
@@ -159,6 +178,7 @@ impl Projection {
             layout: false,
             escapes: false,
             timed: false,
+            drawing: false,
             implicit_voice_end: false,
             ass_document,
             format: if ass_document {
@@ -172,21 +192,33 @@ impl Projection {
         let mut styles = vec![];
         let ass = ass_document || crate::subtitle_text::has_markup(source);
         let mut no_angle_closer = false;
+        let mut drawing = false;
         while at < source.len() {
             let rest = &source[at..];
             if rest.starts_with("{\\") || (ass_document && rest.starts_with('{')) {
-                if let Some(end) = rest.find('}') {
-                    let block = &rest[..=end];
-                    result.inspect_override(block);
-                    result.protected.push(at..at + end + 1);
-                    at += end + 1;
-                    continue;
+                match crate::subtitle_text::override_end(rest) {
+                    Ok(end) => {
+                        let block = &rest[..=end];
+                        result.inspect_override::<READING>(block, &mut drawing);
+                        result.protected.push(at..at + end + 1);
+                        at += end + 1;
+                    }
+                    Err(length) => {
+                        result.ambiguous = Some(MarkupWarning::IncompleteAss);
+                        for (offset, c) in rest[..length].char_indices() {
+                            result.push(c, at + offset..at + offset + c.len_utf8());
+                        }
+                        at += length;
+                    }
                 }
-                result.ambiguous = Some(MarkupWarning::IncompleteAss);
-                for (offset, c) in rest.char_indices() {
-                    result.push(c, at + offset..at + offset + c.len_utf8());
-                }
-                break;
+                continue;
+            }
+            if READING && drawing {
+                result.drawing = true;
+                let next = rest.find('{').unwrap_or(rest.len()).max(1);
+                result.protected.push(at..at + next);
+                at += next;
+                continue;
             }
             if hide_html && let Some((length, style, closing)) = html(rest) {
                 if closing {
@@ -204,6 +236,21 @@ impl Projection {
             // Unknown HTML is visible in preview, but edits must not alter its syntax.
             if !ass_document && rest.starts_with('<') && !no_angle_closer {
                 if let Some(end) = rest.find('>') {
+                    if READING
+                        && hide_html
+                        && let Some(closing) = srt_font(&rest[1..end])
+                    {
+                        if closing {
+                            if styles.pop() != Some('f') {
+                                result.unbalanced = true;
+                            }
+                        } else {
+                            styles.push('f');
+                        }
+                        result.protected.push(at..at + end + 1);
+                        at += end + 1;
+                        continue;
+                    }
                     result.ambiguous = Some(MarkupWarning::UnsupportedHtml);
                     result.protected.push(at..at + end + 1);
                     for (offset, c) in rest[..=end].char_indices() {
@@ -256,7 +303,7 @@ impl Projection {
             source,
         });
     }
-    fn inspect_override(&mut self, block: &str) {
+    fn inspect_override<const READING: bool>(&mut self, block: &str, drawing: &mut bool) {
         for command in override_commands(block) {
             let name = command
                 .trim_start_matches(['1', '2', '3', '4'])
@@ -267,6 +314,20 @@ impl Projection {
                 name.as_str(),
                 "t" | "k" | "K" | "kf" | "ko" | "kt" | "move" | "fad" | "fade"
             );
+            if READING {
+                if command.starts_with('r') {
+                    *drawing = false;
+                }
+                if name == "p" || matches!(name.as_str(), "k" | "K" | "kf" | "ko" | "kt") {
+                    let argument = command.strip_prefix(&name).unwrap_or("").trim();
+                    match argument.parse::<u32>() {
+                        Ok(scale) if name == "p" => *drawing = scale != 0,
+                        Ok(_) => {}
+                        Err(_) => self.ambiguous = Some(MarkupWarning::ComplexOverrides),
+                    }
+                    continue;
+                }
+            }
             match name.as_str() {
                 "b" | "i" | "u" | "s" | "fs" | "fscx" | "fscy" | "fsp" | "c" | "a" | "alpha"
                 | "bord" | "xbord" | "ybord" | "shad" | "xshad" | "yshad" | "blur" | "be" | "r" => {
@@ -307,6 +368,40 @@ pub(super) fn override_commands(block: &str) -> impl Iterator<Item = &str> {
         .and_then(|s| s.strip_suffix('}'))
         .into_iter()
         .flat_map(|body| body.split('\\').skip(1))
+}
+
+// Recognize conventional SubRip font attributes only in the readable view.
+// Unexpected attributes and malformed quotes remain visible and uncertain.
+fn srt_font(tag: &str) -> Option<bool> {
+    if tag.eq_ignore_ascii_case("/font") {
+        return Some(true);
+    }
+    let mut tail = tag.get(4..)?;
+    if !tag[..4].eq_ignore_ascii_case("font") {
+        return None;
+    }
+    while !tail.is_empty() {
+        let attr = tail.trim_start();
+        if attr.is_empty() {
+            break;
+        }
+        if attr.len() == tail.len() {
+            return None;
+        }
+        let (key, value) = attr.split_once('=')?;
+        if !["color", "face", "size"]
+            .iter()
+            .any(|k| key.trim_end().eq_ignore_ascii_case(k))
+        {
+            return None;
+        }
+        let value = value.trim_start();
+        tail = match value.chars().next()? {
+            q @ ('\'' | '"') => value[1..].split_once(q)?.1,
+            _ => &value[value.find(char::is_whitespace).unwrap_or(value.len())..],
+        };
+    }
+    Some(false)
 }
 
 pub(super) fn html(rest: &str) -> Option<(usize, char, bool)> {

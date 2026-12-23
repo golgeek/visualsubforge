@@ -975,6 +975,7 @@ async function translationCases() {
     sha256: 'a'.repeat(64),
     cues: 3,
     offsetMs: -1500,
+    decoding: { codec: 'utf-8', evidence: 'utf8' } as const,
   };
   const session = new DocumentSession({
     documentAction: async () => structuredClone(current),
@@ -1106,6 +1107,7 @@ async function referenceQueryCases() {
         sha256: 'a'.repeat(64),
         cues: 2,
         offsetMs: 0,
+        decoding: { codec: 'utf-8', evidence: 'utf8' } as const,
       },
     },
   };
@@ -1137,6 +1139,7 @@ async function referenceQueryCases() {
         key: referenceKey(current),
         copy: false,
         phase: 'ready',
+        samples: null,
         reference: null,
         error: null,
         page: {
@@ -1218,6 +1221,7 @@ async function referenceQueryCases() {
           key: referenceKey(current),
           copy: false,
           phase: 'ready',
+          samples: null,
           reference: null,
           page: { total: 99, offset: 0, rows: [], selected: null },
           error: null,

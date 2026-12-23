@@ -672,7 +672,7 @@ fn context_only_change_invalidates_prepared_recovery_and_failed_save_preserves_i
     assert!(
         docs.with_project_subtitle(
             snap.path.as_deref().map(Path::new),
-            |_, _, context, _| -> crate::project::SaveResult<()> {
+            |_, _, context, _, _| -> crate::project::SaveResult<()> {
                 assert!(context.project_description(root.path())?.is_some());
                 Err("injected project write failure".into())
             }
@@ -730,5 +730,156 @@ fn background_recovery_captures_context_only_changes_and_normal_quit_clears_it()
         .unwrap();
     assert!(crate::recovery_store::list(&recovery).unwrap().is_empty());
     assert_eq!(fs::read_to_string(reference).unwrap(), SRT);
+    docs.shutdown_quality().unwrap();
+}
+
+#[test]
+fn legacy_reference_uses_matching_confirmation_and_survives_recovery() {
+    use vsf_application::encoding::Codec;
+    let (dir, docs, reference) = fixture();
+    let bytes = Codec::Central
+        .encode(&SRT.replace("Été 世界", "Příští vlak"))
+        .unwrap();
+    let working = dir.path().join("czech.srt");
+    fs::write(&reference, &bytes).unwrap();
+    fs::write(&working, &bytes).unwrap();
+    doc_action(
+        &docs,
+        DocumentAction::Open {
+            path: working.to_string_lossy().into(),
+            discard: true,
+        },
+    );
+    doc_action(&docs,serde_json::from_value(serde_json::json!({"kind":"changeEncoding","change":{"kind":"reopen","codec":"windows-1250","backup":null}})).unwrap());
+    attach(&docs, &reference);
+    let state = docs
+        .0
+        .lock()
+        .unwrap()
+        .loaded
+        .as_ref()
+        .unwrap()
+        .translation
+        .stored()
+        .unwrap()
+        .unwrap();
+    fs::remove_file(reference).unwrap();
+    let context = state.restore().unwrap();
+    let original = context.reference.unwrap().reference;
+    assert_eq!(original.original_bytes(), bytes);
+    assert_eq!(original.legacy_codec(), Some(Codec::Central));
+    assert!(original.cues()[0].text().contains("Příští vlak"));
+    docs.shutdown_quality().unwrap();
+}
+
+fn choose_reading(docs: &Documents, id: u64, codec: Codec) -> u64 {
+    let reply = docs
+        .translation_action(Action::Recode {
+            key: key(docs),
+            id: id.try_into().unwrap(),
+            codec,
+        })
+        .unwrap();
+    let next = reply.job.unwrap().id.get();
+    let job = ready(docs, next).job.unwrap();
+    assert!(matches!(job.phase, Phase::Ready));
+    assert_eq!(job.reference.unwrap().decoding, Decoding::confirmed(codec));
+    next
+}
+
+#[test]
+fn hungarian_reference_confirmation_survives_project_and_offset_and_rejects_late_disk_changes() {
+    let (dir, docs, path) = fixture();
+    let text: String = (0..400)
+        .map(|i| {
+            format!(
+                "{}\n00:{:02}:{:02},000 --> 00:{:02}:{:02},900\nŐrült ősz\n\n",
+                i + 1,
+                i / 60,
+                i % 60,
+                i / 60,
+                i % 60
+            )
+        })
+        .collect();
+    let bytes = Codec::Central.encode(&text).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let before = snapshot(&docs);
+    let id = load(&docs, &path, false);
+    let job = ready(&docs, id).job.unwrap();
+    assert!(job.reference.unwrap().decoding.guessed());
+    let samples = job.samples.unwrap();
+    assert!(
+        samples
+            .iter()
+            .any(|s| s.codec == Codec::Central && s.lines[0] == "Őrült ősz")
+    );
+    assert!(
+        samples
+            .iter()
+            .any(|s| s.codec == Codec::Western && s.lines[0] == "Õrült õsz")
+    );
+    assert!(docs.accept_reference(id, false).is_err());
+    let selected = choose_reading(&docs, id, Codec::Western);
+    docs.accept_reference(selected, false).unwrap();
+    docs.translation_action(Action::SetOffset {
+        key: key(&docs),
+        offset_ms: 425.try_into().unwrap(),
+    })
+    .unwrap();
+    let options = docs
+        .translation_action(Action::Encodings { key: key(&docs) })
+        .unwrap()
+        .job
+        .unwrap()
+        .id
+        .get();
+    ready(&docs, options);
+    let corrected = choose_reading(&docs, options, Codec::Central);
+    docs.accept_reference(corrected, false).unwrap();
+    let after = snapshot(&docs);
+    assert_eq!(
+        (after.generation, after.revision, after.dirty),
+        (before.generation, before.revision, before.dirty)
+    );
+    assert_eq!(after.cues[0].text, before.cues[0].text);
+    let context = docs
+        .0
+        .lock()
+        .unwrap()
+        .loaded
+        .as_ref()
+        .unwrap()
+        .translation
+        .clone();
+    let project = context.project_description(dir.path()).unwrap().unwrap();
+    let reopened = project
+        .load(dir.path(), &ReferenceOverride::default())
+        .map_err(|issue| issue.message)
+        .unwrap();
+    for state in [
+        context.stored().unwrap().unwrap().restore().unwrap(),
+        reopened,
+    ] {
+        let file = state.reference.unwrap();
+        assert_eq!(file.reference.cues()[399].text(), "Őrült ősz");
+        assert_eq!(
+            file.reference.decoding(),
+            Decoding::confirmed(Codec::Central)
+        );
+        assert_eq!(file.offset.get(), 425);
+        assert_eq!(file.reference.original_bytes(), bytes);
+    }
+    let copy = load(&docs, &path, true);
+    let copy = choose_reading(&docs, copy, Codec::Central);
+    fs::write(&path, SRT).unwrap();
+    assert!(docs.accept_reference(copy, true).is_err());
+    assert_eq!(snapshot(&docs).generation, before.generation);
+    fs::write(&path, &bytes).unwrap();
+    let copy = load(&docs, &path, true);
+    let copy = choose_reading(&docs, copy, Codec::Central);
+    docs.accept_reference(copy, true).unwrap();
+    assert_eq!(snapshot(&docs).cues[0].text, "Őrült ősz");
+    assert_eq!(fs::read(path).unwrap(), bytes);
     docs.shutdown_quality().unwrap();
 }

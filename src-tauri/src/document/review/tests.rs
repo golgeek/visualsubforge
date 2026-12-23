@@ -1976,3 +1976,81 @@ fn review_presentation_exposes_rating_codes_in_cue_order() {
         })
     );
 }
+
+#[test]
+fn confirmed_legacy_copy_and_package_keep_bytes_and_reading() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.srt");
+    let copy = dir.path().join("copy.srt");
+    let output = dir.path().join("review.vsfreview");
+    let bytes = vsf_application::encoding::Codec::Central
+        .encode(&ORIGINAL.replace("Original", "Příští vlak"))
+        .unwrap();
+    fs::write(&source, &bytes).unwrap();
+    let d = Documents::default();
+    action(
+        &d,
+        super::super::Action::Open {
+            path: source.to_string_lossy().into(),
+            discard: false,
+        },
+    );
+    action(&d, serde_json::from_value(serde_json::json!({"kind":"changeEncoding","change":{"kind":"reopen","codec":"windows-1250","backup":null}})).unwrap());
+    d.review_action(ReviewAction::Start {
+        key: key(&d),
+        path: copy.to_string_lossy().into(),
+        discard: false,
+    })
+    .unwrap();
+    assert_eq!(snapshot(&d).cues[0].text, "Příští vlak");
+    assert_eq!(fs::read(&copy).unwrap(), bytes);
+    ready(&d);
+    d.publish_review(key(&d), &output, OutputKind::Package, "Ana", 0, false)
+        .unwrap();
+    let package = vsf_application::review_file::read(&output).unwrap();
+    let peer = Documents::default();
+    let info = peer
+        .import_review(key(&peer), &output, None)
+        .unwrap()
+        .inspection
+        .unwrap();
+    peer.import_review(
+        key(&peer),
+        &output,
+        Some((&info.digest, exchange::ImportChoice::Open, true)),
+    )
+    .unwrap();
+    assert_eq!(snapshot(&peer).cues[0].text, "Příští vlak");
+    peer.shutdown_quality().unwrap();
+    let cue = &snapshot(&d).cues[0];
+    action(
+        &d,
+        super::super::Action::Edit {
+            cue_id: cue.id,
+            start_ms: cue.start_ms,
+            end_ms: cue.end_ms,
+            text: "東京".into(),
+        },
+    );
+    ready(&d);
+    let revised = dir.path().join("edited.vsfreview");
+    d.publish_review(key(&d), &revised, OutputKind::Package, "Ana", 0, false)
+        .unwrap();
+    let edited = vsf_application::review_file::read(&revised).unwrap();
+    assert_eq!(edited.original.decode().unwrap(), bytes);
+    assert_eq!(edited.revised.codec, None);
+    assert_eq!(
+        edited.revised.parsed().unwrap().document.cues()[0].text(),
+        "東京"
+    );
+    assert_eq!(fs::read(&copy).unwrap(), bytes);
+    for file in [package.original, package.revised] {
+        assert_eq!(file.decode().unwrap(), bytes);
+        assert_eq!(
+            file.parsed().unwrap().document.cues()[0].text(),
+            "Příští vlak"
+        );
+    }
+    assert_eq!(fs::read(source).unwrap(), bytes);
+    d.shutdown_quality().unwrap();
+}

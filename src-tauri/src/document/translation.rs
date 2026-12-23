@@ -7,7 +7,10 @@ use std::{
     thread::JoinHandle,
     time::{Duration, Instant},
 };
-use vsf_application::translation as engine;
+use vsf_application::{
+    encoding::{self, Codec, Decoding, EncodingSample},
+    translation as engine,
+};
 
 pub(super) mod context;
 mod project;
@@ -25,6 +28,7 @@ pub struct Key {
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ReferenceInfo {
+    decoding: Decoding,
     path: String,
     format: String,
     sha256: String,
@@ -51,6 +55,14 @@ pub enum Action {
         key: Key,
         path: String,
         copy: bool,
+    },
+    Encodings {
+        key: Key,
+    },
+    Recode {
+        key: Key,
+        id: SafeU64,
+        codec: Codec,
     },
     Query {
         key: Key,
@@ -122,6 +134,7 @@ enum Phase {
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct JobView {
+    samples: Option<Vec<EncodingSample>>,
     id: SafeU64,
     key: Key,
     copy: bool,
@@ -140,7 +153,7 @@ pub struct Reply {
 }
 
 enum Prepared {
-    Reference(ReferenceFile),
+    Reference(ReferenceFile, Option<Vec<EncodingSample>>),
     Page(Page),
 }
 struct Job {
@@ -331,8 +344,12 @@ impl Store {
                     key: job.key,
                     copy: job.copy,
                     phase,
+                    samples: match &job.result {
+                        Some(Prepared::Reference(_, samples)) => samples.clone(),
+                        _ => None,
+                    },
                     reference: match &job.result {
-                        Some(Prepared::Reference(r)) => Some(r.metadata()?),
+                        Some(Prepared::Reference(r, _)) => Some(r.metadata()?),
                         _ => None,
                     },
                     page: match &job.result {
@@ -379,10 +396,68 @@ impl Documents {
                 if !copy && store.loaded.is_none() {
                     return Err("Open target subtitles first, or start a translation copy".into());
                 }
+                let choice = store.loaded.as_ref().and_then(Loaded::project_encoding);
                 store.translation.launch(key, copy, move |cancel| {
                     let start = Instant::now();
-                    ReferenceFile::load(Path::new(&path), || checkpoint(&cancel, start))
-                        .map(Prepared::Reference)
+                    let file = ReferenceFile::load_with(Path::new(&path), choice.as_ref(), || {
+                        checkpoint(&cancel, start)
+                    })?;
+                    let samples = file
+                        .reference
+                        .decoding()
+                        .guessed()
+                        .then(|| encoding::samples(file.reference.original_bytes()));
+                    checkpoint(&cancel, start)?;
+                    Ok(Prepared::Reference(file, samples))
+                })?;
+            }
+            Action::Encodings { key } => {
+                store.check_translation_key(key)?;
+                let file = store
+                    .loaded
+                    .as_ref()
+                    .and_then(|loaded| loaded.translation.reference.clone())
+                    .ok_or("Attach a reference first")?;
+                store.translation.launch(key, false, move |cancel| {
+                    let start = Instant::now();
+                    let samples = encoding::samples(file.reference.original_bytes());
+                    checkpoint(&cancel, start)?;
+                    Ok(Prepared::Reference(file, Some(samples)))
+                })?;
+            }
+            Action::Recode { key, id, codec } => {
+                store.check_translation_key(key)?;
+                let job = store
+                    .translation
+                    .job
+                    .as_ref()
+                    .filter(|j| {
+                        j.id == id.get()
+                            && j.key == key
+                            && !j.stale
+                            && !j.accepting
+                            && !j.accepted
+                            && !j.cancel.load(Ordering::Acquire)
+                    })
+                    .ok_or("Reference operation was replaced")?;
+                let Some(Prepared::Reference(file, Some(samples))) = &job.result else {
+                    return Err("Review the available encodings first".into());
+                };
+                if !samples.iter().any(|sample| sample.codec == codec) {
+                    return Err("Invalid reference encoding".into());
+                }
+                let mut file = file.clone();
+                let copy = job.copy;
+                store.translation.launch(key, copy, move |cancel| {
+                    let start = Instant::now();
+                    file.reference = engine::Reference::parse_with(
+                        file.reference.original_bytes().to_vec(),
+                        Some(file.reference.format().extension()),
+                        Some(codec),
+                        || checkpoint(&cancel, start),
+                    )?;
+                    checkpoint(&cancel, start)?;
+                    Ok(Prepared::Reference(file, None))
                 })?;
             }
             Action::Query {
@@ -483,7 +558,7 @@ impl Documents {
             {
                 return Err("Wait for a current complete reference load".into());
             }
-            let Some(Prepared::Reference(reference)) = &job.result else {
+            let Some(Prepared::Reference(reference, None)) = &job.result else {
                 return Err("This operation has no reference to attach".into());
             };
             let (completion, done) = std::sync::mpsc::channel::<()>();
@@ -528,8 +603,11 @@ impl Documents {
             store.check_discard(discard)?;
             let generation = next(store.generation, "Subtitle document")?;
             let origin = reference.origin.clone();
-            let saved_bytes = reference.reference.original_bytes().to_vec();
+            // An untitled target uses a Unicode baseline. The reference owns the exact disk bytes.
+            let saved_bytes = target.source.serialize(&target.document)?.into_bytes();
             store.loaded = Some(Loaded {
+                decoding: None,
+                groups: Default::default(),
                 extracted_from: None,
                 editor: Editor::with_properties(target.document, target.source),
                 path: None,
@@ -697,6 +775,7 @@ pub(crate) fn ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Valu
         epoch: 3.try_into().unwrap(),
     };
     let reference = ReferenceInfo {
+        decoding: Decoding::confirmed(Codec::Utf8),
         path: "/example/reference.srt".into(),
         format: "srt".into(),
         sha256: "a".repeat(64),
@@ -723,6 +802,7 @@ pub(crate) fn ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Valu
             reference: Some(reference),
         }),
         job: Some(JobView {
+            samples: None,
             id: 7.try_into().unwrap(),
             key,
             copy: false,
@@ -740,6 +820,7 @@ pub(crate) fn ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Valu
     };
     let actions = serde_json::json!([
         {"kind":"status"}, {"kind":"load","key":key,"path":"/example/reference.srt","copy":true},
+        {"kind":"encodings","key":key}, {"kind":"recode","key":key,"id":7,"codec":"windows-1250"},
         {"kind":"query","key":key,"targetCueId":1,"offset":0,"limit":200,"selected":0},
         {"kind":"view","id":7}, {"kind":"cancel","id":7}, {"kind":"accept","id":7,"discard":false},
         {"kind":"setOffset","key":key,"offsetMs":-1500}, {"kind":"detach","key":key}

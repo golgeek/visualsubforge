@@ -6,7 +6,57 @@ actual macOS chooser and desktop 10k acceptance. Ordinary Save keeps its
 same-format restriction. Windows/Linux feature execution and physical-device
 acceptance remain separate gates.
 
-Open **File → Export Subtitles…** or use **Export subtitles…** in the cue editor.
+## Export variants
+
+In development builds, choose **File → Export Variants…** or **Tools → Export variants** in the cue editor
+for [an episode walkthrough](episode-release.md#write-three-releases).
+Include all cues, speech with unassigned cues, or signs, masks and lyrics.
+Review the omitted IDs. Choose up to four files with distinct names, each
+containing `{episode}` once. Each output starts from the same accepted revision.
+
+With the default names, exporting `E03.srt` creates `E03.export.ass`,
+`E03.export.srt` and `E03.export.no-tags.srt` in the selected folder.
+Enable the fourth file for `E03.export.ansi.srt`. VSF starts in the source
+folder and respects saved project templates and custom names.
+
+- ASS release copies write conventional event columns for player compatibility.
+  Review the custom fields omitted during export. Save keeps the original schema.
+- Extended SRT resolves basic emphasis and static placement on a 384 × 288
+  canvas. No extra tags keeps bold, italic and underline. Plain text removes
+  those too. SRT outputs omit drawings, timing effects, layers and attachments.
+  Review overlaps, empty cues and unsupported overrides before writing.
+  Blank lines inside an ASS cue cannot survive an SRT cue separator. The
+  projection removes them and reports the change. Unbalanced basic emphasis
+  such as `<i>Hello` becomes `<i>Hello</i>` or plain `Hello` with a warning.
+  Check literal text and unknown markup in the sample.
+- SRT keeps milliseconds. For ASS, **Exact** blocks incompatible endpoints.
+  **Nearest 10 ms** rounds ties upward. Check durations, gaps and timed effects.
+- Choose UTF-8 or an explicit legacy encoding per file. Review any characters
+  that cannot round-trip. No files are published while a checked output is
+  blocked. A late destination conflict can still leave individual successes.
+  Retry only the failed outputs after a fresh review.
+
+**Review substitution** replaces a run of unsupported visible text in one
+output cue. To replace the same visible text throughout that output, use
+**Replace all**. For example, replacing 200 occurrences of ♪ counts as
+one of the 128 decisions per review. Check the count and both readings.
+Enter plain text in the selected code page. Change the encoding if the
+incompatible characters are in a style, header or protected tag.
+
+Changing the sample cue keeps substitutions and replacement approvals.
+Choose **Review files** again to check the new sample and revalidate the
+destinations. Changing output settings clears those decisions.
+
+Review shows each existing path. Approve replacements individually or change
+the filenames. The source and its references remain protected. VSF checks
+the existing files again before writing and refuses changed versions.
+Each rename is atomic. Avoid editing outputs in another app during export.
+A new project session can suggest the last successful folder on this device.
+The project never grants permission to replace files.
+
+## Export a single conversion
+
+Open **File → Export Subtitles…** or use **Tools → Export subtitles…** in the cue editor.
 Apply or discard an unapplied cue draft, choose a different output format, then
 select **Review conversion**. Exact timing is the default. Read the loss and
 blocking findings before choosing a new output filename; blocked reviews cannot

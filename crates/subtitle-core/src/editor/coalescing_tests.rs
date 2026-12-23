@@ -219,7 +219,7 @@ fn net_zero_text_group_restores_saved_state_without_an_empty_undo_step() {
     assert!(!e.dirty());
     assert!(e.text_group.is_none());
     commit(&mut e, 1, "New", "focus", now);
-    assert_eq!(e.state, 3);
+    assert_eq!(e.content_state(), 3);
     e.mark_saved(3).unwrap();
     commit(&mut e, 1, "New!", "focus", now);
     e.undo(4).unwrap();

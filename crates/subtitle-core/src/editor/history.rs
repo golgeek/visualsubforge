@@ -1,5 +1,22 @@
 use crate::Cue;
 
+/// Project-only steps participate in the same Undo order without marking
+/// the subtitle file dirty or rebuilding the video subtitle track.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct State {
+    pub position: u64,
+    pub subtitle: u64,
+}
+
+impl State {
+    pub fn edited(position: u64) -> Self {
+        Self {
+            position,
+            subtitle: position,
+        }
+    }
+}
+
 /// Absolute index in the document before the edit. Multiple spans are disjoint,
 /// ascending and length-preserving, so their indices also apply after the edit.
 pub(super) struct Span {
@@ -111,8 +128,8 @@ pub(super) fn install_spans(
 
 pub(super) struct Change<P> {
     pub spans: Box<[Span]>,
-    pub before_state: u64,
-    pub after_state: u64,
+    pub before_state: State,
+    pub after_state: State,
     pub properties: Option<Box<(P, P)>>,
     pub bytes: usize,
 }
@@ -120,8 +137,8 @@ pub(super) struct Change<P> {
 impl<P> Change<P> {
     pub fn new(
         spans: Box<[Span]>,
-        before_state: u64,
-        after_state: u64,
+        before_state: State,
+        after_state: State,
         properties: Option<Box<(P, P)>>,
     ) -> Self {
         let mut change = Self {

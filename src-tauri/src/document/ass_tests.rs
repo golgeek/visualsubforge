@@ -456,7 +456,7 @@ fn unchanged_style_retains_field_whitespace_and_pathless_projects_have_no_format
         apply(&mut store, edit(style, 1000, "Changed")).unwrap();
         assert!(bytes(&store).contains("Dialogue:  Title  ,"));
     }
-    docs.with_project_subtitle(Some(&path.canonicalize().unwrap()), |_, format, _, _| {
+    docs.with_project_subtitle(Some(&path.canonicalize().unwrap()), |_, format, _, _, _| {
         assert_eq!(format, Some(subtitle_formats::Format::Ass));
         Ok(())
     })
@@ -475,7 +475,7 @@ fn unchanged_style_retains_field_whitespace_and_pathless_projects_have_no_format
         )
         .unwrap();
     }
-    docs.with_project_subtitle(None, |_, format, _, _| {
+    docs.with_project_subtitle(None, |_, format, _, _, _| {
         assert!(format.is_none());
         Ok(())
     })
@@ -681,4 +681,51 @@ fn actor_snapshot_reads_the_alias_and_prefers_a_declared_name() {
         );
         assert_eq!(bytes(&store), source);
     }
+}
+
+#[test]
+fn selection_is_a_draft_until_one_edit_and_preserves_every_other_record() {
+    use vsf_application::text::selection::{Property, Selection};
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("source.ass");
+    fs::write(&path, ASS).unwrap();
+    let docs = Documents::default();
+    open(&mut docs.0.lock().unwrap(), &path);
+    let context = crate::text_review::FormattingContext {
+        generation: 1.try_into().unwrap(),
+        revision: 0.try_into().unwrap(),
+        cue_id: 1.try_into().unwrap(),
+        style_name: "Title".into(),
+    };
+    let prepare = || {
+        docs.selection(
+            &context,
+            Selection {
+                text: "Red title",
+                start: 0,
+                end: 3,
+                visible: false,
+                change: Some((Property::Fill, Some("#3366EE"))),
+            },
+        )
+    };
+    let result = prepare().unwrap().result.unwrap();
+    let expected = ASS.replace("Red title", r"{\1c&HEE6633&}Red{\1c&H0000FF&} title");
+    {
+        let mut store = docs.0.lock().unwrap();
+        assert_eq!(bytes(&store), ASS);
+        assert!(!store.snapshot().can_undo);
+        apply(&mut store, edit("Title", 1000, &result.text)).unwrap();
+        assert_eq!(bytes(&store), expected);
+    }
+    assert!(prepare().is_err());
+    let mut store = docs.0.lock().unwrap();
+    apply(&mut store, Action::Undo).unwrap();
+    assert_eq!(bytes(&store), ASS);
+    assert!(!store.snapshot().can_undo);
+    apply(&mut store, Action::Redo).unwrap();
+    apply(&mut store, Action::Save { path: None }).unwrap();
+    let mut reopened = Store::default();
+    open(&mut reopened, &path);
+    assert_eq!(bytes(&reopened), expected);
 }

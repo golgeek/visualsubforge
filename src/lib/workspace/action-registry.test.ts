@@ -75,6 +75,11 @@ test('unavailable actions explain the missing condition and become available', (
     'undo',
     'redo',
     'convertSubtitles',
+    'exportVariants',
+    'editMotion',
+    'editLyrics',
+    'placeSubtitle',
+    'importSequence',
     'fixGaps',
     'fixReadingSpeed',
     'snapShots',
@@ -271,4 +276,18 @@ test('Save works for video alone and destination changes remain explicit', () =>
     unavailable('saveProjectAs', { ...empty, projectAttached: true }),
     null,
   );
+});
+
+test('Rich commands distinguish basic, ASS, SSA and WebVTT editing', () => {
+  const srt = { ...empty, document: true, cue: true, cues: true };
+  for (const id of ['placeSubtitle', 'exportVariants'] as const) {
+    assert.equal(unavailable(id, srt), null);
+    assert.ok(unavailable(id, { ...srt, webvtt: true }));
+  }
+  assert.ok(unavailable('placeSubtitle', { ...srt, positioningBusy: true }));
+  for (const id of ['editMotion', 'editLyrics', 'importSequence'] as const) {
+    assert.ok(unavailable(id, srt));
+    assert.ok(unavailable(id, { ...srt, styled: true }));
+    assert.equal(unavailable(id, { ...srt, styled: true, ass: true }), null);
+  }
 });

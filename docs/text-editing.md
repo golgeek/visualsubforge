@@ -1,5 +1,15 @@
 # Tag-aware text tools
 
+## Format selection
+
+In development builds, select part of an ASS or SSA cue and choose **Format
+selection**. Choose complete characters in either the source or visible text.
+Set one font, size or color, or ASS opacity. The other view follows the range.
+Apply restores the surrounding property after the span and leaves the shared
+style alone. Mixed values, local overrides and style resets can affect the
+result. Check it in playback. Use source editing for protected effects,
+drawings and ambiguous commands. For basic SRT use bold, italic and underline.
+
 ## Find a recurring word
 
 Press Ctrl/Cmd+F to open **Find** above the cue list. The query is selected
@@ -195,3 +205,10 @@ p95 is 16.600–38.144 ms across four workloads, with 30,883,840 additional samp
 RSS bytes; declared CPU/RSS/interaction budgets pass. See the
 [text tool contract and receipts](text-editing.md). New Windows/Linux text UI
 execution, installations and physical GPU/audio acceptance remain unverified.
+
+### Selecting complete characters
+
+Formatting checks the selection in the displayed text as well as the source.
+Select the entire character, including a combining accent or joined emoji,
+even when a tag separates its parts. A partial selection is rejected before
+any tags are inserted. Switch to source editing to change the tags themselves.

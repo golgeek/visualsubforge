@@ -64,5 +64,12 @@
   "tooLong": "Ce sous-titre dépasse la limite de lecture de {{limit}} Kio. L’original est conservé.",
   "queryFailed": "Lecture des sous-titres de référence impossible. Réessayez.",
   "loadFailed": "Vérifiez le fichier de référence et rouvrez-le.",
-  "updateFailed": "Mise à jour non confirmée. Vérifiez la référence actuelle."
+  "updateFailed": "Mise à jour non confirmée. Vérifiez la référence actuelle.",
+  "encodingLabel": "Encodage de la référence · {{codec}}",
+  "guessed": "Estimation · {{codec}}",
+  "chooseEncoding": "Vérifier l’encodage de la référence…",
+  "encodingReview": "Vérifier l’encodage de la référence",
+  "encodingHint": "Vérifiez les accents dans les extraits. Choisissez la bonne lecture avant de continuer. Le fichier de référence reste intact.",
+  "encodingApply": "Utiliser cet encodage",
+  "encodingFailed": "Impossible de lire la référence avec cet encodage. Vérifiez le fichier et réessayez."
 }

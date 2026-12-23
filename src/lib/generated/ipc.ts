@@ -32,6 +32,27 @@ export const commands = {
       'document_action',
       { action, generation, revision, textSession },
     ),
+  encodingSamples: (generation: number, revision: number) =>
+    __TAURI_INVOKE<vsf_application_encoding_EncodingSample[]>(
+      'encoding_samples',
+      { generation, revision },
+    ),
+  releasePrepare: (
+    generation: number,
+    revision: number,
+    id: string,
+    request: vsf_application_conversion_variants_ReleaseRequest,
+  ) =>
+    __TAURI_INVOKE<vsf_application_conversion_variants_ReleaseSummary>(
+      'release_prepare',
+      { generation, revision, id, request },
+    ),
+  releasePublish: (id: string) =>
+    __TAURI_INVOKE<vsf_application_conversion_variants_ReleaseWrite[]>(
+      'release_publish',
+      { id },
+    ),
+  releaseCancel: (id: string) => __TAURI_INVOKE<null>('release_cancel', { id }),
   copyCues: (generation: number, revision: number, ids: number[]) =>
     __TAURI_INVOKE<visualsubforge_document_cue_clipboard_CueTransferSummary>(
       'copy_cues',
@@ -367,6 +388,7 @@ export const commands = {
       'fit_cue_end',
       { session, generation, revision, cueId, confirmation },
     ),
+  fontFamilies: () => __TAURI_INVOKE<string[]>('font_families'),
   styleForm: (generation: number, revision: number, name: string | null) =>
     __TAURI_INVOKE<visualsubforge_style_review_StyleForm>('style_form', {
       generation,
@@ -403,6 +425,34 @@ export const commands = {
   fontAccept: (id: number) =>
     __TAURI_INVOKE<visualsubforge_document_Snapshot_Serialize>('font_accept', {
       id,
+    }),
+  blockStart: (
+    generation: number,
+    revision: number,
+    path: string,
+    request: vsf_application_authoring_block_BlockRequest,
+  ) =>
+    __TAURI_INVOKE<number>('block_start', {
+      generation,
+      revision,
+      path,
+      request,
+    }),
+  blockView: (id: number) =>
+    __TAURI_INVOKE<{
+      rows: vsf_application_authoring_block_BlockEventSummary[];
+      styles: vsf_application_authoring_block_BlockStyle[];
+      fonts: string[];
+      sourceCanvas: [number, number];
+      destinationCanvas: [number, number];
+      confirmCoordinates: boolean;
+      attachments: number;
+    } | null>('block_view', { id }),
+  blockCancel: (id: number) => __TAURI_INVOKE<null>('block_cancel', { id }),
+  blockAccept: (id: number, keepCoordinates: boolean) =>
+    __TAURI_INVOKE<visualsubforge_document_Snapshot_Serialize>('block_accept', {
+      id,
+      keepCoordinates,
     }),
   conversionStart: (
     generation: number,
@@ -472,6 +522,55 @@ export const commands = {
       end,
       style,
       context,
+    }),
+  textSelection: (
+    context: visualsubforge_text_review_FormattingContext,
+    text: string,
+    start: number,
+    end: number,
+    visible: boolean,
+    change: [vsf_application_text_selection_Property, string | null] | null,
+  ) =>
+    __TAURI_INVOKE<vsf_application_text_selection_SelectionView>(
+      'text_selection',
+      { context, text, start, end, visible, change },
+    ),
+  cuePlacement: (generation: number, revision: number, cueId: number) =>
+    __TAURI_INVOKE<vsf_application_placement_PlacementView>('cue_placement', {
+      generation,
+      revision,
+      cueId,
+    }),
+  lyricReview: (
+    generation: number,
+    revision: number,
+    cueId: number,
+    draft: vsf_application_authoring_lyrics_LyricSegment[] | null,
+  ) =>
+    __TAURI_INVOKE<vsf_application_authoring_lyrics_LyricView>('lyric_review', {
+      generation,
+      revision,
+      cueId,
+      draft,
+    }),
+  motionView: (generation: number, revision: number, ids: number[]) =>
+    __TAURI_INVOKE<(vsf_application_authoring_motion_MotionView | null)[]>(
+      'motion_view',
+      { generation, revision, ids },
+    ),
+  motionApply: (
+    generation: number,
+    revision: number,
+    cueId: number,
+    motion: vsf_application_authoring_motion_Motion,
+    links: number[],
+  ) =>
+    __TAURI_INVOKE<visualsubforge_document_Snapshot_Serialize>('motion_apply', {
+      generation,
+      revision,
+      cueId,
+      motion,
+      links,
     }),
   qualityProfileOpen: (path: string) =>
     __TAURI_INVOKE<vsf_application_quality_profile_Profile_Serialize>(
@@ -720,6 +819,13 @@ export type visualsubforge_document_translation_Action =
       path: string;
       copy: boolean;
     }
+  | { kind: 'encodings'; key: visualsubforge_document_translation_Key }
+  | {
+      kind: 'recode';
+      key: visualsubforge_document_translation_Key;
+      id: number;
+      codec: vsf_application_encoding_Codec;
+    }
   | {
       kind: 'query';
       key: visualsubforge_document_translation_Key;
@@ -780,6 +886,72 @@ export type visualsubforge_updates_ActionFailure =
 
 export type visualsubforge_document_Action_Deserialize =
   | ({
+      kind: 'changeEncoding';
+      change: visualsubforge_document_codecs_EncodingChange;
+    } & {
+      afterId?: never;
+      atMs?: never;
+      cueId?: never;
+      dialogue?: never;
+      discard?: never;
+      endMs?: never;
+      firstId?: never;
+      id?: never;
+      ids?: never;
+      path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
+      secondId?: never;
+      startMs?: never;
+      style?: never;
+      text?: never;
+    })
+  | ({
+      kind: 'placeCue';
+      cueId: number;
+      placement: vsf_application_placement_Placement;
+    } & {
+      afterId?: never;
+      atMs?: never;
+      change?: never;
+      dialogue?: never;
+      discard?: never;
+      endMs?: never;
+      firstId?: never;
+      id?: never;
+      ids?: never;
+      path?: never;
+      replaceStale?: never;
+      rows?: never;
+      secondId?: never;
+      startMs?: never;
+      style?: never;
+      text?: never;
+    })
+  | ({
+      kind: 'assignGroups';
+      rows: (visualsubforge_document_assignments_TimingAssignment | null)[];
+      replaceStale: boolean;
+    } & {
+      afterId?: never;
+      atMs?: never;
+      change?: never;
+      cueId?: never;
+      dialogue?: never;
+      discard?: never;
+      endMs?: never;
+      firstId?: never;
+      id?: never;
+      ids?: never;
+      path?: never;
+      placement?: never;
+      secondId?: never;
+      startMs?: never;
+      style?: never;
+      text?: never;
+    })
+  | ({
       kind: 'editStyled';
       cueId: number;
       startMs: number;
@@ -789,17 +961,22 @@ export type visualsubforge_document_Action_Deserialize =
     } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       dialogue?: never;
       discard?: never;
       firstId?: never;
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
     })
   | ({ kind: 'status' } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       discard?: never;
@@ -808,6 +985,9 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -816,12 +996,16 @@ export type visualsubforge_document_Action_Deserialize =
   | ({ kind: 'recover'; id: string; discard: boolean } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       endMs?: never;
       firstId?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -830,12 +1014,16 @@ export type visualsubforge_document_Action_Deserialize =
   | ({ kind: 'open'; path: string; discard: boolean } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       endMs?: never;
       firstId?: never;
       id?: never;
       ids?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -844,6 +1032,7 @@ export type visualsubforge_document_Action_Deserialize =
   | ({ kind: 'close'; discard: boolean } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       endMs?: never;
@@ -851,6 +1040,9 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -865,12 +1057,16 @@ export type visualsubforge_document_Action_Deserialize =
     } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       dialogue?: never;
       discard?: never;
       firstId?: never;
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       style?: never;
     })
@@ -882,6 +1078,7 @@ export type visualsubforge_document_Action_Deserialize =
       text: string;
     } & {
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       discard?: never;
@@ -889,12 +1086,16 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       style?: never;
     })
   | ({ kind: 'deleteMany'; ids: number[] } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       discard?: never;
@@ -902,6 +1103,9 @@ export type visualsubforge_document_Action_Deserialize =
       firstId?: never;
       id?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -910,12 +1114,16 @@ export type visualsubforge_document_Action_Deserialize =
   | ({ kind: 'mergeRun'; ids: number[]; dialogue: boolean } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       discard?: never;
       endMs?: never;
       firstId?: never;
       id?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -924,6 +1132,7 @@ export type visualsubforge_document_Action_Deserialize =
   | ({ kind: 'delete'; cueId: number } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       dialogue?: never;
       discard?: never;
       endMs?: never;
@@ -931,6 +1140,9 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -938,6 +1150,7 @@ export type visualsubforge_document_Action_Deserialize =
     })
   | ({ kind: 'split'; cueId: number; atMs: number } & {
       afterId?: never;
+      change?: never;
       dialogue?: never;
       discard?: never;
       endMs?: never;
@@ -945,6 +1158,9 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -953,6 +1169,7 @@ export type visualsubforge_document_Action_Deserialize =
   | ({ kind: 'merge'; firstId: number; secondId: number } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       discard?: never;
@@ -960,6 +1177,9 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       startMs?: never;
       style?: never;
       text?: never;
@@ -967,6 +1187,7 @@ export type visualsubforge_document_Action_Deserialize =
   | ({ kind: 'undo' } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       discard?: never;
@@ -975,6 +1196,9 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -983,6 +1207,7 @@ export type visualsubforge_document_Action_Deserialize =
   | ({ kind: 'redo' } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       discard?: never;
@@ -991,12 +1216,39 @@ export type visualsubforge_document_Action_Deserialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
       text?: never;
     })
   | ({ kind: 'save'; path: string | null } & {
+      afterId?: never;
+      atMs?: never;
+      change?: never;
+      cueId?: never;
+      dialogue?: never;
+      discard?: never;
+      endMs?: never;
+      firstId?: never;
+      id?: never;
+      ids?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
+      secondId?: never;
+      startMs?: never;
+      style?: never;
+      text?: never;
+    });
+
+export type visualsubforge_document_Action_Serialize =
+  | ({
+      kind: 'changeEncoding';
+      change: visualsubforge_document_codecs_EncodingChange;
+    } & {
       afterId?: never;
       atMs?: never;
       cueId?: never;
@@ -1006,13 +1258,59 @@ export type visualsubforge_document_Action_Deserialize =
       firstId?: never;
       id?: never;
       ids?: never;
+      path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
       text?: never;
-    });
-
-export type visualsubforge_document_Action_Serialize =
+    })
+  | ({
+      kind: 'placeCue';
+      cueId: number;
+      placement: vsf_application_placement_Placement;
+    } & {
+      afterId?: never;
+      atMs?: never;
+      change?: never;
+      dialogue?: never;
+      discard?: never;
+      endMs?: never;
+      firstId?: never;
+      id?: never;
+      ids?: never;
+      path?: never;
+      replaceStale?: never;
+      rows?: never;
+      secondId?: never;
+      startMs?: never;
+      style?: never;
+      text?: never;
+    })
+  | ({
+      kind: 'assignGroups';
+      rows: (visualsubforge_document_assignments_TimingAssignment | null)[];
+      replaceStale: boolean;
+    } & {
+      afterId?: never;
+      atMs?: never;
+      change?: never;
+      cueId?: never;
+      dialogue?: never;
+      discard?: never;
+      endMs?: never;
+      firstId?: never;
+      id?: never;
+      ids?: never;
+      path?: never;
+      placement?: never;
+      secondId?: never;
+      startMs?: never;
+      style?: never;
+      text?: never;
+    })
   | ({
       kind: 'editStyled';
       cueId: number;
@@ -1023,17 +1321,22 @@ export type visualsubforge_document_Action_Serialize =
     } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       dialogue?: never;
       discard?: never;
       firstId?: never;
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
     })
   | ({ kind: 'status' } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       discard?: never;
@@ -1042,6 +1345,9 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1050,12 +1356,16 @@ export type visualsubforge_document_Action_Serialize =
   | ({ kind: 'recover'; id: string; discard: boolean } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       endMs?: never;
       firstId?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1064,12 +1374,16 @@ export type visualsubforge_document_Action_Serialize =
   | ({ kind: 'open'; path: string; discard: boolean } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       endMs?: never;
       firstId?: never;
       id?: never;
       ids?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1078,6 +1392,7 @@ export type visualsubforge_document_Action_Serialize =
   | ({ kind: 'close'; discard: boolean } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       endMs?: never;
@@ -1085,6 +1400,9 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1099,12 +1417,16 @@ export type visualsubforge_document_Action_Serialize =
     } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       dialogue?: never;
       discard?: never;
       firstId?: never;
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       style?: never;
     })
@@ -1116,6 +1438,7 @@ export type visualsubforge_document_Action_Serialize =
       text: string;
     } & {
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       discard?: never;
@@ -1123,12 +1446,16 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       style?: never;
     })
   | ({ kind: 'deleteMany'; ids: number[] } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       discard?: never;
@@ -1136,6 +1463,9 @@ export type visualsubforge_document_Action_Serialize =
       firstId?: never;
       id?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1144,12 +1474,16 @@ export type visualsubforge_document_Action_Serialize =
   | ({ kind: 'mergeRun'; ids: number[]; dialogue: boolean } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       discard?: never;
       endMs?: never;
       firstId?: never;
       id?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1158,6 +1492,7 @@ export type visualsubforge_document_Action_Serialize =
   | ({ kind: 'delete'; cueId: number } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       dialogue?: never;
       discard?: never;
       endMs?: never;
@@ -1165,6 +1500,9 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1172,6 +1510,7 @@ export type visualsubforge_document_Action_Serialize =
     })
   | ({ kind: 'split'; cueId: number; atMs: number } & {
       afterId?: never;
+      change?: never;
       dialogue?: never;
       discard?: never;
       endMs?: never;
@@ -1179,6 +1518,9 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1187,6 +1529,7 @@ export type visualsubforge_document_Action_Serialize =
   | ({ kind: 'merge'; firstId: number; secondId: number } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       discard?: never;
@@ -1194,6 +1537,9 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       startMs?: never;
       style?: never;
       text?: never;
@@ -1201,6 +1547,7 @@ export type visualsubforge_document_Action_Serialize =
   | ({ kind: 'undo' } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       discard?: never;
@@ -1209,6 +1556,9 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1217,6 +1567,7 @@ export type visualsubforge_document_Action_Serialize =
   | ({ kind: 'redo' } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       discard?: never;
@@ -1225,6 +1576,9 @@ export type visualsubforge_document_Action_Serialize =
       id?: never;
       ids?: never;
       path?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1233,6 +1587,7 @@ export type visualsubforge_document_Action_Serialize =
   | ({ kind: 'save'; path: string | null } & {
       afterId?: never;
       atMs?: never;
+      change?: never;
       cueId?: never;
       dialogue?: never;
       discard?: never;
@@ -1240,6 +1595,9 @@ export type visualsubforge_document_Action_Serialize =
       firstId?: never;
       id?: never;
       ids?: never;
+      placement?: never;
+      replaceStale?: never;
+      rows?: never;
       secondId?: never;
       startMs?: never;
       style?: never;
@@ -1476,11 +1834,46 @@ export type visualsubforge_preferences_shortcuts_Binding_Serialize = {
   macKey?: string | null;
 };
 
+export type vsf_application_authoring_block_BlockEventSummary = {
+  comment: boolean;
+  startMs: number;
+  endMs: number;
+  layer: number;
+  style: string;
+  sample: string;
+};
+
+export type vsf_application_authoring_block_BlockRequest = {
+  first: number;
+  last: number;
+  referenceMs: number;
+  destinationMs: number;
+  layerOffset: number;
+  reuseStyles: boolean;
+};
+
 export type visualsubforge_document_review_BlockRow = {
   row: number;
   block: vsf_application_comparison_ShiftBlock;
   firstCue: number;
   lastCue: number;
+};
+
+export type vsf_application_authoring_block_BlockStyle = {
+  name: string;
+  target: string;
+  conflict: boolean;
+  copied: boolean;
+};
+
+export type vsf_application_authoring_block_BlockSummary = {
+  rows: vsf_application_authoring_block_BlockEventSummary[];
+  styles: vsf_application_authoring_block_BlockStyle[];
+  fonts: string[];
+  sourceCanvas: [number, number];
+  destinationCanvas: [number, number];
+  confirmCoordinates: boolean;
+  attachments: number;
 };
 
 /**
@@ -1540,6 +1933,15 @@ export type vsf_application_quality_timing_fix_Change = {
   before: vsf_application_quality_timing_fix_Endpoints;
   after: vsf_application_quality_timing_fix_Endpoints;
 };
+
+export type vsf_application_encoding_Codec =
+  | 'utf-8'
+  | 'utf-16le'
+  | 'utf-16be'
+  | 'windows-1250'
+  | 'windows-1251'
+  | 'windows-1252'
+  | 'cp932';
 
 export type visualsubforge_preferences_layout_columns_Column = {
   id: visualsubforge_preferences_layout_columns_ColumnId;
@@ -1994,6 +2396,9 @@ export type vsf_application_subtitle_operations_CueRefusal = {
   detail: string;
 };
 
+export type visualsubforge_document_assignments_CueRole =
+  'speech' | 'sign' | 'lyric' | 'mask';
+
 export type visualsubforge_resync_view_CueRow = {
   id: string;
   text: string;
@@ -2037,6 +2442,7 @@ export type visualsubforge_document_CueView =
   | visualsubforge_document_CueView_Deserialize;
 
 export type visualsubforge_document_CueView_Deserialize = {
+  assignment: visualsubforge_document_assignments_TimingAssignment | null;
   actor: string | null;
   style: string | null;
   id: number;
@@ -2046,12 +2452,18 @@ export type visualsubforge_document_CueView_Deserialize = {
 };
 
 export type visualsubforge_document_CueView_Serialize = {
+  assignment?: visualsubforge_document_assignments_TimingAssignment | null;
   actor?: string | null;
   style?: string | null;
   id: number;
   startMs: number;
   endMs: number;
   text: string;
+};
+
+export type vsf_application_encoding_Decoding = {
+  codec: vsf_application_encoding_Codec;
+  evidence: vsf_application_encoding_Evidence;
 };
 
 export type visualsubforge_preferences_appearance_Density =
@@ -2154,6 +2566,26 @@ export type vsf_application_quality_timing_fix_effects_EffectSegment = {
   warning: boolean;
 };
 
+export type visualsubforge_document_codecs_EncodingChange =
+  | {
+      kind: 'project';
+      path: string;
+      discard: boolean;
+      encoding: visualsubforge_document_codecs_SourceEncoding;
+    }
+  | { kind: 'confirm'; codec: vsf_application_encoding_Codec }
+  | {
+      kind: 'reopen';
+      codec: vsf_application_encoding_Codec;
+      backup: string | null;
+    }
+  | { kind: 'utf8Copy'; path: string };
+
+export type vsf_application_encoding_EncodingSample = {
+  codec: vsf_application_encoding_Codec;
+  lines: string[];
+};
+
 export type vsf_application_quality_timing_fix_Endpoints = {
   startMs: number | null;
   endMs: number | null;
@@ -2186,6 +2618,9 @@ export type visualsubforge_recovery_store_Entry_Serialize = {
 export type vsf_application_review_package_threads_Event =
   'comment' | 'resolve' | 'reopen';
 
+export type vsf_application_encoding_Evidence =
+  'utf8' | 'ascii' | 'bom' | 'likely' | 'ambiguous' | 'confirmed';
+
 /**
  *  Numeric limits are captured at evaluation time. The reported English text
  *  and the machine-readable comparison come from the same value.
@@ -2194,6 +2629,7 @@ export type vsf_application_quality_check_Expectation =
   | { kind: 'language'; value: vsf_application_language_advice_LanguageAdvice }
   | { kind: 'scene'; value: vsf_application_quality_scene_SceneWindow }
   | { kind: 'nonempty' }
+  | { kind: 'reviewText' }
   | { kind: 'disjoint' }
   | { kind: 'minimumMs'; value: number }
   | { kind: 'maximumMs'; value: number }
@@ -2530,6 +2966,28 @@ export type media_analysis_subtitle_tracks_FontAttachment = {
   mimetype: string | null;
 };
 
+export type visualsubforge_font_audit_FontAudit = {
+  rows: visualsubforge_font_audit_FontCoverage[];
+  uncertain: string[];
+  incomplete: boolean;
+  previewOmitted: boolean;
+  videoChecked: boolean;
+};
+
+export type visualsubforge_font_audit_FontCoverage = {
+  name: string;
+  styles: string[];
+  embedded: boolean;
+  attached: boolean;
+  installed: boolean;
+  substitute: string | null;
+  checked: boolean;
+  characters: number;
+  missing: number;
+  examples: string[];
+  cue: string | null;
+};
+
 export type vsf_application_authoring_fonts_sfnt_FontInfo = {
   kind: vsf_application_authoring_fonts_sfnt_FontKind;
   tables: number;
@@ -2542,6 +3000,7 @@ export type vsf_application_authoring_fonts_sfnt_FontKind =
 
 export type visualsubforge_font_review_FontOperation =
   | { kind: 'inspect' }
+  | { kind: 'audit'; video: string | null }
   | { kind: 'videoFonts'; path: string }
   | { kind: 'embedVideoFont'; path: string; index: number }
   | { kind: 'add'; path: string }
@@ -2570,6 +3029,7 @@ export type visualsubforge_font_review_FontReview_Deserialize = {
   phase: visualsubforge_text_review_Phase;
   operation: visualsubforge_font_review_FontOperation;
   inventory: vsf_application_authoring_attachments_AttachmentInventory | null;
+  audit: visualsubforge_font_audit_FontAudit | null;
   videoFonts: media_analysis_subtitle_tracks_FontAttachment[] | null;
   summary: vsf_application_authoring_attachments_AttachmentSummary | null;
   changed: boolean;
@@ -2583,6 +3043,7 @@ export type visualsubforge_font_review_FontReview_Serialize = {
   phase: visualsubforge_text_review_Phase;
   operation: visualsubforge_font_review_FontOperation;
   inventory: vsf_application_authoring_attachments_AttachmentInventory | null;
+  audit?: visualsubforge_font_audit_FontAudit | null;
   videoFonts?: media_analysis_subtitle_tracks_FontAttachment[] | null;
   summary: vsf_application_authoring_attachments_AttachmentSummary | null;
   changed: boolean;
@@ -2750,6 +3211,7 @@ export type visualsubforge_quality_check_IssueIndex = {
 };
 
 export type visualsubforge_document_translation_JobView = {
+  samples: vsf_application_encoding_EncodingSample[] | null;
   id: number;
   key: visualsubforge_document_translation_Key;
   copy: boolean;
@@ -2966,6 +3428,17 @@ export type visualsubforge_plugin_review_LiveFeedback = {
 export type visualsubforge_plugin_review_messages_Localization = {
   catalogs: { [key in string]: { [key in string]: string } };
   messages: visualsubforge_plugin_review_messages_Messages;
+};
+
+export type vsf_application_authoring_lyrics_LyricSegment = {
+  text: string;
+  cs: number;
+  sweep: boolean;
+};
+
+export type vsf_application_authoring_lyrics_LyricView = {
+  segments: vsf_application_authoring_lyrics_LyricSegment[];
+  text: string;
 };
 
 export type vsf_application_quality_timing_fix_Manual = {
@@ -3219,6 +3692,27 @@ export type visualsubforge_preferences_shortcuts_Mode =
 
 export type visualsubforge_scenes_Mode = 'keyframes' | 'visual';
 
+export type vsf_application_authoring_motion_Motion = {
+  start: [number | null, number | null] | null;
+  end: [number | null, number | null] | null;
+  bounds: [number, number] | null;
+  rotation: number | null;
+  pitch: number | null;
+  yaw: number | null;
+  scaleX: number | null;
+  scaleY: number | null;
+  clip: [number, number, number, number] | null;
+};
+
+export type vsf_application_authoring_motion_MotionView = {
+  motion: vsf_application_authoring_motion_Motion;
+  canvas: [number, number];
+  assumed: boolean;
+  anchor: number;
+  label: string;
+  layer: string;
+};
+
 export type visualsubforge_document_review_NavigationStop = {
   capture: visualsubforge_document_review_ReviewKey;
   changeKey: string;
@@ -3269,6 +3763,9 @@ export type visualsubforge_workflow_trace_Operation =
   | 'deleteMany'
   | 'edit'
   | 'editStyled'
+  | 'assignGroups'
+  | 'placeCue'
+  | 'changeEncoding'
   | 'undo'
   | 'redo';
 
@@ -3316,6 +3813,7 @@ export type vsf_application_quality_timing_fix_Options = {
 };
 
 export type visualsubforge_project_Options_Deserialize = {
+  release?: vsf_application_conversion_variants_ReleaseRecipe | null;
   layout?: visualsubforge_preferences_layout_LayoutPreferences_Deserialize | null;
   waveformStart: number;
   waveformSpan: number;
@@ -3327,6 +3825,7 @@ export type visualsubforge_project_Options_Deserialize = {
 };
 
 export type visualsubforge_project_Options_Serialize = {
+  release?: vsf_application_conversion_variants_ReleaseRecipe | null;
   layout?: visualsubforge_preferences_layout_LayoutPreferences_Serialize | null;
   waveformStart: number;
   waveformSpan: number;
@@ -3489,6 +3988,23 @@ export type visualsubforge_timing_review_Phase =
 
 export type visualsubforge_document_cue_clipboard_Placement =
   { kind: 'original' } | { kind: 'atCursor'; cursorMs: number };
+
+export type vsf_application_placement_Placement = {
+  anchor: number | null;
+  point: [number | null, number | null] | null;
+  margins: [number | null, number | null, number | null];
+  layer: number | null;
+  extended: boolean;
+};
+
+export type vsf_application_placement_PlacementView = {
+  placement: vsf_application_placement_Placement;
+  canvas: [number, number];
+  assumed: boolean;
+  inherited: number;
+  rectangle: string | null;
+  label: string;
+};
 
 export type visualsubforge_plugin_review_PluginAcceptanceFailure =
   | { kind: 'packageChanged'; detail: string }
@@ -3723,10 +4239,21 @@ export type visualsubforge_project_Project =
   | visualsubforge_project_Project_Serialize
   | visualsubforge_project_Project_Deserialize;
 
-export type visualsubforge_document_translation_project_ProjectContext = {
-  reference: visualsubforge_document_translation_project_ProjectReference | null;
-  copiedFrom: visualsubforge_document_translation_project_ProjectOrigin | null;
-};
+export type visualsubforge_document_translation_project_ProjectContext =
+  | visualsubforge_document_translation_project_ProjectContext_Serialize
+  | visualsubforge_document_translation_project_ProjectContext_Deserialize;
+
+export type visualsubforge_document_translation_project_ProjectContext_Deserialize =
+  {
+    reference: visualsubforge_document_translation_project_ProjectReference_Deserialize | null;
+    copiedFrom: visualsubforge_document_translation_project_ProjectOrigin | null;
+  };
+
+export type visualsubforge_document_translation_project_ProjectContext_Serialize =
+  {
+    reference: visualsubforge_document_translation_project_ProjectReference_Serialize | null;
+    copiedFrom: visualsubforge_document_translation_project_ProjectOrigin | null;
+  };
 
 export type visualsubforge_project_ProjectOpenFailure =
   | { kind: 'read'; detail: string }
@@ -3748,12 +4275,27 @@ export type visualsubforge_document_review_ProjectOverride = {
   end?: boolean;
 };
 
-export type visualsubforge_document_translation_project_ProjectReference = {
-  path: string;
-  format: string;
-  sha256: string;
-  offsetMs: number;
-};
+export type visualsubforge_document_translation_project_ProjectReference =
+  | visualsubforge_document_translation_project_ProjectReference_Serialize
+  | visualsubforge_document_translation_project_ProjectReference_Deserialize;
+
+export type visualsubforge_document_translation_project_ProjectReference_Deserialize =
+  {
+    path: string;
+    format: string;
+    sha256: string;
+    codec?: vsf_application_encoding_Codec | null;
+    offsetMs: number;
+  };
+
+export type visualsubforge_document_translation_project_ProjectReference_Serialize =
+  {
+    path: string;
+    format: string;
+    sha256: string;
+    codec?: vsf_application_encoding_Codec | null;
+    offsetMs: number;
+  };
 
 export type visualsubforge_project_save_failure_ProjectSaveFailure =
   | { kind: 'extension' }
@@ -3765,6 +4307,8 @@ export type visualsubforge_project_save_failure_ProjectSaveFailure =
   | { kind: 'translationTarget' }
   | { kind: 'resynced' }
   | { kind: 'subtitleChanged' }
+  | { kind: 'groupConflict' }
+  | { kind: 'saveGroupsFirst' }
   | { kind: 'tooLarge' }
   | { kind: 'destination'; detail: string }
   | { kind: 'subtitle'; detail: string }
@@ -3779,8 +4323,10 @@ export type visualsubforge_project_Project_Deserialize = {
   subtitlePath: string | null;
   subtitleFormat?: string | null;
   mediaIdentity: visualsubforge_project_MediaIdentity_Deserialize | null;
-  translation?: visualsubforge_document_translation_project_ProjectContext | null;
+  translation?: visualsubforge_document_translation_project_ProjectContext_Deserialize | null;
   review?: visualsubforge_document_review_ReviewProjectContext_Deserialize | null;
+  timingGroups?: visualsubforge_document_assignments_TimingGroups | null;
+  subtitleEncoding?: visualsubforge_document_codecs_SourceEncoding | null;
   positionSeconds: number;
   options: visualsubforge_project_Options_Deserialize;
   scenes: visualsubforge_scenes_Saved_Deserialize | null;
@@ -3793,13 +4339,18 @@ export type visualsubforge_project_Project_Serialize = {
   subtitlePath: string | null;
   subtitleFormat?: string | null;
   mediaIdentity: visualsubforge_project_MediaIdentity_Serialize | null;
-  translation?: visualsubforge_document_translation_project_ProjectContext | null;
+  translation?: visualsubforge_document_translation_project_ProjectContext_Serialize | null;
   review?: visualsubforge_document_review_ReviewProjectContext_Serialize | null;
+  timingGroups?: visualsubforge_document_assignments_TimingGroups | null;
+  subtitleEncoding?: visualsubforge_document_codecs_SourceEncoding | null;
   positionSeconds: number;
   options: visualsubforge_project_Options_Serialize;
   scenes: visualsubforge_scenes_Saved_Serialize | null;
   manualMarkers?: visualsubforge_project_markers_ManualMarkers_Serialize | null;
 };
+
+export type vsf_application_text_selection_Property =
+  'font' | 'size' | 'fill' | 'opacity';
 
 export type vsf_application_subtitle_extraction_Provenance = {
   media_path: string;
@@ -3936,6 +4487,7 @@ export type visualsubforge_document_RecoveryStatus_Serialize = {
 };
 
 export type visualsubforge_document_translation_ReferenceInfo = {
+  decoding: vsf_application_encoding_Decoding;
   path: string;
   format: string;
   sha256: string;
@@ -3978,6 +4530,10 @@ export type visualsubforge_document_Rejection =
   | { kind: 'openFailed'; value: string }
   | { kind: 'openInput' }
   | { kind: 'openEncoding' }
+  | { kind: 'openTimestamp'; value: number }
+  | { kind: 'confirmEncoding' }
+  | { kind: 'unrepresentable' }
+  | { kind: 'saveTooLarge' }
   | { kind: 'openWorkspaceChanged' }
   | { kind: 'saveChangedOnDisk' }
   | { kind: 'saveBusy' }
@@ -4002,6 +4558,70 @@ export type visualsubforge_document_Rejection =
   | { kind: 'noSelection' }
   | { kind: 'cueTooLarge'; value: number }
   | { kind: 'cueText'; value: visualsubforge_document_CueTextProblem };
+
+export type vsf_application_conversion_variants_ReleaseChange = {
+  all: boolean;
+  index: number;
+  cueId: string;
+  original: string;
+  before: string;
+  replacement: string;
+};
+
+export type vsf_application_conversion_variants_ReleaseFile = {
+  index: number;
+  name: string;
+  path: string;
+  existing: string | null;
+  cues: number;
+  sample: string | null;
+  issues: vsf_application_conversion_ConversionIssue[];
+  errors: string[];
+  lossCount: number;
+  losses: string[];
+  proposal: vsf_application_conversion_variants_ReleaseChange | null;
+  changes: string[];
+  bytes: number;
+};
+
+export type vsf_application_conversion_variants_ReleaseRecipe = {
+  files: vsf_application_conversion_variants_ReleaseVariant[];
+  precision: vsf_application_conversion_ConversionPrecision;
+  scope: vsf_application_conversion_variants_ReleaseScope;
+};
+
+export type vsf_application_conversion_variants_ReleaseRequest = {
+  folder: string;
+  episode: string;
+  recipe: vsf_application_conversion_variants_ReleaseRecipe;
+  sampleId: string;
+  lossOffset: number;
+  changes?: vsf_application_conversion_variants_ReleaseChange[];
+  approvals?: string[];
+};
+
+export type vsf_application_conversion_variants_ReleaseScope =
+  'all' | 'speech' | 'signsAndSongs';
+
+export type vsf_application_conversion_variants_ReleaseSummary = {
+  blocked: boolean;
+  omitted: number;
+  omittedIds: string[];
+  files: vsf_application_conversion_variants_ReleaseFile[];
+};
+
+export type vsf_application_conversion_variants_ReleaseVariant = {
+  enabled: boolean;
+  pattern: string;
+  codec: vsf_application_encoding_Codec;
+  srt: vsf_application_conversion_release_SrtFlavor | null;
+};
+
+export type vsf_application_conversion_variants_ReleaseWrite = {
+  index: number;
+  name: string;
+  error: string | null;
+};
 
 export type visualsubforge_scenes_markers_RemoveTarget =
   | visualsubforge_scenes_markers_RemoveTarget_Serialize
@@ -4284,14 +4904,14 @@ export type visualsubforge_document_review_ReviewProjectContext =
   | visualsubforge_document_review_ReviewProjectContext_Deserialize;
 
 export type visualsubforge_document_review_ReviewProjectContext_Deserialize = {
-  reference: visualsubforge_document_translation_project_ProjectContext;
+  reference: visualsubforge_document_translation_project_ProjectContext_Deserialize;
   options: vsf_application_comparison_Options;
   discussion?: visualsubforge_document_review_discussion_Discussion_Deserialize;
   package?: visualsubforge_document_review_exchange_PackageLink_Deserialize | null;
 };
 
 export type visualsubforge_document_review_ReviewProjectContext_Serialize = {
-  reference: visualsubforge_document_translation_project_ProjectContext;
+  reference: visualsubforge_document_translation_project_ProjectContext_Serialize;
   options: vsf_application_comparison_Options;
   discussion?: visualsubforge_document_review_discussion_Discussion_Serialize;
   package?: visualsubforge_document_review_exchange_PackageLink_Serialize | null;
@@ -4457,7 +5077,8 @@ export type vsf_application_quality_check_Rule =
   | 'typography'
   | 'capitalization'
   | 'dialogue_marker'
-  | 'language_coverage';
+  | 'language_coverage'
+  | 'text_coverage';
 
 export type vsf_application_quality_statistics_RuleCount = {
   rule: vsf_application_quality_check_Rule;
@@ -4518,12 +5139,16 @@ export type visualsubforge_project_SaveRequest =
   | visualsubforge_project_SaveRequest_Deserialize;
 
 export type visualsubforge_project_SaveRequest_Deserialize = {
+  layoutOnly?: boolean;
+  encodingOnly?: boolean;
   updateSubtitleReference?: boolean;
   path: string;
   token?: number | null;
 } & visualsubforge_project_WorkspaceInput_Deserialize;
 
 export type visualsubforge_project_SaveRequest_Serialize = {
+  layoutOnly: boolean;
+  encodingOnly: boolean;
   updateSubtitleReference: boolean;
   path: string;
   token: number | null;
@@ -4709,6 +5334,19 @@ export type vsf_application_quality_statistics_Selection = {
   excluded: number[];
 };
 
+export type vsf_application_text_selection_SelectionView = {
+  visible: string;
+  start: number;
+  end: number;
+  sourceStart: number;
+  sourceEnd: number;
+  font: string | null;
+  size: string | null;
+  fill: string | null;
+  opacity: string | null;
+  result: vsf_application_text_formatting_Formatted | null;
+};
+
 export type visualsubforge_timing_preset_Settings = {
   enabled: boolean;
   snapCues: boolean;
@@ -4845,6 +5483,9 @@ export type vsf_application_review_package_threads_SnapshotCue = {
 };
 
 export type visualsubforge_document_Snapshot_Deserialize = {
+  decoding: vsf_application_encoding_Decoding | null;
+  groupsDirty: boolean;
+  groupsConflict: boolean;
   saveWarning: vsf_application_document_save_SaveWarning | null;
   projectRulesDirty: boolean;
   suggestedSavePath: string | null;
@@ -4864,6 +5505,9 @@ export type visualsubforge_document_Snapshot_Deserialize = {
 };
 
 export type visualsubforge_document_Snapshot_Serialize = {
+  decoding?: vsf_application_encoding_Decoding | null;
+  groupsDirty?: boolean;
+  groupsConflict?: boolean;
   saveWarning?: vsf_application_document_save_SaveWarning | null;
   projectRulesDirty?: boolean;
   suggestedSavePath?: string | null;
@@ -4882,6 +5526,11 @@ export type visualsubforge_document_Snapshot_Serialize = {
   cues: visualsubforge_document_CueView_Serialize[];
 };
 
+export type visualsubforge_document_codecs_SourceEncoding = {
+  codec: vsf_application_encoding_Codec;
+  sha256: string;
+};
+
 export type vsf_application_quality_profile_SpeedBasis =
   'ordinary_v1' | 'vss_overlap_v1';
 
@@ -4894,6 +5543,9 @@ export type vsf_application_quality_profile_SpeedRule = {
 };
 
 export type vsf_application_plugins_SplitPart = 'first' | 'second';
+
+export type vsf_application_conversion_release_SrtFlavor =
+  'extended' | 'basic' | 'plain';
 
 export type vsf_application_comparison_Statistics = {
   original_cues: number;
@@ -5203,7 +5855,8 @@ export type vsf_application_create_project_TargetError =
   | { kind: 'exists'; path: string }
   | { kind: 'destination'; detail: string };
 
-export type vsf_application_quality_profile_TextAlgorithm = 'vss_utf16_v1';
+export type vsf_application_quality_profile_TextAlgorithm =
+  'vss_utf16_v1' | 'visible_utf16_v1';
 
 export type visualsubforge_plugin_review_TextChunk = {
   offset: number;
@@ -5267,6 +5920,17 @@ export type visualsubforge_timing_review_TimingApplyError =
   | { kind: 'publicationRace'; message: string }
   | { kind: 'sceneChanged'; message: string }
   | { kind: 'other'; message: string };
+
+export type visualsubforge_document_assignments_TimingAssignment = {
+  role: visualsubforge_document_assignments_CueRole;
+  group: number;
+  locked: boolean;
+};
+
+export type visualsubforge_document_assignments_TimingGroups = {
+  sha256: string;
+  rows: (visualsubforge_document_assignments_TimingAssignment | null)[];
+};
 
 export type visualsubforge_quality_check_TimingMetric = {
   cps: vsf_application_quality_metrics_Rate;
@@ -5614,6 +6278,11 @@ export type visualsubforge_desktop_WorkspaceAction =
   | 'save'
   | 'saveAs'
   | 'convertSubtitles'
+  | 'exportVariants'
+  | 'placeSubtitle'
+  | 'editMotion'
+  | 'editLyrics'
+  | 'importSequence'
   | 'closeMedia'
   | 'closeSubtitles'
   | 'undo'

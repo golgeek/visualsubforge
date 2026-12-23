@@ -17,6 +17,7 @@ pub use check::{
 };
 pub use profile::Profile;
 use std::{fmt, io::Read, path::Path};
+use subtitle_core::Document;
 
 /// Immutable inputs shared by Problems, statistics and before/after review counts.
 /// A bare profile retains the historical SRT/no-personal-words API. Adapters that
@@ -40,6 +41,23 @@ impl Evaluation<'_> {
     pub fn with_format(self, format: subtitle_formats::Format) -> Self {
         Self { format, ..self }
     }
+}
+
+/// Always keep document indices. Each scan starts with a fresh overlap
+/// frontier and reading floor for every independently timed group.
+fn timing_order(document: &Document) -> Vec<usize> {
+    let cues = document.cues();
+    let mut order: Vec<_> = (0..cues.len()).collect();
+    order.sort_by_key(|&i| (cues[i].timing_group(), cues[i].start(), i));
+    order
+}
+
+fn timing_groups<'a>(
+    document: &'a Document,
+    order: &'a [usize],
+) -> impl Iterator<Item = &'a [usize]> {
+    let cues = document.cues();
+    order.chunk_by(|&a, &b| cues[a].timing_group() == cues[b].timing_group())
 }
 
 pub const MAX_PROFILE_BYTES: usize = 256 * 1024;
@@ -106,21 +124,32 @@ fn read_bounded(path: &Path, maximum: usize, label: &str) -> Result<Vec<u8>> {
 pub fn check_file(
     path: &Path,
     profile: &Profile,
-    mut checkpoint: impl FnMut(usize, usize) -> Result<()>,
+    checkpoint: impl FnMut(usize, usize) -> Result<()>,
 ) -> Result<Report> {
+    check_encoded(path, profile, None, checkpoint).map(|r| r.0)
+}
+
+pub fn check_encoded(
+    path: &Path,
+    profile: &Profile,
+    codec: Option<crate::encoding::Codec>,
+    mut checkpoint: impl FnMut(usize, usize) -> Result<()>,
+) -> Result<(Report, crate::encoding::Decoding)> {
     checkpoint(0, 0)?;
     let bytes = read_bounded(path, crate::srt_limits::MAX_BYTES, "Subtitles")?;
     checkpoint(0, 0)?;
-    let parsed = crate::subtitle_file::parse_document(
+    let (parsed, choice) = crate::subtitle_file::import_document(
         &bytes,
-        path.extension().and_then(|extension| extension.to_str()),
+        path.extension().and_then(|e| e.to_str()),
+        codec,
     )
     .map_err(Error::Invalid)?;
-    evaluate(
+    let report = evaluate(
         &parsed.document,
         Evaluation::from(profile).with_format(parsed.source.format()),
         checkpoint,
-    )
+    )?;
+    Ok((report, choice))
 }
 
 pub fn write_profile(path: &Path, profile: &Profile) -> Result<()> {

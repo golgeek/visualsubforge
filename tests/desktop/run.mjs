@@ -44,6 +44,7 @@ import { durationQuality } from './duration-quality.mjs';
 import { extractionWorkflow } from './extraction.mjs';
 import { editReconciliation } from './edit-reconciliation.mjs';
 import { statisticsWorkflow } from './statistics.mjs';
+import { richEditing } from './rich-editing.mjs';
 import { assDocuments } from './ass-documents.mjs';
 import { assPerformance } from './ass-performance.mjs';
 import { shiftReview } from './shift-review.mjs';
@@ -854,6 +855,9 @@ async function runWorkflows() {
   await launch([
     { kind: 'saveSubtitles', path: copy },
     { kind: 'saveSubtitles', path: recoveredCopy },
+    ...(process.argv.length === 2
+      ? [{ kind: 'subtitles', path: join(root, 'station.ass') }]
+      : []),
     ...(values.performance || values['extraction-performance']
       ? [{ kind: 'subtitles', path: join(root, 'quality-10000.srt') }]
       : []),
@@ -945,6 +949,18 @@ async function runWorkflows() {
     step: 'real recovery UI, external conflict and separate Save As',
   });
   await checkImport(savedPack);
+  if (process.argv.length === 2)
+    await richEditing({
+      browser,
+      root,
+      evidence,
+      menu,
+      documentIs,
+      invoke,
+      record,
+      until,
+      status,
+    });
   if (values.performance || values['extraction-performance']) {
     pausedMetricsStale = await qualityPerformance({
       extraction: values['extraction-performance'],

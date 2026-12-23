@@ -17,17 +17,20 @@ use vsf_application::{
     text::{self, Proposal},
 };
 
+pub(crate) mod block;
 mod conversion;
 mod fonts;
 mod styles;
 
 enum Request {
+    Block,
     Text(Operation),
     Style(style_engine::StyleOperation),
     Font(crate::font_review::FontOperation),
     Conversion(vsf_application::conversion::ConversionOptions),
 }
 enum Prepared {
+    Block(Box<vsf_application::authoring::block::Proposal>),
     Text(Proposal),
     Style(style_engine::Proposal),
     Font(fonts::PreparedFont),
@@ -208,6 +211,66 @@ impl State {
     }
 }
 impl Documents {
+    pub(crate) fn placement(
+        &self,
+        generation: u64,
+        revision: u64,
+        id: u64,
+    ) -> Result<vsf_application::placement::PlacementView> {
+        let (source, cue) = self.authoring_cue(generation, revision, id)?;
+        vsf_application::placement::inspect(&source, &cue)
+    }
+    pub(crate) fn authoring_cue(
+        &self,
+        generation: u64,
+        revision: u64,
+        id: u64,
+    ) -> Result<(Source, subtitle_core::Cue)> {
+        let store = self.0.lock().map_err(|_| "Document state unavailable")?;
+        store
+            .check_version(generation, revision)
+            .map_err(|_| "stale")?;
+        let loaded = store.loaded.as_ref().ok_or("stale")?;
+        let cue = loaded
+            .editor
+            .document()
+            .cues()
+            .iter()
+            .find(|cue| cue.id() == CueId(id))
+            .ok_or("stale")?;
+        Ok((loaded.source().clone(), cue.clone()))
+    }
+    pub(crate) fn selection(
+        &self,
+        context: &crate::text_review::FormattingContext,
+        request: text::selection::Selection<'_>,
+    ) -> Result<text::selection::SelectionView> {
+        let captured = {
+            let store = self.0.lock().map_err(|_| "stale")?;
+            let loaded = store.loaded.as_ref().ok_or("stale")?;
+            if context.generation.get() != store.generation
+                || context.revision.get() != loaded.editor.revision()
+                || !loaded
+                    .editor
+                    .document()
+                    .cues()
+                    .iter()
+                    .any(|cue| cue.id().0 == context.cue_id.get())
+            {
+                return Err("stale".into());
+            }
+            loaded.source().clone()
+        };
+        let ass = captured.ass().ok_or("stale")?;
+        text::selection::inspect(
+            request,
+            captured.format(),
+            &context.style_name,
+            ass.styles(),
+        )
+        .map_err(|problem| format!("{problem:?}"))
+    }
+
     pub(crate) fn format_text(
         &self,
         text: &str,
@@ -539,3 +602,68 @@ pub(crate) use conversion::ipc_samples as conversion_ipc_samples;
 pub(crate) use fonts::ipc_samples as font_ipc_samples;
 #[cfg(test)]
 pub(crate) use styles::ipc_samples as style_ipc_samples;
+
+impl Documents {
+    pub(crate) fn motion_view(
+        &self,
+        generation: u64,
+        revision: u64,
+        ids: Vec<CueId>,
+    ) -> Result<Vec<Option<vsf_application::authoring::motion::MotionView>>> {
+        if ids.is_empty() || ids.len() > 65 {
+            return Err("invalid".into());
+        }
+        let (source, cues) = {
+            let store = self.0.lock().map_err(|_| "stale")?;
+            store
+                .check_version(generation, revision)
+                .map_err(|_| "stale")?;
+            let loaded = store.loaded.as_ref().ok_or("stale")?;
+            let mut selected = ids
+                .iter()
+                .copied()
+                .collect::<std::collections::HashSet<_>>();
+            let cues = loaded
+                .editor
+                .document()
+                .cues()
+                .iter()
+                .filter(|c| selected.remove(&c.id()))
+                .map(|c| (c.id(), c.clone()))
+                .collect::<std::collections::HashMap<_, _>>();
+            (loaded.source().clone(), cues)
+        };
+        Ok(ids
+            .iter()
+            .map(|id| {
+                cues.get(id)
+                    .and_then(|c| vsf_application::authoring::motion::inspect(&source, c).ok())
+            })
+            .collect())
+    }
+
+    pub(crate) fn motion_apply(
+        &self,
+        generation: u64,
+        revision: u64,
+        id: CueId,
+        motion: vsf_application::authoring::motion::Motion,
+        links: Vec<CueId>,
+    ) -> Result<Snapshot> {
+        let mut store = self.0.lock().map_err(|_| "stale")?;
+        store
+            .check_version(generation, revision)
+            .map_err(|_| "stale")?;
+        let loaded = store.loaded_mut()?;
+        let edit = vsf_application::authoring::motion::edit(
+            loaded.source(),
+            loaded.editor.document(),
+            id,
+            motion,
+            &links,
+        )?;
+        loaded.apply_edit(revision, edit)?;
+        store.invalidate_checks();
+        Ok(store.snapshot())
+    }
+}

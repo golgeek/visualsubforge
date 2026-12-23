@@ -39,6 +39,7 @@ export default defineConfig({
             { slug: 'guides/quality', label: docs.guideLabels.quality },
             { slug: 'guides/translation', label: docs.guideLabels.translation },
             { slug: 'guides/review', label: docs.guideLabels.review },
+            { slug: 'guides/signs', label: docs.guideLabels.signs },
           ],
         },
         {
