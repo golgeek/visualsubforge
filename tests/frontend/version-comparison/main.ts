@@ -534,6 +534,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             return { ...reply(), document: structuredClone(doc) };
           }
           if (a.kind === 'query') {
+            const captured = reply();
             if (host.dataset.holdFilter === (a.filter ?? 'all')) {
               const filter = a.filter ?? 'all';
               host.dataset.waitingFilter = filter;
@@ -549,7 +550,6 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             }
             queryCount++;
             starts++;
-            const captured = reply();
             if (held) await held;
             if (
               new URLSearchParams(location.search).get('mode') === 'heldPage' &&

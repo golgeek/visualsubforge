@@ -379,3 +379,30 @@ test('inclusive statistics keep the full denominator across pages and filters', 
   await panel.getByText('Comparison options').click();
   await expect(stats).toContainText('total 101/202 (50.0 %)');
 });
+
+test('a late strict comparison cannot replace a newer whitespace choice', async ({
+  page,
+}) => {
+  const { panel } = await setup(page);
+  await panel.getByText('Comparison options').click();
+  await host(page).evaluate((el) => (el.dataset.holdFilter = 'all'));
+  const strict = button(panel, 'Use strict comparison');
+  await strict.click();
+  await expect(host(page)).toHaveAttribute('data-waiting-filter', 'all');
+  await host(page).evaluate((el) => {
+    delete el.dataset.holdFilter;
+  });
+  const spaces = panel.getByLabel('Ignore whitespace-only changes');
+  await spaces.check();
+  await expect(panel).toHaveAttribute('aria-busy', 'false');
+  await host(page).dispatchEvent('release-all');
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  await expect(spaces).toBeChecked();
+  await expect(strict).toBeEnabled();
+  await expect(panel.getByLabel('Timing tolerance (ms)')).toHaveValue('0');
+});
