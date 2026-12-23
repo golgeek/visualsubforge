@@ -82,7 +82,7 @@ impl ReferenceFile {
     }
     pub(crate) fn metadata(&self) -> Result<ReferenceInfo> {
         Ok(ReferenceInfo {
-            decoding: Some(self.reference.decoding()),
+            decoding: self.reference.decoding(),
             path: self.origin.path.to_string_lossy().into_owned(),
             format: self.reference.format().extension().into(),
             sha256: self.reference.fingerprint().into(),

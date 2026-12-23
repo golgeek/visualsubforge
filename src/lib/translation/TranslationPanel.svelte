@@ -116,7 +116,7 @@
           value: (reference.offsetMs > 0 ? '+' : '') + reference.offsetMs,
         })}</span
       >
-      {#if reference.decoding && ['ambiguous', 'likely'].includes(reference.decoding.evidence)}
+      {#if ['ambiguous', 'likely'].includes(reference.decoding.evidence)}
         <button class="warning" {disabled} onclick={onencoding}
           >{t('guessed', {
             codec: reference.decoding.codec.toUpperCase(),
@@ -150,13 +150,11 @@
       {t('intro')}
     </p>
   {:else if options}
+    {@const reading = reference.decoding}
     <div class="settings">
-      {#if reference.decoding}
-        {@const reading = reference.decoding}
-        <p>{t('encodingLabel', { codec: reading.codec.toUpperCase() })}</p>
-        {#if reference.format !== 'vtt' && !['ascii', 'bom'].includes(reading.evidence)}
-          <button {disabled} onclick={onencoding}>{t('chooseEncoding')}</button>
-        {/if}
+      <p>{t('encodingLabel', { codec: reading.codec.toUpperCase() })}</p>
+      {#if reference.format !== 'vtt' && !['ascii', 'bom'].includes(reading.evidence)}
+        <button {disabled} onclick={onencoding}>{t('chooseEncoding')}</button>
       {/if}
       <form
         onsubmit={(event) => {

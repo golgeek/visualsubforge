@@ -28,8 +28,7 @@ pub struct Key {
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ReferenceInfo {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    decoding: Option<Decoding>,
+    decoding: Decoding,
     path: String,
     format: String,
     sha256: String,
@@ -135,7 +134,6 @@ enum Phase {
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct JobView {
-    #[serde(skip_serializing_if = "Option::is_none")]
     samples: Option<Vec<EncodingSample>>,
     id: SafeU64,
     key: Key,
@@ -777,7 +775,7 @@ pub(crate) fn ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Valu
         epoch: 3.try_into().unwrap(),
     };
     let reference = ReferenceInfo {
-        decoding: None,
+        decoding: Decoding::confirmed(Codec::Utf8),
         path: "/example/reference.srt".into(),
         format: "srt".into(),
         sha256: "a".repeat(64),

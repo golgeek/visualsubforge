@@ -1558,6 +1558,10 @@ export const translationReply = {
     epoch: 3,
     reference: {
       cues: 1,
+      decoding: {
+        codec: 'utf-8',
+        evidence: 'confirmed',
+      },
       format: 'srt',
       offsetMs: -1500,
       path: '/example/reference.srt',
@@ -1607,6 +1611,7 @@ export const translationReply = {
     },
     phase: 'ready',
     reference: null,
+    samples: null,
   },
   key: {
     epoch: 3,

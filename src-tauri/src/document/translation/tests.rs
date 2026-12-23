@@ -783,10 +783,7 @@ fn choose_reading(docs: &Documents, id: u64, codec: Codec) -> u64 {
     let next = reply.job.unwrap().id.get();
     let job = ready(docs, next).job.unwrap();
     assert!(matches!(job.phase, Phase::Ready));
-    assert_eq!(
-        job.reference.unwrap().decoding,
-        Some(Decoding::confirmed(codec))
-    );
+    assert_eq!(job.reference.unwrap().decoding, Decoding::confirmed(codec));
     next
 }
 
@@ -810,7 +807,7 @@ fn hungarian_reference_confirmation_survives_project_and_offset_and_rejects_late
     let before = snapshot(&docs);
     let id = load(&docs, &path, false);
     let job = ready(&docs, id).job.unwrap();
-    assert!(job.reference.unwrap().decoding.unwrap().guessed());
+    assert!(job.reference.unwrap().decoding.guessed());
     let samples = job.samples.unwrap();
     assert!(
         samples

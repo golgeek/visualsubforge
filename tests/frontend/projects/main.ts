@@ -70,6 +70,7 @@ const referenceSummary = {
     sha256: 'a'.repeat(64),
     cues: 201,
     offsetMs: -1500,
+    decoding: { codec: 'utf-8', evidence: 'utf8' } as const,
   },
 };
 let attachReference = false;
@@ -610,7 +611,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                       lines: [...s.lines],
                     })),
                   }
-                : {}),
+                : { samples: null }),
               page: null,
               error: null,
             };
@@ -662,6 +663,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   ? 'working'
                   : 'ready',
               reference: null,
+              samples: null,
               page: {
                 total: rows.length,
                 offset: action.offset,
