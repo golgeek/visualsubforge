@@ -189,6 +189,8 @@ export async function stationWorkflow({
   );
   await idle();
   const cueId = original.cues[0].id;
+  await capture('minimum', 30);
+  await browser.setWindowSize(1400, 880);
   await capture('baseline', 30);
   const click = async (selector) => {
     await visible(selector, selector + ':not(:disabled)');
@@ -211,6 +213,7 @@ export async function stationWorkflow({
       })),
     });
     await save();
+    assert.ok(report.focus.at(-1).target.inEditor, label);
   };
   await browser.execute(() => {
     const text = document.querySelector('.editor textarea');
@@ -288,7 +291,11 @@ export async function stationWorkflow({
     ['word-undo', word],
     ['restored', original],
   ]) {
-    await menu('undo');
+    // A native menu event with a focused textarea belongs to its local
+    // history. Use the same explicit document Undo as the ASS desktop lane.
+    const undo = await browser.$('button=Undo');
+    await until('document Undo enabled', () => undo.isEnabled());
+    await undo.click();
     await documentIs(label, (d) => d.cues[0].text === expected.cues[0].text);
     await capture(label, 30);
   }

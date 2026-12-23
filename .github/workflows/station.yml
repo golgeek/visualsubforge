@@ -27,6 +27,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - uses: ./.github/actions/install-apt
+        timeout-minutes: 10
         with:
           packages: libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus python3-gi ffmpeg fonts-noto-cjk libepoxy-dev libmpv-dev libgl1-mesa-dri mesa-utils x11-utils python3-numpy pulseaudio pulseaudio-utils patchelf
       - run: rustup show
