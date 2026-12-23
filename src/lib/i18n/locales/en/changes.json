@@ -124,5 +124,18 @@
   "characterTotal": "{{total}} chars",
   "lineLengths": "Line lengths",
   "overLimit": "{{length}} (over {{limit}})",
-  "insufficientTime": "Insufficient reading time (≤ 500 ms)"
+  "insufficientTime": "Insufficient reading time (≤ 500 ms)",
+  "inline": "Inline changes",
+  "highlight": "Highlight differences",
+  "identifiers": "Cue identifiers",
+  "characters": "Character counts",
+  "speed": "Reading speed",
+  "copyChange": "Copy change",
+  "copyDiscussion": "Copy with discussion",
+  "copyReference": "Copy with reference",
+  "copied": "Copied",
+  "copyFailed": "Could not copy this change.",
+  "displayFailed": "Could not save display settings.",
+  "displaySaved": "Display settings saved",
+  "displaySaving": "Saving display settings…"
 }

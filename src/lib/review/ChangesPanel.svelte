@@ -1,6 +1,7 @@
 <script lang="ts">
   import { formatTime, parseTime } from '../timeline/timeline';
   import type { ReviewSession } from './review-session.svelte';
+  import CopyChange from './CopyChange.svelte';
   import CommentThreads from './CommentThreads.svelte';
   import { interfaceText } from '../i18n/interface.svelte';
   import { signedDelta, checkKey } from './presentation';
@@ -171,10 +172,14 @@
       </p>
       {#if review.translation?.reference}
         <label
-          ><input type="checkbox" bind:checked={review.showReference} />{t(
-            'showReference',
-            { offset: signedDelta(review.translation.reference.offsetMs) },
-          )}</label
+          ><input
+            type="checkbox"
+            checked={review.showReference}
+            onchange={(e) =>
+              void review.setDisplay('reference', e.currentTarget.checked)}
+          />{t('showReference', {
+            offset: signedDelta(review.translation.reference.offsetMs),
+          })}</label
         >
         {#if failed}<p role="alert">{t('referenceFailure')}</p>{/if}
       {/if}
@@ -345,7 +350,28 @@
     </nav>
   </div>
   {#if review.attached}
-    <details class="scope">
+    <details class="display-options">
+      <summary>{text.t('settings:reviewDisplay')}</summary>
+      <div>
+        {#each ['inline', 'highlight', 'identifiers', 'characters', 'speed'] as const as name (name)}
+          <label
+            ><input
+              type="checkbox"
+              checked={review.display[name]}
+              onchange={(e) =>
+                void review.setDisplay(name, e.currentTarget.checked)}
+            />{t(name)}</label
+          >
+        {/each}
+      </div>
+    </details>
+    {#if review.displayStatus === 'displayFailed'}<p role="alert">
+        {t('displayFailed')}
+      </p>
+    {:else if review.displayStatus}<span class="save-display" role="status"
+        >{t(review.displayStatus)}</span
+      >{/if}
+    <details class="scope filter-options">
       <summary
         >{t('combine')}
         {#if review.scope}
@@ -505,11 +531,11 @@
             aria-label={t('select', { kind: kind(`kind_${change.kind}`) })}
             onclick={() => void review.select(change)}
           >
-            <span
-              >#{(change.revised[0] ?? change.original[0])!.source_index +
-                1}</span
-            >
-            <KindChip kind={change.kind} />
+            {#if review.display.identifiers}<span
+                >#{(change.revised[0] ?? change.original[0])!.source_index +
+                  1}</span
+              >
+            {/if}<KindChip kind={change.kind} />
           </button>
           {#if summary && change.kind !== 'unchanged'}<label
               ><input
@@ -539,6 +565,15 @@
             {/each}
           </div>
         {/if}
+        <CopyChange
+          {review}
+          {change}
+          reference={!!(
+            review.showReference &&
+            review.translation &&
+            aligned?.[index]?.length
+          )}
+        />
         <CommentThreads {review} {change} />
       {/if}
     </article>{/each}
@@ -616,21 +651,25 @@
 </section>
 
 <style>
-  .scope {
+  .scope,
+  .display-options {
     margin: 4px 8px;
     font-size: 12px;
   }
-  .scope summary {
+  .scope summary,
+  .display-options summary {
     cursor: pointer;
   }
-  .scope div {
+  .scope div,
+  .display-options div {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 4px 10px;
     margin-block: 6px;
   }
-  .scope label {
+  .scope label,
+  .display-options label {
     display: flex;
     align-items: center;
     gap: 4px;
@@ -645,6 +684,11 @@
   }
   .spark:has(button:enabled) button {
     min-height: 3px;
+  }
+  .save-display {
+    font-size: 11px;
+    margin-inline: 8px;
+    color: var(--text-muted);
   }
   .reference {
     white-space: pre-wrap;

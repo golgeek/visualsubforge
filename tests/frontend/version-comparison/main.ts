@@ -323,9 +323,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'layout_save':
           storedLayout = structuredClone(args.layout as typeof storedLayout);
           return;
+        case 'copy_review_change':
+          host.dataset.copyRequest = JSON.stringify(args);
+          if (host.dataset.failCopy) throw new Error('Clipboard busy');
+          return null;
         case 'preferences_save':
           if (host.dataset.rejectPreference)
             throw { kind: 'detail', detail: 'EIO • Élodie 東京' };
+          host.dataset.display = JSON.stringify(
+            (args.draft as typeof defaultPreferences).reviewDisplay,
+          );
           return { epoch: 2, preferences: args.draft, previous: args.baseline };
         case 'preferences_get':
           return structuredClone({

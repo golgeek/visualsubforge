@@ -24,6 +24,7 @@ const { values } = parseArgs({
     context: { type: 'boolean', default: false },
     legacy: { type: 'boolean', default: false },
     detection: { type: 'boolean', default: false },
+    clipboard: { type: 'boolean', default: false },
     packages: { type: 'boolean', default: false },
     removals: { type: 'string' },
     'keyboard-undo': { type: 'boolean', default: false },
@@ -32,6 +33,13 @@ const { values } = parseArgs({
   },
 });
 assert(values.binary, '--binary must name an isolated desktop-e2e build');
+if (values.clipboard)
+  assert(
+    values.detection &&
+      process.platform === 'linux' &&
+      process.env.GDK_BACKEND === 'x11',
+    '--clipboard requires --detection on an isolated Linux X11 display',
+  );
 const binary = resolve(values.binary);
 await mkdir(values.root ?? 'test-results', { recursive: true });
 const root = await mkdtemp(
@@ -254,19 +262,21 @@ await once(server, 'listening');
 const port = server.address().port;
 await new Promise((r) => server.close(r));
 const log = await open(join(root, 'application.log'), 'wx');
-const app = spawn(binary, [], {
-  env: {
-    ...process.env,
-    VSF_E2E_ROOT: root,
-    VSF_E2E_CHOICES: JSON.stringify(
-      values.packages
-        ? packageChoices(root, original, copy, video, project, report)
-        : choices,
-    ),
-    TAURI_WEBDRIVER_PORT: String(port),
-  },
-  stdio: ['ignore', log.fd, log.fd],
-});
+const launch = () =>
+  spawn(binary, [], {
+    env: {
+      ...process.env,
+      VSF_E2E_ROOT: root,
+      VSF_E2E_CHOICES: JSON.stringify(
+        values.packages
+          ? packageChoices(root, original, copy, video, project, report)
+          : choices,
+      ),
+      TAURI_WEBDRIVER_PORT: String(port),
+    },
+    stdio: ['ignore', log.fd, log.fd],
+  });
+let app = launch();
 let browser;
 const receipt = {
   binary,
@@ -368,7 +378,7 @@ async function record(step) {
   await save();
   console.log(step);
 }
-try {
+async function connect() {
   await until('driver', async () => {
     try {
       return (await (await fetch(`http://127.0.0.1:${port}/status`)).json())
@@ -400,6 +410,9 @@ try {
   );
   await installEditorInput(browser);
   await ready();
+}
+try {
+  await connect();
   if (removalCount !== null) {
     await reviewRemovals({
       browser,
@@ -430,25 +443,33 @@ try {
     );
     await delay(120000);
   }
-  const exited = () => app.exitCode !== null || app.signalCode !== null;
-  try {
-    await menu('quit');
+  await quit();
+  if (values.clipboard) {
+    await browser.deleteSession().catch(() => {});
+    app = launch();
+    await connect();
+    await menu('compareFiles');
     await until(
-      'quit decision or app exit',
-      async () =>
-        exited() ||
-        browser.execute(() => !!document.querySelector('dialog[open]')),
+      'review after process restart',
+      async () => (await status()).review?.path === original,
     );
-    if (!exited()) await click('Discard changes');
-  } catch (error) {
-    // A confirmed quit may close the embedded driver before its WebDriver
-    // response reaches the test. Accept it only if the owned process exits.
-    await until('quit after driver disconnected', exited, 3000).catch(() => {
-      throw error;
-    });
+    await until('saved presentation after restart', () =>
+      browser.execute(() => {
+        const panel = document.querySelector('section[aria-label="Changes"]');
+        const inline = panel?.querySelector('article .inline-diff');
+        return (
+          inline?.textContent.includes('[−Hello]') &&
+          inline.textContent.includes('[+Bye]') &&
+          !panel.querySelector('article .identifier')
+        );
+      }),
+    );
+    assert.equal((await compared()).statistics.changes, 1);
+    await record(
+      'A new desktop process restores inline review without highlighting or identifiers and uses fresh comparison settings',
+    );
+    await quit();
   }
-  await until('owned app exited', exited);
-  assert.equal(app.exitCode, 0);
   receipt.exitCode = app.exitCode;
   receipt.status = 'passed';
   await save();
@@ -1199,6 +1220,24 @@ async function detectionWorkflow() {
   await record(
     'Review shows original #42, revised #87 and insufficient reading time for a 400 ms rewrite',
   );
+  if (values.clipboard) {
+    await click('Copy change');
+    await until(
+      'clipboard acknowledgment',
+      async () =>
+        (await panel.$('.copy-change [role="status"]').getText()) === 'Copied',
+    );
+    assert.equal(
+      execFileSync('xclip', ['-selection', 'clipboard', '-out'], {
+        encoding: 'utf8',
+        timeout: 5000,
+      }),
+      'Original\n#42  00:00:01.000 → 00:00:01.400\nHello\n\nRevised\n#87  00:00:01.150 → 00:00:01.550\nBye\n\nIn +150 ms · Out +150 ms',
+    );
+    await record(
+      'Independent X11 clipboard reader received the exact plain-text change',
+    );
+  }
   await checkShortRewrite(panel);
   const before = await status();
   await (await panel.$('.overview summary')).click();
@@ -1274,6 +1313,41 @@ async function detectionWorkflow() {
   });
   assert.deepEqual((await status()).review.options, after.review.options);
   assert.equal((await compared()).statistics.changes, 2);
+  if (values.clipboard) {
+    if (!(await panel.isExisting()))
+      await browser.execute(() =>
+        [...document.querySelectorAll('button')]
+          .find((b) => b.textContent.trim().startsWith('compared with'))
+          ?.click(),
+      );
+    await until('display controls', () =>
+      browser.$('.display-options').isExisting(),
+    );
+    const baseline = await status();
+    const rows = (await compared()).rows;
+    await browser.execute(() => {
+      const options = document.querySelector('.display-options');
+      options.open = true;
+      for (const field of Array.from(options.querySelectorAll('input')).slice(
+        0,
+        3,
+      ))
+        field.click();
+    });
+    await until('saved display', async () => {
+      const display = (await invoke('preferences_get')).reviewDisplay;
+      return display.inline && !display.highlight && !display.identifiers;
+    });
+    const updated = await status();
+    assert.deepEqual(updated.cues, baseline.cues);
+    assert.deepEqual(updated.review, baseline.review);
+    assert.equal(updated.revision, baseline.revision);
+    assert.equal(updated.canUndo, baseline.canUndo);
+    assert.deepEqual((await compared()).rows, rows);
+    await record(
+      'Display toggles preserve all keys, metrics, review state, undo and cues',
+    );
+  }
   await record(
     'Strict review exposes a one-tick and doubled-space edit without changing cues and survives project reopen',
   );
@@ -1311,4 +1385,26 @@ async function checkShortRewrite(panel) {
   await record(
     'Short rewrite found by Text and Timing, selected, reverted and restored by Undo',
   );
+}
+
+async function quit() {
+  const exited = () => app.exitCode !== null || app.signalCode !== null;
+  try {
+    await menu('quit');
+    await until(
+      'quit decision or app exit',
+      async () =>
+        exited() ||
+        browser.execute(() => !!document.querySelector('dialog[open]')),
+    );
+    if (!exited()) await click('Discard changes');
+  } catch (error) {
+    // A confirmed quit may close the embedded driver before its WebDriver
+    // response reaches the test. Accept it only if the owned process exits.
+    await until('quit after driver disconnected', exited, 3000).catch(() => {
+      throw error;
+    });
+  }
+  await until('owned app exited', exited);
+  assert.equal(app.exitCode, 0);
 }

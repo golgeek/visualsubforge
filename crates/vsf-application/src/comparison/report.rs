@@ -97,6 +97,7 @@ fn filters(out: &mut String, c: &Comparison, unchanged: bool) {
             "<input type=\"checkbox\" class=\"vh\" id=\"f-unchanged\"{checked}><label class=\"toggle\" for=\"f-unchanged\">Unchanged</label>"
         );
     }
+    out.push_str(r#"<input type="checkbox" class="vh" id="f-plain"><label class="toggle" for="f-plain">Hide highlighting</label>"#);
     out.push_str("<input type=\"checkbox\" class=\"vh\" id=\"f-open\"><label class=\"toggle\" for=\"f-open\">Only with open threads</label><input type=\"checkbox\" class=\"vh\" id=\"f-expand\"><label class=\"toggle\" for=\"f-expand\"><span class=\"when-off\">Expand all comments</span><span class=\"when-on\">Collapse all comments</span></label></nav>");
 }
 pub fn html(c: &Comparison, opts: &ReportOptions<'_>, extra: &ExtraSections) -> String {

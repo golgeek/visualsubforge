@@ -110,5 +110,6 @@
   "presetExtension": "Enregistrez le préréglage avec l’extension {{extension}}.",
   "presetQuality": "Vérifiez le profil de qualité. {{detail}}",
   "presetImportFailed": "Échec de l’import. Vérifiez le fichier et réessayez. {{detail}}",
-  "presetExportFailed": "Échec de l’export. Vérifiez la destination et réessayez. {{detail}}"
+  "presetExportFailed": "Échec de l’export. Vérifiez la destination et réessayez. {{detail}}",
+  "reviewDisplay": "Affichage des modifications"
 }

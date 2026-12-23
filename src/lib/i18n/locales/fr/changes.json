@@ -130,5 +130,18 @@
   "characterTotal": "{{total}} car.",
   "lineLengths": "Longueurs des lignes",
   "overLimit": "{{length}} (dépasse {{limit}})",
-  "insufficientTime": "Temps de lecture insuffisant (≤ 500 ms)"
+  "insufficientTime": "Temps de lecture insuffisant (≤ 500 ms)",
+  "inline": "Modifications en ligne",
+  "highlight": "Surligner les différences",
+  "identifiers": "Identifiants des sous-titres",
+  "characters": "Nombre de caractères",
+  "speed": "Vitesse de lecture",
+  "copyChange": "Copier la modification",
+  "copyDiscussion": "Copier avec la discussion",
+  "copyReference": "Copier avec la référence",
+  "copied": "Copié",
+  "copyFailed": "Impossible de copier cette modification.",
+  "displayFailed": "Impossible d’enregistrer les options d’affichage.",
+  "displaySaved": "Options d’affichage enregistrées",
+  "displaySaving": "Enregistrement des options d’affichage…"
 }

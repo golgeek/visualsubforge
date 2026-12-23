@@ -611,6 +611,25 @@ not pause. These modeled-IPC captures establish appearance, not native playback.
 Optional trailing fixture names narrow a review (for example `font-authoring`).
 
 
+### Media-free review checks
+
+Run `node tests/desktop/version-comparison.mjs --binary /absolute/path/to/visualsubforge`
+with one of the following options after `npm run build:desktop-test`. Use the
+Linux wrapper above where applicable. Each run creates a fresh profile and
+writes its steps, outcome and exit code to `test-results/comparison-*/receipt.json`.
+
+| Option | Real WebView checks |
+| --- | --- |
+| `--detection` | Rewrite pairing, cue numbers, reading time, time and kind filters, revert, Undo and strict project reopen |
+| `--legacy` | Independent legacy encodings, cancellation and source preservation |
+| `--context` | Attached translation reference and export privacy |
+| `--scenes` | Review scene cuts and timing diagram |
+
+On Linux, use `--detection --clipboard` with `GDK_BACKEND=x11`, a private Xvfb
+display and `xclip` installed. This **replaces the display clipboard**. It checks
+the exact plain text from a second process and restarts the editor to verify
+display preferences in the same profile.
+
 ### Version comparison release lane
 
 `node tests/desktop/version-comparison.mjs --binary /absolute/path/to/visualsubforge --root /private/tmp/vsf-029-review`

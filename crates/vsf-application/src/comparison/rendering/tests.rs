@@ -283,3 +283,40 @@ fn line_lengths_count_visible_utf16_units_and_check_both_sides_against_the_limit
     assert!(!html.contains("4 (over 4)"));
     assert!(!measured_report(&result, 5).contains("(over 5)"));
 }
+
+#[test]
+fn quote_is_plain_text_and_preserves_groups_labels_and_punctuation() {
+    use crate::comparison::quote;
+    let a = "42\n00:00:01,000 --> 00:00:04,000\none two three\n";
+    let parts = "007\n00:00:01,000 --> 00:00:02,500\none\n\n007\n00:00:02,500 --> 00:00:04,000\ntwo three\n";
+    let single = "#42  00:00:01.000 → 00:00:04.000\none two three";
+    let split =
+        "#007  00:00:01.000 → 00:00:02.500\none\n#007  00:00:02.500 → 00:00:04.000\ntwo three";
+    for (before, after, left, right) in [(a, parts, single, split), (parts, a, split, single)] {
+        assert_eq!(
+            quote(&compared(before, after).changes[0], &[], &[]),
+            format!("Original\n{left}\n\nRevised\n{right}\n\nIn +0 ms · Out +0 ms")
+        );
+    }
+    let b = "87\n00:00:00,950 --> 00:00:04,005\n<i>Voilà…</i>\n東京! 😀\n";
+    assert_eq!(
+        quote(&compared(a, b).changes[0], &[], &[]),
+        format!(
+            "Original\n{single}\n\nRevised\n#87  00:00:00.950 → 00:00:04.005\n<i>Voilà…</i>\n東京! 😀\n\nIn -50 ms · Out +5 ms"
+        )
+    );
+    let repeated = format!("{a}\n{}", a.replacen("42", "43", 1));
+    let later = "9\n00:00:10,000 --> 00:00:11,000\nTail\n";
+    for (index, number) in ["42", "43"].into_iter().enumerate() {
+        let text = single.replacen("42", number, 1);
+        let all = format!("{repeated}\n{later}");
+        assert_eq!(
+            quote(&compared(&all, later).changes[index], &[], &[]),
+            format!("Original\n{text}\n\nRevised —")
+        );
+        assert_eq!(
+            quote(&compared(later, &all).changes[index], &[], &[]),
+            format!("Original —\n\nRevised\n{text}")
+        );
+    }
+}

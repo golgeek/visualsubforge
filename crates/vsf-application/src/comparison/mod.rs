@@ -1,7 +1,9 @@
 //! Deterministic, bounded subtitle comparison. Immutable captures only; no IO.
 mod alignment;
 mod overview;
+mod quote;
 pub use overview::{Overview, kind_index, overview};
+pub use quote::quote;
 mod reference;
 pub use reference::{ReferenceContext, ReferenceLine};
 mod rendering;

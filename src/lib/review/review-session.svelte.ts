@@ -13,6 +13,9 @@ import {
 } from './presentation';
 import {
   type CommentEdit,
+  type Preferences,
+  defaultPreferences,
+  copyReviewChange,
   type Codec,
   type ReviewThread,
   chooseFile,
@@ -26,6 +29,7 @@ import { confirmReviewChange } from '../document/review-change';
 import type { UnsavedChanges } from '../document/unsaved-changes';
 import type { Workspace } from '../workspace/workspace.svelte';
 import type { WorkspaceView } from '../workspace/workspace-view.svelte';
+type Display = Preferences['reviewDisplay'];
 type PackageInspection = NonNullable<ReviewReply['inspection']>;
 function sameRestriction(a: PackageInspection, b: PackageInspection) {
   const left = a.formatMismatch,
@@ -264,7 +268,67 @@ export class ReviewSession {
   projection = $state.raw<ReviewChange[]>([]);
   showOriginal = $state(true);
   includeUnchanged = $state(false);
-  showReference = $state(true);
+  savedDisplay: () => Display = () => defaultPreferences.reviewDisplay;
+  saveDisplay: (display: Display) => Promise<void> = async () => {};
+  private pendingDisplay = $state.raw<Display | null>(null);
+  displayStatus = $state<
+    'displaySaving' | 'displaySaved' | 'displayFailed' | null
+  >(null);
+  get display() {
+    return this.pendingDisplay ?? this.savedDisplay();
+  }
+  get showReference() {
+    return this.display.reference;
+  }
+  // Apply the latest local choice immediately. Serialize saves so a slower
+  // preference write cannot replace a newer click.
+  async setDisplay(name: keyof Display, value: boolean) {
+    this.pendingDisplay = { ...this.display, [name]: value };
+    if (this.displayStatus === 'displaySaving') return;
+    this.displayStatus = 'displaySaving';
+    while (this.pendingDisplay && this.alive) {
+      const capture: Display = this.pendingDisplay;
+      try {
+        await this.saveDisplay(capture);
+      } catch {
+        this.displayStatus = 'displayFailed';
+        this.pendingDisplay = null;
+        return;
+      }
+      if (this.pendingDisplay === capture) this.pendingDisplay = null;
+    }
+    this.displayStatus = 'displaySaved';
+  }
+  async copyChange(
+    change: ReviewChange,
+    context: 'plain' | 'discussion' | 'reference',
+  ) {
+    const page = this.page;
+    const row = this.rowSummary(change);
+    if (
+      !row ||
+      !page?.rows.includes(change) ||
+      this.loadingPage ||
+      JSON.stringify(page.key) !== JSON.stringify(this.key())
+    )
+      return false;
+    const epoch =
+      context === 'reference' && this.showReference
+        ? this.translation?.epoch
+        : null;
+    if (context === 'reference' && epoch == null) return false;
+    try {
+      await copyReviewChange(
+        page.key,
+        row.index,
+        context === 'discussion',
+        epoch ?? null,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
   get translation() {
     const current = this.subtitles.snapshot.translation;
     return current?.reference ? current : null;

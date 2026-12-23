@@ -2607,3 +2607,73 @@ fn scoped_combined_revert_leaves_visible_local_timing_context_intact() {
     let undone = action(&d, super::super::Action::Undo);
     assert_eq!(serde_json::to_value(undone.cues).unwrap(), before);
 }
+
+#[test]
+fn copy_review_requires_current_keys_and_separate_consent_for_private_context() {
+    use crate::clipboard::{Error, TextClipboard};
+    use std::cell::RefCell;
+    struct Capture(RefCell<String>);
+    impl TextClipboard for Capture {
+        fn read(&self) -> std::result::Result<String, Error> {
+            Ok(self.0.borrow().clone())
+        }
+        fn write(&self, text: String) -> std::result::Result<(), Error> {
+            self.0.replace(text);
+            Ok(())
+        }
+    }
+    let clipboard = Capture(RefCell::new("Untouched".into()));
+    let (dir, d, original, _) = fixture();
+    attach(&d, &original);
+    let initial = ready(&d);
+    d.review_action(ReviewAction::Comment {
+        key: initial.key,
+        author: "Ana".into(),
+        edit: CommentEdit::Post {
+            change_key: initial.rows[0].key.clone(),
+            source_index: 0,
+            text: "Private note".into(),
+        },
+    })
+    .unwrap();
+    let page = ready(&d);
+    let path = dir.path().join("third.srt");
+    fs::write(&path, ORIGINAL.replace("Original", "Secret context")).unwrap();
+    let file = ReferenceFile::load(&path, || Ok(())).unwrap();
+    let epoch = {
+        let mut store = d.0.lock().unwrap();
+        store.translation.epoch += 1;
+        store.loaded.as_mut().unwrap().translation.reference = Some(file);
+        SafeU64::try_from(store.translation.epoch).unwrap()
+    };
+    assert!(
+        d.copy_review_to(&clipboard, initial.key, 0, true, None)
+            .is_err()
+    );
+    assert!(
+        d.copy_review_to(&clipboard, page.key, 1, false, None)
+            .is_err()
+    );
+    assert!(
+        d.copy_review_to(
+            &clipboard,
+            page.key,
+            0,
+            false,
+            Some((epoch.get() + 1).try_into().unwrap())
+        )
+        .is_err()
+    );
+    assert_eq!(clipboard.read().unwrap(), "Untouched");
+    let plain = "Original\n#1  00:00:01.000 → 00:00:03.000\nOriginal\n\nRevised\n#1  00:00:01.000 → 00:00:03.000\nRevised\n\nIn +0 ms · Out +0 ms";
+    for (discussion, reference, suffix) in [
+        (true, None, "\n\nDiscussion\nAna — Private note"),
+        (false, Some(epoch), "\n\nReference #1\nSecret context"),
+        (false, None, ""),
+    ] {
+        d.copy_review_to(&clipboard, page.key, 0, discussion, reference)
+            .unwrap();
+        assert_eq!(clipboard.read().unwrap(), format!("{plain}{suffix}"));
+    }
+    assert_eq!(ready(&d).rows, page.rows);
+}

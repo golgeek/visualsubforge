@@ -213,6 +213,37 @@ time. Bands use the exact duration and count before rounding for display.
 For example, 15 units in 1501 ms can display as 15.0 while remaining below
 the 15 threshold. These review values leave quality checks and repairs unchanged.
 
+### Copying and display
+
+In Changes, focus **Copy change** and press Enter or Space to copy a plain-text
+quote of the accepted row. Expand a shift block to reach individual changes.
+The quote lists the original and revised cues in order with identifiers,
+millisecond timecodes and literal text, including tags and line breaks. An
+absent side is shown as a dash. When both sides exist, In and Out are the
+signed differences between the earliest starts and latest ends.
+
+**Copy with discussion** includes posted messages and status events for this
+occurrence. **Copy with reference** includes the visible matching translation
+lines. These are separate actions. **Copy change** always excludes both, even
+immediately after a contextual copy. Drafts are excluded from all three.
+Clipboard failure leaves the selection and drafts in place.
+
+Open **Review display** to switch between separate sides and **Inline changes**,
+or toggle highlighting, identifiers, counts and speed. With highlighting off,
+inline edits use `[−removed]` and `[+added]` so the two readings remain distinct.
+The translation reference has its own visibility switch when attached. Wait for
+**Display settings saved** before quitting. These personal choices persist
+across restarts and leave comparison, review marks and subtitle history alone.
+HTML opens with both sides visible. **Hide highlighting** removes diff styling
+on screen and in print while retaining selectable text.
+
+For the native clipboard and restart check on Linux, install `xclip` and use
+a private display. The test replaces the clipboard on its display.
+
+```sh
+GDK_BACKEND=x11 xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp" dbus-run-session -- node tests/desktop/version-comparison.mjs --binary target/debug/visualsubforge --detection --clipboard
+```
+
 ### Rendering scope
 
 A comparison can report **No cue changes** and still show **Rendering changed**

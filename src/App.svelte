@@ -739,7 +739,15 @@
   ];
   review.lineLimit = () => quality.view?.profile.rules.lines.maximumCharacters;
   review.name = () => preferences.preferences.reviewName ?? '';
-  review.saveName = async (name) => {
+  review.savedDisplay = () => preferences.preferences.reviewDisplay;
+  review.saveDisplay = (display) =>
+    saveReviewPreference({ reviewDisplay: display });
+  review.saveName = (name) => saveReviewPreference({ reviewName: name });
+  async function saveReviewPreference(
+    update:
+      | Pick<typeof preferences.preferences, 'reviewDisplay'>
+      | Pick<typeof preferences.preferences, 'reviewName'>,
+  ) {
     const session = new SettingsSession(
       preferences.preferences,
       (p, projectOwned) => preferences.accept(p, projectOwned),
@@ -747,15 +755,19 @@
     );
     try {
       await session.load();
-      if (session.ready) session.draft.reviewName = name;
+      if (session.ready) Object.assign(session.draft, update);
       if (!session.ready || !(await session.flush()))
         throw session.actionFailure(
-          interfaceText().t('comments:nameSaveFailed'),
+          interfaceText().t(
+            'reviewName' in update
+              ? 'comments:nameSaveFailed'
+              : 'changes:displayFailed',
+          ),
         );
     } finally {
       session.dispose();
     }
-  };
+  }
   review.goToTime = (startMs) =>
     timeline.frameCue({ id: 0, startMs, endMs: startMs + 1, text: '' });
   review.decideEncoding = (prompt) => reviewEncodingDecision.request(prompt);

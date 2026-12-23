@@ -1,6 +1,7 @@
 //! Independent review slot. Workers retain immutable captures, never Store.
 use super::translation::context::ReferenceFile;
 use super::*;
+pub(crate) mod copy;
 mod discussion;
 mod exchange;
 use exchange::{ImportChoice, Inspection, OutputKind, PackageLink};

@@ -88,6 +88,18 @@ export const commands = {
       'review_action',
       { action },
     ),
+  copyReviewChange: (
+    key: visualsubforge_document_review_ReviewKey,
+    index: number,
+    includeDiscussion: boolean,
+    referenceEpoch: number | null,
+  ) =>
+    __TAURI_INVOKE<null>('copy_review_change', {
+      key,
+      index,
+      includeDiscussion,
+      referenceEpoch,
+    }),
   recoveryStatus: () =>
     __TAURI_INVOKE<visualsubforge_document_RecoveryStatus_Serialize>(
       'recovery_status',
@@ -4156,6 +4168,7 @@ export type visualsubforge_preferences_Preferences_Deserialize = {
   appearance: visualsubforge_preferences_appearance_Appearance_Deserialize;
   shortcuts: visualsubforge_preferences_shortcuts_Shortcuts_Deserialize;
   reviewName?: string;
+  reviewDisplay?: visualsubforge_preferences_ReviewDisplay;
   automaticUpdates?: boolean | null;
   autoScanScenes: boolean;
   sceneDetail: media_analysis_scenes_Detail;
@@ -4173,6 +4186,7 @@ export type visualsubforge_preferences_Preferences_Serialize = {
   appearance: visualsubforge_preferences_appearance_Appearance_Serialize;
   shortcuts: visualsubforge_preferences_shortcuts_Shortcuts_Serialize;
   reviewName: string;
+  reviewDisplay: visualsubforge_preferences_ReviewDisplay;
   automaticUpdates: boolean | null;
   autoScanScenes: boolean;
   sceneDetail: media_analysis_scenes_Detail;
@@ -4910,6 +4924,16 @@ export type visualsubforge_document_review_presentation_ReviewBandChange = {
   revised: (vsf_application_quality_metrics_Rating | null)[];
 };
 
+/**  Presentation only. Copying optional context always requires a separate action. */
+export type visualsubforge_preferences_ReviewDisplay = {
+  inline: boolean;
+  highlight: boolean;
+  identifiers: boolean;
+  characters: boolean;
+  speed: boolean;
+  reference: boolean;
+};
+
 /**
  *  Keep technical diagnostics as strings on the wire. Expected failures
  *  identify the recovery action without parsing their prose.
@@ -5530,7 +5554,8 @@ export type visualsubforge_preferences_SettingsSection =
   | 'cueMetrics'
   | 'waveformZoom'
   | 'sceneScan'
-  | 'reviewName';
+  | 'reviewName'
+  | 'reviewDisplay';
 
 export type vsf_application_quality_check_Severity = 'violation' | 'advisory';
 

@@ -1561,6 +1561,17 @@ again and advances the review epoch without recomputing alignment. Query and
 thread pages receive bounded markers from the same interval logic as HTML.
 The optional sidecar never enters the media scene store or persisted context.
 
+The Changes panel stores personal display choices in the version-6
+`reviewDisplay` preference section. Older preferences receive defaults. The
+frontend applies choices immediately and serializes saves through the settings
+merger. A failed save restores the last accepted display. Copy consent stays
+local to a single button activation. The typed command captures one row by
+review key and comparison index, plus any explicitly requested attached
+discussion or reference epoch. A blocking worker aligns reference text,
+formats the quote through the application crate and rechecks the capture.
+Only the clipboard owner writes the result, outside the document lock.
+Unposted drafts stay in the webview.
+
 The Changes panel requests translation context by comparison index. Store
 checks both the review key and translation epoch, captures only the intervals
 and immutable reference, then rechecks both identities after alignment outside

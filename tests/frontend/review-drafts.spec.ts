@@ -581,3 +581,145 @@ test('narrow review uses file numbers, active line limit and the unrounded speed
     await first.evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1);
 });
+
+test('keyboard copy is private per action and clipboard failure retains selection and drafts', async ({
+  page,
+}) => {
+  const { first, panel } = await setup(page, true, true);
+  await first.locator('button.select').click();
+  await button(first, 'Comment').click();
+  const draft = first.locator('textarea').first();
+  await draft.fill('PRIVATE DRAFT');
+  const plain = button(first, 'Copy change');
+  await plain.focus();
+  await page.keyboard.press('Enter');
+  await expect(
+    first.getByRole('status').filter({ hasText: 'Copied' }),
+  ).toBeVisible();
+  await expect(plain).toBeFocused();
+  const copy = async (discussion: boolean, epoch: number | null) => {
+    const request = JSON.parse(
+      (await host(page).getAttribute('data-copy-request'))!,
+    );
+    expect(request).toEqual({
+      key: expect.any(Object),
+      index: 0,
+      includeDiscussion: discussion,
+      referenceEpoch: epoch,
+    });
+  };
+  await copy(false, null);
+  await button(first, 'Copy with reference').click();
+  await copy(false, 42);
+  await button(first, 'Copy with discussion').click();
+  await copy(true, null);
+  await panel
+    .getByRole('checkbox', { name: /Show translation reference/ })
+    .uncheck();
+  await expect(button(first, 'Copy with reference')).toHaveCount(0);
+  await host(page).evaluate((el) => {
+    el.dataset.failCopy = 'yes';
+  });
+  await plain.click();
+  await expect(first.getByRole('alert')).toHaveText(
+    'Could not copy this change.',
+  );
+  await copy(false, null);
+  await expect(draft).toHaveValue('PRIVATE DRAFT');
+  await expect(first).toHaveClass(/selected/);
+  expect(await host(page).getAttribute('data-leak')).toBeNull();
+});
+
+test('display choices preserve checks, comparison and batch scope in a narrow review', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 400, height: 540 });
+  const { first, panel } = await setup(page);
+  await button(panel, 'Timing').click();
+  await expect(panel.getByRole('article')).toHaveCount(1);
+  const check = first.getByRole('checkbox', { name: 'Checked change' });
+  await check.check();
+  const controls = panel.locator('.display-options');
+  await controls.locator('summary').click();
+  const option = (name: string) =>
+    controls.getByRole('checkbox', { name, exact: true });
+  await option('Inline changes').focus();
+  await page.keyboard.press('Space');
+  await expect(option('Inline changes')).toBeFocused();
+  const inline = first.locator('.inline-diff');
+  await expect(inline).toContainText('OriginalRevised');
+  for (const theme of ['dark', 'light']) {
+    await page
+      .locator('html')
+      .evaluate((el, value) => el.setAttribute('data-theme', value), theme);
+    for (const tag of ['ins', 'del']) {
+      const ratio = await inline.locator(tag).evaluate((el) => {
+        const style = getComputedStyle(el);
+        const rgb = (css: string) => css.match(/[0-9.]+/g)!.map(Number);
+        let background = rgb(style.backgroundColor);
+        for (
+          let node = el.parentElement;
+          node && background[3] !== undefined && background[3] < 1;
+          node = node.parentElement
+        ) {
+          const base = rgb(getComputedStyle(node).backgroundColor);
+          const alpha = background[3],
+            under = (base[3] ?? 1) * (1 - alpha);
+          if (!under) continue;
+          background = [0, 1, 2].map(
+            (i) =>
+              (background[i]! * alpha + base[i]! * under) / (alpha + under),
+          );
+          background.push(alpha + under);
+        }
+        function luminance(color: number[]) {
+          const [r, g, b] = color.slice(0, 3).map((v) => {
+            const x = v / 255;
+            return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+        }
+        const a = luminance(rgb(style.color)),
+          b = luminance(background);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+      expect(ratio).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+  for (const name of [
+    'Highlight differences',
+    'Cue identifiers',
+    'Character counts',
+    'Reading speed',
+  ])
+    await option(name).uncheck();
+  await expect(panel.locator('.save-display')).toHaveText(
+    'Display settings saved',
+  );
+  await expect(inline).toHaveText('[−Original][+Revised]');
+  await expect(first.locator('.identifier,.readability,ins,del')).toHaveCount(
+    0,
+  );
+  await expect(check).toBeChecked();
+  await expect(button(panel, 'Revert 1 Timing Change')).toBeEnabled();
+  expect(JSON.parse((await host(page).getAttribute('data-display'))!)).toEqual({
+    inline: true,
+    highlight: false,
+    identifiers: false,
+    characters: false,
+    speed: false,
+    reference: true,
+  });
+  await option('Inline changes').uncheck();
+  await expect(first.locator('.diff')).toHaveText(['Original', 'Revised']);
+  await expect(check).toBeChecked();
+  await host(page).evaluate((el) => {
+    el.dataset.rejectPreference = 'yes';
+  });
+  await option('Reading speed').click();
+  await expect(option('Reading speed')).not.toBeChecked();
+  await expect(panel.getByRole('alert')).toHaveText(
+    'Could not save display settings.',
+  );
+  await expect(check).toBeChecked();
+});
