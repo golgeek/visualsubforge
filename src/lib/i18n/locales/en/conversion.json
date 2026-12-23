@@ -178,5 +178,8 @@
   "releaseError_invalidOutput": "This output could not be validated. Check the source text and timing.",
   "releaseError_substitution": "Undo the substitutions and enter plain text supported by this encoding.",
   "releaseError_encoding": "This encoding cannot preserve all characters. Select UTF-8 for this variant or review a substitution for visible text.",
-  "releaseError_tooLarge": "This variant exceeds 16 MiB. Include fewer cues or choose a more compact encoding."
+  "releaseError_tooLarge": "This variant exceeds 16 MiB. Include fewer cues or choose a more compact encoding.",
+  "releaseLimit": "This review has 128 substitutions. Reset substitutions and use Replace all, or choose UTF-8.",
+  "releaseAllMatches": "Replace all “{{text}}” in this file",
+  "detail_srt_text": "Remove blank or whitespace-only lines inside the cue and review again."
 }

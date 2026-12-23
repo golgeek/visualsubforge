@@ -779,3 +779,82 @@ fn replacing_a_reviewed_file_requires_fresh_consent_and_an_unchanged_target() {
     assert!(stage.publish().iter().all(|w| w.error.is_none()));
     assert!(fs::read_to_string(path).unwrap().contains("West Gate"));
 }
+
+#[test]
+fn one_decision_replaces_two_hundred_lyric_notes_only_in_the_reviewed_variant() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut r = request(dir.path());
+    r.recipe.files[3].enabled = true;
+    let input: String = (0..100)
+        .map(|i| {
+            format!(
+                "{}\n00:{:02}:{:02},000 --> 00:{:02}:{:02},900\n<i>♪</i> Café ♪\n\n",
+                i + 1,
+                i / 60,
+                i % 60,
+                i / 60,
+                i % 60
+            )
+        })
+        .collect();
+    let initial = prepare(&input, &r);
+    let mut change = initial.summary.files[3].proposal.clone().unwrap();
+    assert_eq!(change.original, "♪");
+    change.replacement = "[music]".into();
+    change.all = true;
+    r.changes.push(change);
+    r.sample_id = "99".into();
+    let plan = prepare(&input, &r);
+    assert!(!plan.summary.blocked, "{:?}", plan.summary);
+    let file = &plan.summary.files[3];
+    assert!(file.changes[0].starts_with("200 ×"));
+    assert!(
+        file.sample
+            .as_ref()
+            .unwrap()
+            .contains("[music] Café [music]")
+    );
+    assert!(
+        plan.stage(|| Ok(()))
+            .unwrap()
+            .publish()
+            .iter()
+            .all(|file| file.error.is_none())
+    );
+    let ansi = fs::read(dir.path().join("E03.ansi.srt")).unwrap();
+    assert_eq!(
+        Codec::Western
+            .decode(&ansi)
+            .unwrap()
+            .matches("[music]")
+            .count(),
+        200
+    );
+    for ext in ["ass", "srt", "no-tags.srt"] {
+        let data = fs::read_to_string(dir.path().join(format!("E03.{ext}"))).unwrap();
+        assert_eq!(data.matches("♪").count(), 200);
+        assert!(!data.contains("[music]"));
+    }
+    r.episode = "E04".into();
+    r.changes[0].before = "stale".into();
+    assert!(prepare(&input, &r).summary.blocked);
+}
+
+#[test]
+fn bulk_corrections_never_rewrite_protected_ass_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut r = request(dir.path());
+    r.recipe.files[0].codec = Codec::Western;
+    let input = ASS.replace("東京", r"{\fn♪}♪ Hello ♪");
+    let plan = prepare(&input, &r);
+    let mut change = plan.summary.files[0].proposal.clone().unwrap();
+    change.replacement = "note".into();
+    change.all = true;
+    r.changes.push(change);
+    let plan = prepare(&input, &r);
+    assert!(plan.summary.blocked);
+    assert!(plan.summary.files[0].changes[0].starts_with("2 ×"));
+    assert!(plan.summary.files[0].proposal.is_none());
+    assert!(plan.summary.files[0].loss_count > 0);
+    assert!(plan.stage(|| Ok(())).is_err());
+}

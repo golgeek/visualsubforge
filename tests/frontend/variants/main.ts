@@ -32,7 +32,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         const { recipe, episode, changes, approvals } = args.request;
         const exact = query.has('exact') && recipe.precision === 'exact';
         const replace = query.has('replace') && !approvals?.includes('digest');
-        const corrected = changes?.[0]?.replacement === 'Tokyo';
+        const corrected =
+          changes?.[0]?.replacement === 'Tokyo' &&
+          (!query.has('bulk') || changes[0].all);
         const blocked = recipe.files.some(
           (f) => f.enabled && !corrected && f.codec === 'windows-1252',
         );
@@ -60,12 +62,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                   : index === 0 && replace
                     ? ['exists']
                     : [],
-                path: '/demo/release/E03.ass',
+                path:
+                  args.request.folder +
+                  '/' +
+                  f.pattern.replace('{episode}', episode),
                 existing: index === 0 && query.has('replace') ? 'digest' : null,
                 changes: index === 3 && corrected ? ['#5 · 東京 → Tokyo'] : [],
                 proposal: lossy
                   ? {
                       index,
+                      all: false,
                       cueId: '5',
                       original: '東京',
                       before: '東京',

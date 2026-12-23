@@ -181,5 +181,8 @@
   "releaseError_invalidOutput": "Validation impossible pour ce fichier. Vérifiez le texte et les temps de la source.",
   "releaseError_substitution": "Annulez les substitutions et saisissez du texte brut compatible avec cet encodage.",
   "releaseError_encoding": "Cet encodage ne conserve pas tous les caractères. Sélectionnez UTF-8 pour cette variante ou vérifiez une substitution du texte visible.",
-  "releaseError_tooLarge": "Cette variante dépasse 16 Mio. Incluez moins de sous-titres ou choisissez un encodage plus compact."
+  "releaseError_tooLarge": "Cette variante dépasse 16 Mio. Incluez moins de sous-titres ou choisissez un encodage plus compact.",
+  "releaseLimit": "Cet examen contient 128 substitutions. Annulez les substitutions et remplacez toutes les occurrences ou choisissez UTF-8.",
+  "releaseAllMatches": "Remplacer toutes les occurrences de « {{text}} » dans ce fichier",
+  "detail_srt_text": "Supprimez les lignes vides ou ne contenant que des espaces dans ce sous-titre, puis relancez la vérification."
 }

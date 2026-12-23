@@ -1739,9 +1739,13 @@ filename templates, selection, scope, precision and encoding options. Output
 folders, write authority, temporary files and publication state stay local.
 The UI caches the last successful folder for up to 20 project paths on this
 device. Neither substitutions nor replacement approvals enter the recipe.
-Rust replays each substitution on the first unsupported visible run of the
-specified output cue and checks the original context. The strict encode and
-reopen comparison includes all substitutions.
+Rust validates each proposed substitution against the first unsupported
+visible run and its original cue context. A bulk decision matches the same
+literal text only within contiguous visible bytes in that output. The 128
+decision limit counts a bulk action once. Size checks bound expansion and
+strict encoding and reopen checks include the resulting changes. Selecting
+a different preview cue retires the plan while retaining substitutions and
+destination fingerprints for fresh validation.
 The attached project owns a pending recipe. A clean quit autosaves it with
 the view. Replacement and other unsaved work share one project decision.
 Standalone export cannot change Save behavior.

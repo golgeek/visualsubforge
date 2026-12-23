@@ -4551,6 +4551,7 @@ export type visualsubforge_document_Rejection =
   | { kind: 'cueText'; value: visualsubforge_document_CueTextProblem };
 
 export type vsf_application_conversion_variants_ReleaseChange = {
+  all: boolean;
   index: number;
   cueId: string;
   original: string;

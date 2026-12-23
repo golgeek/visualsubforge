@@ -30,7 +30,11 @@ for (const lang of layoutLocales)
           await button(t('releaseReview')).click();
           await expect(publish).toBeEnabled();
         });
-        for (const name of ['E03.ass', 'E03.srt', 'E03.no-tags.srt'])
+        for (const name of [
+          'E03.export.ass',
+          'E03.export.srt',
+          'E03.export.no-tags.srt',
+        ])
           await expect(
             dialog.getByRole('heading', { name, exact: true }),
           ).toBeAttached();
@@ -50,7 +54,7 @@ for (const lang of layoutLocales)
         expect(
           JSON.parse((await page.locator('#test').getAttribute('data-recipe'))!)
             .files[2].pattern,
-        ).toBe('{episode}.no-tags.srt');
+        ).toBe('{episode}.export.no-tags.srt');
       },
     );
   }
@@ -100,12 +104,17 @@ test('Each release decision requires fresh review and stays out of project optio
     page.getByText(t('issue_precision_required')).first(),
   ).toBeVisible();
   await button(t('nearest')).click();
-  await expect(page.getByText('/demo/release/E03.ass')).toBeVisible();
+  await expect(page.getByText('/demo/release/E03.export.ass')).toBeVisible();
   await button(t('releaseReplace')).click();
   await expect(button(t('releasePublish'))).toBeDisabled();
   await page.getByLabel(t('releaseChange', { text: '東京' })).fill('Tokyo');
   await button(t('releaseTry')).click();
   await expect(page.getByText('#5 · 東京 → Tokyo')).toBeVisible();
+  await page.getByLabel(t('releaseSample'), { exact: true }).fill('2');
+  await expect(button(t('releasePublish'))).toBeDisabled();
+  await button(t('releaseReview')).click();
+  await expect(page.getByText('#5 · 東京 → Tokyo')).toBeVisible();
+  await expect(button(t('releaseRevoke'))).toBeVisible();
   await button(t('releasePublish')).click();
   await expect(page.getByRole('status')).toHaveText(t('complete'));
   await expect(page.locator('#test')).not.toHaveAttribute(
@@ -120,4 +129,27 @@ test('Each release decision requires fresh review and stays out of project optio
   await expect(button(t('releaseReplace'))).toBeVisible();
   await page.goto('/tests/frontend/variants/?language=fr&project=b');
   await expect(page.getByLabel(t('releaseFolder'))).toHaveValue('/demo/');
+});
+
+test('First export keeps the source folder and groups all filenames, even after a sample change', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/variants/?language=en&bulk');
+  const button = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  await expect(page.getByLabel('Output folder')).toHaveValue('/demo/');
+  await page.getByRole('checkbox', { name: 'Variant 4' }).check();
+  await button('Review files').click();
+  for (const name of ['ass', 'srt', 'no-tags.srt', 'ansi.srt'])
+    await expect(
+      page.getByRole('heading', { name: 'E03.export.' + name, exact: true }),
+    ).toBeAttached();
+  const t = localeText('en').getFixedT(null, 'conversion');
+  await page.getByLabel(t('releaseChange', { text: '東京' })).fill('Tokyo');
+  await button(t('releaseAllMatches', { text: '東京' })).click();
+  await expect(button('Write files')).toBeEnabled();
+  await page.getByLabel(t('releaseSample'), { exact: true }).fill('3');
+  await button('Review files').click();
+  await button('Write files').click();
+  await expect(page.getByRole('status')).toHaveText('Export complete');
 });

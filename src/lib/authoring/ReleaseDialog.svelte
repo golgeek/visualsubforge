@@ -52,23 +52,28 @@
     scope: 'all',
     precision: 'exact',
     files: [
-      { enabled: true, srt: null, pattern: '{episode}.ass', codec: 'utf-8' },
+      {
+        enabled: true,
+        srt: null,
+        pattern: '{episode}.export.ass',
+        codec: 'utf-8',
+      },
       {
         enabled: true,
         srt: 'extended',
-        pattern: '{episode}.srt',
+        pattern: '{episode}.export.srt',
         codec: 'utf-8',
       },
       {
         enabled: true,
         srt: 'basic',
-        pattern: '{episode}.no-tags.srt',
+        pattern: '{episode}.export.no-tags.srt',
         codec: 'utf-8',
       },
       {
         enabled: false,
         srt: 'basic',
-        pattern: '{episode}.ansi.srt',
+        pattern: '{episode}.export.ansi.srt',
         codec: 'windows-1252',
       },
     ],
@@ -90,8 +95,22 @@
     replacements = {};
     forget();
   }
-  async function substitute(change: Change) {
-    changes.push({ ...change, replacement: replacements[change.index] ?? '' });
+  function changed(event: Event) {
+    // Sampling changes only the preview. Keep the decisions, but require a
+    // freshly prepared ticket and destination checks before publishing.
+    if (
+      event.target instanceof HTMLInputElement &&
+      event.target.name === 'sample'
+    )
+      forget();
+    else resetReview();
+  }
+  async function substitute(change: Change, all = false) {
+    changes.push({
+      ...change,
+      all,
+      replacement: replacements[change.index] ?? '',
+    });
     replacements[change.index] = '';
     await review();
   }
@@ -308,11 +327,7 @@
     >
   </header>
   <div class="body">
-    <fieldset
-      disabled={!!busy || stale}
-      oninput={resetReview}
-      onchange={resetReview}
-    >
+    <fieldset disabled={!!busy || stale} oninput={changed} onchange={changed}>
       <div class="path">
         <label>{t('releaseFolder')}<input bind:value={folder} /></label>
         <button onclick={() => void browse()}>{t('releaseBrowse')}</button>
@@ -322,6 +337,7 @@
         <label
           >{t('releaseSample')}<input
             type="number"
+            name="sample"
             min="1"
             max={original.cues.length}
             bind:value={index}
@@ -444,14 +460,24 @@
                   bind:value={replacements[file.index]}
                 />
               </label>
-              <button
-                disabled={!!busy ||
-                  stale ||
-                  !replacements[file.index]?.trim() ||
-                  changes.length >= 128}
-                onclick={() => void substitute(change)}
-                >{t('releaseTry')}</button
-              >
+              {#if changes.length >= 128}
+                <p class="problem">{t('releaseLimit')}</p>
+              {:else}
+                <button
+                  disabled={!!busy ||
+                    stale ||
+                    !replacements[file.index]?.trim()}
+                  onclick={() => void substitute(change)}
+                  >{t('releaseTry')}</button
+                >
+                <button
+                  disabled={!!busy ||
+                    stale ||
+                    !replacements[file.index]?.trim()}
+                  onclick={() => void substitute(change, true)}
+                  >{t('releaseAllMatches', { text: change.original })}</button
+                >
+              {/if}
             {/if}
             {#each file.issues.filter((i) => i.severity === 'blocked') as issue (issue.code)}
               <p class="problem">

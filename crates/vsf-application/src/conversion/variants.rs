@@ -96,6 +96,7 @@ impl ReleaseRecipe {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReleaseChange {
+    pub all: bool,
     pub index: u32,
     pub cue_id: String,
     pub original: String,
@@ -335,7 +336,14 @@ fn make_file(
     {
         return Err("The ASS release changed source text or timing.".into());
     }
-    let edited = substitution::apply(view, &mut parsed, &ids, variant.codec, &request.changes)?;
+    let edited = substitution::apply(
+        view,
+        &mut parsed,
+        &ids,
+        variant.codec,
+        &request.changes,
+        check,
+    )?;
     let text = edited.as_deref().unwrap_or(text);
     view.sample = ids
         .iter()
