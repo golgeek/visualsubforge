@@ -139,6 +139,7 @@ impl Loaded {
         if grouped && !was_dirty {
             self.published_groups(true)
         }
+        self.review.reset_baseline(self.editor.document().cues());
         self.decoding = Some(choice);
         Ok(())
     }

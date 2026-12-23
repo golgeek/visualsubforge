@@ -2640,6 +2640,7 @@ export type visualsubforge_document_codecs_EncodingChange =
   | { kind: 'utf8Copy'; path: string };
 
 export type visualsubforge_document_review_EncodingPreview = {
+  confirmed: boolean;
   sha256: string;
   codec: vsf_application_encoding_Codec;
   samples: vsf_application_encoding_EncodingSample[];

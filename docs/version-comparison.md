@@ -23,7 +23,10 @@ retain original bytes, fingerprints and legacy encoding choices.
 
 In **Compare Files**, check the preview of each detected legacy file after
 choosing the order. Inspect accents and currency symbols, select the correct
-reading and choose **Use this encoding**. For **Compare with Original**, the
+reading and choose **Use this encoding**. If you already confirmed the open
+file’s encoding, Compare Files keeps it when the path and bytes still match,
+even if you swap the files. A separate file with identical bytes still gets
+its own choice. For **Compare with Original**, the
 working document keeps its current reading and edits. Cancel at a preview to
 keep the current review. If the file changes before confirmation, select it
 again. If an edit cannot be represented when saving, save a UTF-8 copy.
@@ -354,7 +357,9 @@ use their original times. A cue ending at From or starting at Until is outside.
 attachment or review start, or the first comparison after reopening. New or
 modified surviving cues count. Pre-existing revisions, deleted cues and edits
 undone back to that baseline do not. Both options respect the time range.
-The baseline stays in memory and resets with a new review. Detached threads
+The baseline stays in memory and resets with a new review or a successful
+reopen of the working file with another encoding. Correcting the reading
+alone does not mark cues as local edits. Detached threads
 remain accessible in All and the thread views.
 
 Combined filters show individual timing block members. Paging and F6 follow

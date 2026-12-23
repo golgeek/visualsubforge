@@ -20,6 +20,7 @@ use vsf_application::review_package;
 
 #[derive(Serialize, specta::Type)]
 struct EncodingPreview {
+    confirmed: bool,
     sha256: String,
     codec: Codec,
     samples: Vec<EncodingSample>,
@@ -28,10 +29,19 @@ struct EncodingPreview {
 impl EncodingPreview {
     fn for_file(file: &ReferenceFile) -> Option<Self> {
         let reference = &file.reference;
-        reference.decoding().guessed().then(|| Self {
+        let decoding = reference.decoding();
+        let confirmed = decoding.evidence == encoding::Evidence::Confirmed;
+        // Opening the other file can replace the document which owns this
+        // confirmation. Carry its exact byte identity through role swaps.
+        (confirmed || decoding.guessed()).then(|| Self {
+            confirmed,
             sha256: reference.fingerprint().to_owned(),
-            codec: reference.decoding().codec,
-            samples: encoding::samples(reference.original_bytes()),
+            codec: decoding.codec,
+            samples: if confirmed {
+                Vec::new()
+            } else {
+                encoding::samples(reference.original_bytes())
+            },
         })
     }
 }
@@ -88,6 +98,10 @@ pub(crate) struct Stored {
     package: Option<PackageLink>,
 }
 impl Context {
+    pub(super) fn reset_baseline(&mut self, cues: &[subtitle_core::Cue]) {
+        self.baseline = self.reference.reference.as_ref().map(|_| cues.into());
+    }
+
     fn same_original(&self, incoming: &ReferenceFile) -> bool {
         self.reference.reference.as_ref().is_some_and(|current| {
             current.origin.path == incoming.origin.path
@@ -713,13 +727,7 @@ impl Documents {
             }
             return exchange::reference(path, &package.original).map_err(ReviewFailure::Detail);
         }
-        let choice = self
-            .0
-            .lock()
-            .map_err(|_| "Document unavailable")?
-            .loaded
-            .as_ref()
-            .and_then(Loaded::project_encoding);
+        let choice = self.confirmed_source(&canonical);
         let file = ReferenceFile::load_with(path, encoding.or(choice.as_ref()), || Ok(()))?;
         if encoding.is_some_and(|choice| !choice.matches(file.reference.original_bytes())) {
             return Err(ReviewFailure::File(ReviewFileFailure::OriginalChanged));
@@ -864,7 +872,14 @@ impl Documents {
             let original = self.load_review_original(Path::new(original), None)?;
             let revised = revised
                 .as_ref()
-                .map(|path| ReferenceFile::load(Path::new(path), || Ok(())))
+                .map(|path| {
+                    let path = Path::new(path);
+                    let choice = path
+                        .canonicalize()
+                        .ok()
+                        .and_then(|p| self.confirmed_source(&p));
+                    ReferenceFile::load_with(path, choice.as_ref(), || Ok(()))
+                })
                 .transpose()?;
             // Sample before locking the document. The selected codec is bound to
             // these exact bytes when the user confirms the preview.

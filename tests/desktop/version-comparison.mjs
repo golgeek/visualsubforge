@@ -10,7 +10,14 @@ import { prepareRemovals, reviewRemovals } from './review-removals.mjs';
 import { time } from './timing-fixtures.mjs';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdir, writeFile, readFile, open, mkdtemp } from 'node:fs/promises';
+import {
+  mkdir,
+  writeFile,
+  readFile,
+  open,
+  mkdtemp,
+  utimes,
+} from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { resolve, join } from 'node:path';
@@ -218,6 +225,8 @@ if (values.context) {
     { kind: 'subtitles', path: copy },
   );
 }
+const corrected = join(root, 'corrected.srt');
+const unicode = join(root, 'unicode.srt');
 const legacyBytes = (amount, euro) =>
   Buffer.from(
     `1\n00:00:01,000 --> 00:00:04,000\nCafé ${amount}${euro}\n`,
@@ -230,9 +239,18 @@ if (values.legacy) {
   await writeFile(original, legacyBytes(10, '\xa4'));
   await writeFile(copy, legacyBytes(20, '\xa4'));
   await writeFile(revised, legacyBytes(10, '\x80'));
+  await writeFile(corrected, legacyBytes(10, '\xa4'));
+  await writeFile(unicode, '1\n00:00:01,000 --> 00:00:04,000\nCafé 10€\n');
+  // Force the order dialog even on filesystems with coarse timestamps.
+  await utimes(unicode, 1000000000, 1000000000);
   choices.splice(
     0,
     choices.length,
+    { kind: 'subtitles', path: corrected },
+    { kind: 'reviewOriginal', path: corrected },
+    { kind: 'reviewRevised', path: unicode },
+    { kind: 'reviewOriginal', path: corrected },
+    { kind: 'reviewRevised', path: unicode },
     { kind: 'reviewOriginal', path: original },
     { kind: 'reviewRevised', path: revised },
     { kind: 'project', path: project },
@@ -1150,9 +1168,51 @@ async function legacyWorkflow() {
         .$('button=' + (cancel ? 'Cancel' : 'Use this encoding'))
     ).click();
   }
+  async function discardReview() {
+    await until('discard previous review', () =>
+      browser.$('dialog[open]').$('button=Discard changes').isExisting(),
+    );
+    await click('Discard changes');
+  }
+  await menu('openSubtitles');
+  await until('legacy guess', async () => (await status()).path === corrected);
+  assert.equal((await status()).cues[0].text, 'Café 10¤');
+  await browser.$('.editorfooter .codec').click();
+  const latin9 = browser.$('dialog[open] input[value="iso-8859-15"]');
+  await latin9.waitForExist();
+  await latin9.click();
+  await browser.$('dialog[open] button.primary').click();
+  await until(
+    'corrected reading',
+    async () => (await status()).cues[0].text === 'Café 10€',
+  );
+  for (const swap of [true, false]) {
+    const generation = (await status()).generation;
+    await menu('compareFiles');
+    await until('choose comparison order', () =>
+      browser.$('dialog[open]').$('button=Swap').isExisting(),
+    );
+    await click(swap ? 'Swap' : 'Keep');
+    if (!swap) await discardReview();
+    await until('confirmed encoding follows its file', async () => {
+      const current = await status();
+      return (
+        current.generation !== generation &&
+        current.path === (swap ? corrected : unicode) &&
+        current.review?.path === (swap ? unicode : corrected)
+      );
+    });
+    assert.equal((await status()).cues[0].text, 'Café 10€');
+    assert.equal((await compared()).statistics.changes, 0);
+  }
+  assert.deepEqual(await readFile(corrected), legacyBytes(10, '\xa4'));
+  await record(
+    'Reopened Latin-9 matches UTF-8 after both Swap and Keep without another encoding prompt',
+  );
   await menu('compareFiles');
   await choose('original', 'iso-8859-15', 'Café 10€');
   await choose('revised', 'windows-1252', 'Café 10€');
+  await discardReview();
   await until(
     'attached original',
     async () => (await status()).review?.path === original,

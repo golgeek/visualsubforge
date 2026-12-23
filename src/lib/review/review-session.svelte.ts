@@ -1116,6 +1116,13 @@ export class ReviewSession {
         this.loadingPage = false;
     }
   }
+  private async resolveEncoding(
+    prompt: ReviewEncodingPrompt,
+  ): Promise<ReviewEncodingAnswer> {
+    const { confirmed, codec, sha256 } = prompt.preview;
+    if (confirmed) return { codec, sha256 };
+    return this.decideEncoding(prompt);
+  }
   private confirmReplacement(
     key: ReviewReply['key'],
     sameOriginal = false,
@@ -1209,7 +1216,7 @@ export class ReviewSession {
         let originalEncoding: ReviewEncodingAnswer = null;
         let revisedEncoding: ReviewEncodingAnswer = null;
         if (originalPreview) {
-          originalEncoding = await this.decideEncoding({
+          originalEncoding = await this.resolveEncoding({
             path: original,
             side: 'original',
             preview: originalPreview,
@@ -1219,7 +1226,7 @@ export class ReviewSession {
         // Compare with Original keeps the accepted working document, including
         // unsaved edits and its existing decoding choice.
         if (replace && revised && revisedPreview) {
-          revisedEncoding = await this.decideEncoding({
+          revisedEncoding = await this.resolveEncoding({
             path: revised,
             side: 'revised',
             preview: revisedPreview,

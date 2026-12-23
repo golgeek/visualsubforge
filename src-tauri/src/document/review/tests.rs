@@ -2087,6 +2087,136 @@ fn confirmed_legacy_copy_and_package_keep_bytes_and_reading() {
     d.shutdown_quality().unwrap();
 }
 
+fn reopen_latin9(d: &Documents) -> Snapshot {
+    action(
+        d,
+        super::super::Action::ChangeEncoding {
+            change: codecs::EncodingChange::Reopen {
+                codec: Codec::Latin9,
+                backup: None,
+            },
+        },
+    )
+}
+
+#[test]
+fn corrected_encoding_survives_replacing_the_open_original() {
+    let (_dir, d, original, working) = fixture();
+    let line = ORIGINAL.replace("Original", "Café 10€");
+    let bytes = Codec::Latin9.encode(&line).unwrap();
+    fs::write(&original, &bytes).unwrap();
+    fs::write(&working, &line).unwrap();
+    let open = |path: &Path| super::super::Action::Open {
+        path: path.display().to_string(),
+        discard: true,
+    };
+    action(&d, open(&original));
+    assert_eq!(reopen_latin9(&d).cues[0].text, "Café 10€");
+    let inspect = d
+        .review_action(ReviewAction::Inspect {
+            original: original.display().to_string(),
+            revised: Some(working.display().to_string()),
+        })
+        .unwrap();
+    assert!(inspect.revised_encoding.is_none());
+    let preview = inspect.original_encoding.unwrap();
+    assert!(preview.confirmed && preview.samples.is_empty());
+    assert_eq!(preview.codec, Codec::Latin9);
+    let encoding = serde_json::from_value::<codecs::SourceEncoding>(
+        serde_json::json!({"sha256": preview.sha256, "codec": preview.codec}),
+    )
+    .unwrap();
+    action(&d, open(&working));
+    let attach = || ReviewAction::Attach {
+        encoding: Some(encoding.clone()),
+        path: original.display().to_string(),
+        discard: false,
+        key: key(&d),
+    };
+    fs::write(&original, &line).unwrap();
+    assert!(matches!(
+        d.review_action(attach()),
+        Err(ReviewFailure::File(ReviewFileFailure::OriginalChanged))
+    ));
+    fs::write(&original, &bytes).unwrap();
+    d.review_action(attach()).unwrap();
+    assert_eq!(ready(&d).statistics.unwrap().changes, 0);
+    assert_eq!(fs::read(original).unwrap(), bytes);
+    assert_eq!(fs::read_to_string(working).unwrap(), line);
+}
+
+#[test]
+fn corrected_encoding_stays_with_the_open_file_even_when_both_inputs_have_identical_bytes() {
+    let (_dir, d, original, working) = fixture();
+    let bytes = Codec::Latin9
+        .encode(&ORIGINAL.replace("Original", "Café 10€"))
+        .unwrap();
+    fs::write(&original, &bytes).unwrap();
+    fs::write(&working, &bytes).unwrap();
+    action(
+        &d,
+        super::super::Action::Open {
+            path: working.display().to_string(),
+            discard: true,
+        },
+    );
+    reopen_latin9(&d);
+    let inspect = d
+        .review_action(ReviewAction::Inspect {
+            original: original.display().to_string(),
+            revised: Some(working.display().to_string()),
+        })
+        .unwrap();
+    let other = inspect.original_encoding.unwrap();
+    let current = inspect.revised_encoding.unwrap();
+    assert_eq!(other.sha256, current.sha256);
+    assert!(!other.confirmed && !other.samples.is_empty());
+    assert!(current.confirmed && current.samples.is_empty());
+    assert_eq!(current.codec, Codec::Latin9);
+}
+
+#[test]
+fn corrected_encoding_resets_local_pins_without_hiding_later_edits() {
+    let (_dir, d, original, working) = fixture();
+    let line = ORIGINAL.replace("Original", "Café 10€");
+    fs::write(&working, Codec::Latin9.encode(&line).unwrap()).unwrap();
+    action(
+        &d,
+        super::super::Action::Open {
+            path: working.display().to_string(),
+            discard: true,
+        },
+    );
+    attach(&d, &original);
+    ready(&d);
+    let local = || {
+        filtered(
+            &d,
+            0,
+            scope(vec![engine::Kind::Added], 0, 3000, false, true),
+        )
+    };
+    assert_eq!(local().total, 0);
+    let reopened = reopen_latin9(&d);
+    assert_eq!(reopened.cues[0].text, "Café 10€");
+    assert_eq!(ready(&d).statistics.unwrap().changes, 1);
+    assert_eq!(local().total, 0);
+    action(
+        &d,
+        super::super::Action::Edit {
+            cue_id: reopened.cues[0].id,
+            start_ms: 1000,
+            end_ms: 3000,
+            text: "edited".into(),
+        },
+    );
+    ready(&d);
+    assert_eq!(local().context_rows, vec![0]);
+    action(&d, super::super::Action::Undo);
+    ready(&d);
+    assert_eq!(local().total, 0);
+}
+
 #[test]
 fn legacy_review_preview_binds_each_choice_to_its_file() {
     let (dir, docs, original, working) = fixture();
