@@ -16,7 +16,7 @@ the samples before attaching it or creating a target copy. For example, if
 Hungarian **Őrült** appears as **Õrült**, try Windows-1250 instead of
 Windows-1252. Choose **Use this encoding** when the accents look right.
 
-To check an attached reference, open **Options → Check reference encoding…**.
+Choose **Options → Check reference encoding…** to check an attached reference.
 Changing the reading leaves your target, offset and original file intact.
 A saved project reuses the confirmed choice only for matching file bytes.
 
