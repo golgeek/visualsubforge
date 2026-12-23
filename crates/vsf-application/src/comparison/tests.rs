@@ -1191,3 +1191,62 @@ fn inclusive_counts_follow_originals_even_when_rows_are_grouped() {
     assert_eq!(run(&a, &b, Options::default()).blocks.len(), 1);
     check(&a, &b, (7, 1, 7, 7));
 }
+
+#[test]
+fn translation_context_uses_only_overlapping_parts_and_all_source_pages() {
+    use crate::translation::{Offset, Reference};
+    let mut source = String::new();
+    for (i, (start, end)) in [
+        (0, 900),
+        (900, 1900),
+        (1900, 2400),
+        (2400, 3900),
+        (900, 3900),
+        (3900, 4900),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        use subtitle_formats::srt::format_time;
+        source.push_str(&format!(
+            "{}\n{} --> {}\nSource {i}\n\n",
+            i + 1,
+            format_time(Milliseconds::new(start).unwrap()),
+            format_time(Milliseconds::new(end).unwrap())
+        ));
+    }
+    let reference = Reference::parse(source.into_bytes(), Some("srt"), || Ok(())).unwrap();
+    let mut context = ReferenceContext::new(&reference, Offset::new(100).unwrap());
+    let single = [cue(1, 1000, 4000, "one two three")];
+    let parts = [cue(1, 1000, 2000, "one"), cue(2, 2500, 4000, "two three")];
+    let mut check = |a: &[Cue], b: &[Cue], kind, expected: &[u32]| {
+        let c = run(a, b, Options::default());
+        assert_eq!(kinds(&c), [kind]);
+        let lines = context.lines(&c.changes[0]).unwrap();
+        assert_eq!(
+            lines.iter().map(|line| line.number).collect::<Vec<_>>(),
+            expected
+        );
+    };
+    check(&single, &parts, Kind::Split, &[2, 5, 4]);
+    check(&parts, &single, Kind::Merged, &[2, 5, 3, 4]);
+    check(&[], &single, Kind::Added, &[2, 5, 3, 4]);
+    check(&single, &[], Kind::Removed, &[2, 5, 3, 4]);
+    check(
+        &single,
+        &[cue(1, 4000, 5000, "one two three")],
+        Kind::Timing,
+        &[6],
+    );
+    check(&[], &[cue(1, 5100, 6000, "unrelated")], Kind::Added, &[]);
+    let dense = (1..=201)
+        .map(|i| format!("{i}\n00:00:01,000 --> 00:00:02,000\nline {i}\n\n"))
+        .collect::<String>();
+    let reference = Reference::parse(dense.into_bytes(), Some("srt"), || Ok(())).unwrap();
+    let c = run(&[], &single, Options::default());
+    let lines = ReferenceContext::new(&reference, Offset::default())
+        .lines(&c.changes[0])
+        .unwrap();
+    assert_eq!(lines.len(), 201);
+    assert_eq!(lines[200].text, "line 201");
+}

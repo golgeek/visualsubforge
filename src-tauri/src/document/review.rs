@@ -219,7 +219,14 @@ pub enum ReviewAction {
         choice: ImportChoice,
         discard: bool,
     },
+    ReferenceRows {
+        key: ReviewKey,
+        epoch: SafeU64,
+        indices: Vec<u32>,
+    },
     Export {
+        #[serde(default)]
+        reference_epoch: Option<SafeU64>,
         #[serde(default)]
         output: Option<OutputKind>,
         #[serde(default)]
@@ -315,6 +322,8 @@ pub struct ReviewReply {
     statistics: Option<engine::Statistics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     rendering_notice: Option<engine::RenderingNotice>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reference_rows: Option<Vec<Vec<engine::ReferenceLine>>>,
     rows: Vec<engine::Change>,
     total: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -449,6 +458,15 @@ impl Store {
                 .try_into()?,
         })
     }
+    fn review_reference(&self, epoch: SafeU64) -> Result<ReferenceFile> {
+        if self.translation.epoch != epoch.get() {
+            return Err("Translation reference changed".into());
+        }
+        self.loaded
+            .as_ref()
+            .and_then(|l| l.translation.reference.clone())
+            .ok_or("Attach a translation reference".into())
+    }
     fn check_review_key(&self, key: ReviewKey) -> Result<()> {
         if self.review.closed || key != self.review_key()? {
             Err("Review changed; refresh before continuing".into())
@@ -541,6 +559,7 @@ impl Store {
             total: 0,
             position: None,
             error: None,
+            reference_rows: None,
             original_encoding: None,
             revised_encoding: None,
             same_original: None,
@@ -696,7 +715,46 @@ impl Documents {
                 .import_review(*key, Path::new(path), Some((digest, *choice, *discard)))
                 .map_err(ReviewFailure::Detail);
         }
+        if let ReviewAction::ReferenceRows {
+            key,
+            epoch,
+            indices,
+        } = &action
+        {
+            if indices.len() > 200 {
+                return Err("Too many reference rows".into());
+            }
+            let (mut reply, file, rows) = {
+                let mut store = self.0.lock().map_err(|_| "Document unavailable")?;
+                store.check_review_key(*key)?;
+                let file = store.review_reference(*epoch)?;
+                let reply = store.review_reply(None, 0, 0, None)?;
+                let comparison = store.comparison(*key)?;
+                let rows = indices
+                    .iter()
+                    .map(|&index| {
+                        comparison
+                            .changes
+                            .get(index as usize)
+                            .ok_or("Unknown comparison row")?
+                            .reference_intervals()
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                (reply, file, rows)
+            };
+            let mut context = engine::ReferenceContext::new(&file.reference, file.offset);
+            reply.reference_rows = Some(
+                rows.into_iter()
+                    .map(|intervals| context.lines_for(intervals))
+                    .collect::<Result<_>>()?,
+            );
+            let store = self.0.lock().map_err(|_| "Document unavailable")?;
+            store.check_review_key(*key)?;
+            store.review_reference(*epoch)?;
+            return Ok(reply);
+        }
         if let ReviewAction::Export {
+            reference_epoch,
             output,
             author,
             key,
@@ -712,7 +770,10 @@ impl Documents {
                     output.unwrap_or(OutputKind::Readable),
                     author,
                     *utc_offset_minutes,
-                    *include_unchanged,
+                    exchange::ReportContent {
+                        include_unchanged: *include_unchanged,
+                        reference_epoch: *reference_epoch,
+                    },
                 )
                 .map_err(ReviewFailure::Detail);
         }
@@ -897,7 +958,8 @@ impl Documents {
                     .map_err(ReviewFailure::Detail);
             }
             ReviewAction::Start { .. } => unreachable!(),
-            ReviewAction::Export { .. }
+            ReviewAction::ReferenceRows { .. }
+            | ReviewAction::Export { .. }
             | ReviewAction::InspectPackage { .. }
             | ReviewAction::ImportPackage { .. } => unreachable!(),
             ReviewAction::RevertBlock { key, first } => {

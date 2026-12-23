@@ -1,4 +1,5 @@
 {
+  "includeReference": "Include matching translation reference text in this HTML. Anyone with the report can read it. The review package excludes the reference.",
   "saveTitle": "Reopen this review later",
   "saveHelp": "The subtitle file contains only subtitles. Save a project to keep its original and comparison options.",
   "save": "Create Project…",

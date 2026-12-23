@@ -1555,6 +1555,12 @@ outside Store. The WebView keeps each choice with its file when swapping sides.
 Rust checks the selected codec against the previewed byte digest on open or
 attachment. Comparing against an open document retains its accepted decoding.
 
+The Changes panel requests translation context by comparison index. Store
+checks both the review key and translation epoch, captures only the intervals
+and immutable reference, then rechecks both identities after alignment outside
+the lock. Panel visibility is transient. HTML export takes a fresh opt-in with
+the expected translation epoch and keeps reference text out of package data.
+
 Project v4 captures the review struct and validates expected original identity
 before replacement, with explicit relocation/end handling. Publication captures
 both contexts under the existing document-to-project lock order; attachment checks

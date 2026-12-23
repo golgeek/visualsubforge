@@ -4537,6 +4537,11 @@ export type vsf_application_legacy_project_ReferenceIssue =
   | { kind: 'invalidSubtitles'; detail: string }
   | { kind: 'mediaIdentity'; detail: string };
 
+export type vsf_application_comparison_reference_ReferenceLine = {
+  number: number;
+  text: string;
+};
+
 export type visualsubforge_document_translation_project_ReferenceOverride = {
   path: string | null;
   reload?: boolean;
@@ -4785,7 +4790,14 @@ export type visualsubforge_document_review_ReviewAction =
       discard: boolean;
     }
   | {
+      kind: 'referenceRows';
+      key: visualsubforge_document_review_ReviewKey;
+      epoch: number;
+      indices: number[];
+    }
+  | {
       kind: 'export';
+      referenceEpoch?: number | null;
       output?: visualsubforge_document_review_exchange_OutputKind | null;
       author?: string;
       key: visualsubforge_document_review_ReviewKey;
@@ -4959,6 +4971,7 @@ export type visualsubforge_document_review_ReviewReply_Deserialize = {
   working: boolean;
   statistics: vsf_application_comparison_Statistics_Deserialize | null;
   renderingNotice: vsf_application_comparison_rendering_RenderingNotice | null;
+  referenceRows: vsf_application_comparison_reference_ReferenceLine[][] | null;
   rows: vsf_application_comparison_Change[];
   total: number;
   position: number | null;
@@ -4983,6 +4996,7 @@ export type visualsubforge_document_review_ReviewReply_Serialize = {
   working: boolean;
   statistics: vsf_application_comparison_Statistics_Serialize | null;
   renderingNotice?: vsf_application_comparison_rendering_RenderingNotice | null;
+  referenceRows?: vsf_application_comparison_reference_ReferenceLine[][] | null;
   rows: vsf_application_comparison_Change[];
   total: number;
   position?: number | null;

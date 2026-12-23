@@ -2,6 +2,8 @@
 mod alignment;
 mod overview;
 pub use overview::{Overview, kind_index, overview};
+mod reference;
+pub use reference::{ReferenceContext, ReferenceLine};
 mod rendering;
 pub use rendering::{RenderingCategory, RenderingNotice, compare_sources, rendering_notice};
 mod report;

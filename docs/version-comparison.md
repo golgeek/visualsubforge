@@ -59,10 +59,29 @@ compares visible reading text, where native breaks appear as newlines. With both
 options enabled, those newlines compare as spaces. Literal backslashes in SRT
 and WebVTT stay literal, including when the other side is ASS or SSA.
 
+### Check a translation against its source
+
+Use **View → Translation Reference** to attach the source language. Use the
+panel’s **Options** to replace or detach it or change the offset. Return to
+**Changes** and toggle **Show translation reference** to hide or show the
+read-only text without affecting the comparison or comment drafts.
+
+A reference cue appears once per change if its time plus the signed offset
+overlaps any revised cue in that change. Removals use original times. Touching
+endpoints and gaps between split parts are excluded. Results follow reference
+time and file order, with an explicit message for missing matches. Projects
+retain both independent attachments.
+
+HTML export excludes this context by default. Choose **Include matching
+translation reference text** on each export to disclose the matching source
+lines to readers. This never adds the reference to a review package, even when
+embedded. Alignment stops with an error above 4 million candidate visits or
+16 MiB of matched UTF-8 text including 64 bytes per line per page or export.
+
 For a desktop regression check, use a desktop-test build with FFmpeg on PATH
 and run `node tests/desktop/version-comparison.mjs --binary target/debug/visualsubforge --detection`.
 This exercises short rewrites, both filters, Revert and Undo, strict options
-and project reopen. Run the same command with `--legacy` in place of `--detection` for independent encoding choices, cancellation and project reopen. See the [desktop prerequisites](../tests/desktop/README.md).
+and project reopen. Run the same command with `--legacy` in place of `--detection` for independent encoding choices, cancellation and project reopen. Use `--context` for dual attachments, HTML export and project reopen. See the [desktop prerequisites](../tests/desktop/README.md).
 
 ## Alignment and output
 

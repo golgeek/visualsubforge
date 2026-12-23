@@ -44,6 +44,7 @@ export type ReviewEncodingAnswer = { codec: Codec; sha256: string } | null;
 export type ExchangePrompt =
   | {
       kind: 'package' | 'report';
+      hasReference?: boolean;
       dirty: boolean;
       author: string;
       progress: ReturnType<typeof exportProgress>;
@@ -60,7 +61,7 @@ export type ExchangeAnswer =
   | 'review'
   | 'mine'
   | 'cancel'
-  | { kind: 'export' | 'readable'; author: string };
+  | { kind: 'export' | 'readable'; author: string; includeReference?: boolean };
 export type BlockRow = NonNullable<ReviewReply['blocks']>[number];
 // Only the text changes while typing. Other rows subscribe to map membership.
 class CommentDraft {
@@ -247,6 +248,27 @@ export class ReviewSession {
   projection = $state.raw<ReviewChange[]>([]);
   showOriginal = $state(true);
   includeUnchanged = $state(false);
+  showReference = $state(true);
+  get translation() {
+    const current = this.subtitles.snapshot.translation;
+    return current?.reference ? current : null;
+  }
+  async referenceRows(page: ReviewReply, epoch: number) {
+    const indices = page.rows.map((change) => {
+      const row = this.rowSummary(change);
+      if (!row) throw new Error('Review row unavailable');
+      return row.index;
+    });
+    const reply = await reviewAction({
+      kind: 'referenceRows',
+      key: page.key,
+      indices,
+      epoch,
+    });
+    if (reply.referenceRows?.length !== indices.length)
+      throw new Error('Reference rows unavailable');
+    return reply.referenceRows;
+  }
   threadFilter = $state<'open' | 'commented' | null>(null);
   removalDetails = $state.raw<ReadonlyMap<string, ReviewChange>>(new Map());
   private readonly selectedRemovalGroup = $derived.by(() =>
@@ -697,6 +719,7 @@ export class ReviewSession {
       const key = this.key();
       const answer = await this.decideExchange({
         kind,
+        hasReference: !!expected.translation?.reference,
         dirty: expected.dirty,
         progress: before,
         author: this.name(),
@@ -725,6 +748,11 @@ export class ReviewSession {
           author: answer.author,
           utcOffsetMinutes: -new Date().getTimezoneOffset(),
           includeUnchanged: this.includeUnchanged,
+          ...(kind === 'report' &&
+            answer.includeReference &&
+            expected.translation?.reference && {
+              referenceEpoch: expected.translation.epoch,
+            }),
         },
         expected,
       );

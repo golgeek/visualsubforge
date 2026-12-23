@@ -12,10 +12,11 @@ async function command(page: Page, action: string) {
     action,
   );
 }
-async function setup(page: Page, threads = false) {
+async function setup(page: Page, threads = false, context = false) {
   await page.goto(
     '/tests/frontend/version-comparison/?draftSafety&reviewDrafts' +
-      (threads ? '&threads' : ''),
+      (threads ? '&threads' : '') +
+      (context ? '&context' : ''),
   );
   await page.getByRole('button', { name: /compared with/ }).click();
   const panel = page.getByRole('region', { name: 'Changes', exact: true });
@@ -405,4 +406,47 @@ test('a late strict comparison cannot replace a newer whitespace choice', async 
   await expect(spaces).toBeChecked();
   await expect(strict).toBeEnabled();
   await expect(panel.getByLabel('Timing tolerance (ms)')).toHaveValue('0');
+});
+
+test('translation context survives keyboard toggles, ignores stale replies and requires fresh export consent', async ({
+  page,
+}) => {
+  const { panel, first, rows } = await setup(page, false, true);
+  await expect(first).toContainText('<b>Source 0</b>');
+  await expect(rows.nth(1)).toContainText('No overlapping cue');
+  await button(first, 'Comment').click();
+  await first.locator('textarea').fill('PRIVATE DRAFT');
+  const toggle = panel.getByRole('checkbox', {
+    name: /Show translation reference/,
+  });
+  await toggle.focus();
+  await page.keyboard.press('Space');
+  await expect(first).not.toContainText('Source 0');
+  await host(page).evaluate((el) => (el.dataset.holdReference = 'true'));
+  await page.keyboard.press('Space');
+  await expect(host(page)).toHaveAttribute('data-waiting-reference', 'yes');
+  await toggle.uncheck();
+  await host(page).evaluate((el) => {
+    delete el.dataset.holdReference;
+  });
+  await toggle.check();
+  await expect(first).toContainText('Source 0');
+  await host(page).dispatchEvent('release-reference');
+  await expect(first.locator('textarea')).toHaveValue('PRIVATE DRAFT');
+  await expect(first).not.toContainText('Old result');
+  for (const include of [true, false]) {
+    await command(page, 'exportComparisonReport');
+    const dialog = page.getByRole('dialog');
+    const option = dialog.getByRole('checkbox', {
+      name: /Include matching translation/,
+    });
+    await expect(option).not.toBeChecked();
+    if (include) await option.check();
+    await dialog.getByLabel('Name on this export').fill('Robin');
+    await button(dialog, 'Export anyway').click();
+    await expect(host(page)).toHaveAttribute(
+      'data-reference-epoch',
+      include ? '42' : 'omitted',
+    );
+  }
 });

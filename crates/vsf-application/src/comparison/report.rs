@@ -18,6 +18,7 @@ pub struct ReportOptions<'a> {
 #[derive(Default)]
 pub struct ExtraSections {
     pub head_html: String,
+    pub(super) reference: BTreeMap<String, Vec<ReferenceLine>>,
     pub change_html: BTreeMap<String, String>,
     pub end_html: String,
     pub open_rows: BTreeMap<String, usize>,

@@ -398,6 +398,30 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           const a = args.action as ReviewAction;
           if (a.kind === host.dataset.rejectReview)
             throw JSON.parse(host.dataset.reviewFailure!);
+          if (a.kind === 'referenceRows') {
+            const held = host.dataset.holdReference;
+            if (held) {
+              host.dataset.waitingReference = 'yes';
+              await new Promise<void>((resolve) =>
+                host.addEventListener('release-reference', () => resolve(), {
+                  once: true,
+                }),
+              );
+            }
+            return {
+              ...reply(),
+              referenceRows: a.indices.map((i) =>
+                i === 1
+                  ? []
+                  : [
+                      {
+                        number: i + 1,
+                        text: held ? 'Old result' : '<b>Source ' + i + '</b>',
+                      },
+                    ],
+              ),
+            };
+          }
           if (a.kind === 'inspectPackage')
             return {
               ...reply(),
@@ -633,6 +657,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           if (a.kind === 'export') {
             exported = true;
+            host.dataset.referenceEpoch = String(a.referenceEpoch ?? 'omitted');
             host.dataset.export = a.output ?? 'report';
             return reply();
           }
@@ -1617,6 +1642,19 @@ if (safety) {
     blockMode = false;
   }
   if (reviewDrafts) {
+    if (new URLSearchParams(location.search).has('context'))
+      doc.translation = {
+        epoch: 42,
+        dirty: false,
+        reference: {
+          path: '/third.srt',
+          format: 'srt',
+          sha256: 'abcd',
+          offsetMs: 450,
+          cues: 5,
+          decoding: { codec: 'utf-8', evidence: 'utf8' },
+        },
+      };
     blockMode = false;
     rows = [change(1), change(2), { ...change(3), key: 'change2' }];
     if (inclusive) {

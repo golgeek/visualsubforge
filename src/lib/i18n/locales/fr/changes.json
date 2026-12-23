@@ -1,4 +1,8 @@
 {
+  "showReference": "Afficher la référence de traduction ({{offset}})",
+  "reference": "Référence de traduction",
+  "noReference": "Aucun sous-titre correspondant",
+  "referenceFailure": "Impossible de charger la référence. Masquez-la puis réaffichez-la pour réessayer.",
   "title": "Modifications",
   "count_one": "{{count}} modification",
   "count_other": "{{count}} modifications",

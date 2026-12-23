@@ -26,6 +26,7 @@
   );
   const remaining = $derived(progress?.unchecked.length ?? 0);
   let uncheckedPage = $state(0);
+  let includeReference = $state(false);
   let readable = $state(false);
   let exportName = $state('');
   const pageSize = 40;
@@ -96,6 +97,13 @@
       <label class="readable"
         ><input type="checkbox" bind:checked={readable} />{t('readable')}</label
       >
+      {#if prompt.hasReference}
+        <label class="readable"
+          ><input type="checkbox" bind:checked={includeReference} />{t(
+            'includeReference',
+          )}</label
+        >
+      {/if}
     {/if}
     <div class="disclosure">
       <div class:concealed={readable}>
@@ -137,6 +145,7 @@
           onchoose({
             kind: readable ? 'readable' : 'export',
             author: prompt.author || exportName.trim(),
+            ...(includeReference && { includeReference }),
           })}>{t(remaining ? 'anyway' : 'continue')}</button
       >
       {#if remaining}

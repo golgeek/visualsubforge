@@ -10,6 +10,35 @@
     review,
     frameRate = null,
   }: { review: ReviewSession; frameRate?: number | null } = $props();
+  let aligned = $state.raw<Awaited<
+    ReturnType<ReviewSession['referenceRows']>
+  > | null>(null);
+  let failed = $state(false);
+  $effect(() => {
+    aligned = null;
+    failed = false;
+    const translation = review.translation;
+    const page = review.page;
+    if (
+      !translation ||
+      !review.showReference ||
+      review.loadingPage ||
+      !page?.rows.length
+    )
+      return;
+    let active = true;
+    void review.referenceRows(page, translation.epoch).then(
+      (rows) => {
+        if (active) aligned = rows;
+      },
+      () => {
+        if (active) failed = true;
+      },
+    );
+    return () => {
+      active = false;
+    };
+  });
   let showDrafts = $state(false);
   // Clearing the last character must not collapse the list above the editor.
   function discardDraft(target: string) {
@@ -97,6 +126,15 @@
           >
         {/if}
       </p>
+      {#if review.translation?.reference}
+        <label
+          ><input type="checkbox" bind:checked={review.showReference} />{t(
+            'showReference',
+            { offset: signedDelta(review.translation.reference.offsetMs) },
+          )}</label
+        >
+        {#if failed}<p role="alert">{t('referenceFailure')}</p>{/if}
+      {/if}
       {#if buckets.length}<div class="spark" aria-label={t('timeline')}>
           {#each buckets as bucket, i (i)}
             <button
@@ -338,6 +376,16 @@
             >{/if}
         </div>
         <ChangeDetail {change} {review} />
+        {#if review.showReference && review.translation && aligned?.[index]}
+          <div class="reference">
+            <strong>{t('reference')}</strong>
+            {#each aligned[index] ?? [] as line (line.number)}
+              <div dir="auto">#{line.number} · {line.text}</div>
+            {:else}
+              <div>{t('noReference')}</div>
+            {/each}
+          </div>
+        {/if}
         <CommentThreads {review} {change} />
       {/if}
     </article>{/each}
@@ -415,6 +463,13 @@
 </section>
 
 <style>
+  .reference {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    border-inline-start: 2px solid var(--line-strong);
+    margin-block: 0.5em;
+    padding-inline: 0.6em;
+  }
   section[data-comment-pane] {
     container: changes / size;
     overflow-wrap: anywhere;

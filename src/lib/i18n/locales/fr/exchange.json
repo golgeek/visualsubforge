@@ -1,4 +1,5 @@
 {
+  "includeReference": "Inclure le texte de référence correspondant dans ce rapport HTML. Toute personne disposant du rapport pourra le lire. Le paquet de révision exclut la référence.",
   "saveTitle": "Rouvrir cette révision plus tard",
   "saveHelp": "Le fichier de sous-titres contient uniquement les sous-titres. Enregistrez un projet pour conserver la version originale et les options de comparaison.",
   "save": "Créer un projet…",

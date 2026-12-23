@@ -20,6 +20,7 @@ import { installEditorInput, commitCue } from './editor-input.mjs';
 const { values } = parseArgs({
   options: {
     binary: { type: 'string' },
+    context: { type: 'boolean', default: false },
     legacy: { type: 'boolean', default: false },
     detection: { type: 'boolean', default: false },
     packages: { type: 'boolean', default: false },
@@ -29,10 +30,7 @@ const { values } = parseArgs({
     hold: { type: 'boolean', default: false },
   },
 });
-assert(
-  values.binary,
-  '--binary must name an isolated desktop-e2e build',
-);
+assert(values.binary, '--binary must name an isolated desktop-e2e build');
 const binary = resolve(values.binary);
 await mkdir(values.root ?? 'test-results', { recursive: true });
 const root = await mkdtemp(
@@ -162,6 +160,28 @@ if (values.detection) {
     { kind: 'reviewOriginal', path: original },
     { kind: 'reviewRevised', path: revised },
     { kind: 'project', path: project },
+  );
+}
+const third = join(root, 'translation.srt');
+if (values.context) {
+  assert(
+    !values.legacy &&
+      !values.detection &&
+      !values.packages &&
+      values.removals === undefined,
+  );
+  const source = '1\n00:00:01,000 --> 00:00:03,000\nSecret <b>bonjour</b>\n';
+  await writeFile(third, source);
+  await writeFile(copy, source.replace('bonjour', 'replacement'));
+  choices.splice(
+    0,
+    choices.length,
+    { kind: 'reviewOriginal', path: original },
+    { kind: 'reviewRevised', path: revised },
+    { kind: 'subtitles', path: third },
+    { kind: 'project', path: project },
+    { kind: 'comparisonReport', path: report },
+    { kind: 'subtitles', path: copy },
   );
 }
 const legacyBytes = (amount, euro) =>
@@ -364,6 +384,8 @@ try {
       record,
       count: removalCount,
     });
+  } else if (values.context) {
+    await contextWorkflow();
   } else if (values.legacy) {
     await legacyWorkflow();
   } else if (values.detection) {
@@ -891,6 +913,114 @@ async function comparisonWorkflows() {
   );
   await openPair('short-rewrite');
   await checkShortRewrite(panel);
+}
+
+async function contextWorkflow() {
+  const panel = async () => {
+    if (
+      !(await browser
+        .$('section[aria-label="Translation reference"]')
+        .isExisting())
+    )
+      await menu('translationReference');
+    await until('Translation Reference', () =>
+      browser.$('section[aria-label="Translation reference"]').isExisting(),
+    );
+    await ready();
+  };
+  const show = async (label) => {
+    if (!(await browser.$('section[aria-label="Changes"]').isExisting()))
+      await browser.execute(() =>
+        [...document.querySelectorAll('button')]
+          .find((b) => b.textContent.trim().startsWith('compared with'))
+          ?.click(),
+      );
+    await until('reference text ' + label, () =>
+      browser.execute(
+        (label) =>
+          document
+            .querySelector('section[aria-label="Changes"] article .reference')
+            ?.textContent.includes(label),
+        label,
+      ),
+    );
+  };
+  await menu('compareFiles');
+  await until(
+    'original ready',
+    async () => (await status()).review?.path === original,
+  );
+  const before = await compared();
+  await panel();
+  await click('Attach reference…');
+  await until(
+    'attached source',
+    async () => (await status()).translation?.reference?.path === third,
+  );
+  await ready();
+  await show('bonjour');
+  await menu('saveProject');
+  await submitCreateProject(browser, project);
+  await until(
+    'project saved',
+    async () => !(await status()).translation?.dirty,
+  );
+  const saved = await status();
+  await menu('openProject');
+  await until('both references reopened', async () => {
+    const s = await status();
+    return (
+      s.generation !== saved.generation &&
+      s.translation?.reference?.path === third &&
+      s.review?.path === original
+    );
+  });
+  await ready();
+  await show('bonjour');
+  await record(
+    'Translation reference and comparison original coexist through project reopen',
+  );
+  await click('Export Comparison Report…');
+  await until('report disclosure', () =>
+    browser.$('button=Export anyway').isExisting(),
+  );
+  await browser.execute(() =>
+    [...document.querySelectorAll('dialog[open] label')]
+      .find((l) => l.textContent.includes('Include matching translation'))
+      ?.querySelector('input')
+      .click(),
+  );
+  await browser.$('dialog[open] input[maxlength]').setValue('Reviewer');
+  await click('Export anyway');
+  await until('context report', async () =>
+    (await readFile(report, 'utf8').catch(() => '')).includes(
+      'Secret &lt;b&gt;bonjour&lt;/b&gt;',
+    ),
+  );
+  await ready();
+  await panel();
+  await click('Options');
+  await click('Replace reference…');
+  await until(
+    'source replaced',
+    async () => (await status()).translation?.reference?.path === copy,
+  );
+  await ready();
+  await show('replacement');
+  await panel();
+  await click('Options');
+  await click('Detach reference');
+  await until('detached', async () => !(await status()).translation?.reference);
+  const after = await compared();
+  assert.deepEqual(after.statistics, before.statistics);
+  assert.deepEqual(
+    after.rows.map((row) => row.key),
+    before.rows.map((row) => row.key),
+  );
+  assert.equal((await status()).review.path, original);
+  await record(
+    'Opt-in HTML escapes source text. Replacement and detachment leave row keys and counts intact',
+  );
 }
 
 async function legacyWorkflow() {

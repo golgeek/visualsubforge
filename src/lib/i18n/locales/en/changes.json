@@ -1,4 +1,8 @@
 {
+  "showReference": "Show translation reference ({{offset}})",
+  "reference": "Translation reference",
+  "noReference": "No overlapping cue",
+  "referenceFailure": "Could not load reference text. Hide and show it to retry.",
   "title": "Changes",
   "count_one": "{{count}} change",
   "count_other": "{{count}} changes",

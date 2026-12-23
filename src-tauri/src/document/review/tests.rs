@@ -320,6 +320,7 @@ fn export_refuses_stale_keys_and_escapes_current_content() {
     let compared = ready(&d);
     let output = dir.path().join("report.html");
     d.review_action(ReviewAction::Export {
+        reference_epoch: None,
         author: String::new(),
         output: None,
         utc_offset_minutes: 0,
@@ -341,6 +342,7 @@ fn export_refuses_stale_keys_and_escapes_current_content() {
     .unwrap();
     assert!(
         d.review_action(ReviewAction::Export {
+            reference_epoch: None,
             author: String::new(),
             output: None,
             utc_offset_minutes: 0,
@@ -769,7 +771,7 @@ fn package_exchange_is_guarded_and_one_edit_restores_previous_cues() {
         .unwrap();
     let path = dir.path().join("round1.vsfreview");
     let publish = |d: &Documents, path: &Path, kind, author| {
-        d.publish_review(key(d), path, kind, author, 0, false)
+        d.publish_review(key(d), path, kind, author, 0, Default::default())
             .unwrap()
     };
     ready(&reviewer);
@@ -968,7 +970,7 @@ fn untouched_package_bytes_survive_untitled_import_with_bom_and_noncanonical_spa
         exchange::OutputKind::Package,
         "Sam",
         0,
-        false,
+        Default::default(),
     )
     .unwrap();
     let exported = vsf_application::review_file::read(&copy).unwrap();
@@ -1177,7 +1179,7 @@ fn reattach_preserves_comment_options_and_exported_round() {
         OutputKind::Package,
         "Ana",
         0,
-        false,
+        Default::default(),
     )
     .unwrap();
     let before = key(&d);
@@ -1876,8 +1878,15 @@ fn inspect_peer_revision(format: subtitle_formats::Format, local_text: &str, pee
     attach(&d, &original);
 
     let path = dir.path().join("incoming.vsfreview");
-    d.publish_review(key(&d), &path, OutputKind::Package, "Local", 0, false)
-        .unwrap();
+    d.publish_review(
+        key(&d),
+        &path,
+        OutputKind::Package,
+        "Local",
+        0,
+        Default::default(),
+    )
+    .unwrap();
     let mut p = vsf_application::review_file::read(&path).unwrap();
     let write_peer = |p: &mut review_package::Package, bytes| {
         p.revised = review_package::Subtitle::capture(&p.revised.name, format, bytes);
@@ -1913,8 +1922,15 @@ fn inspect_peer_revision(format: subtitle_formats::Format, local_text: &str, pee
 
     let exported_text = |name| {
         let out = dir.path().join(name);
-        d.publish_review(key(&d), &out, OutputKind::Package, "Local", 0, false)
-            .unwrap();
+        d.publish_review(
+            key(&d),
+            &out,
+            OutputKind::Package,
+            "Local",
+            0,
+            Default::default(),
+        )
+        .unwrap();
         vsf_application::review_file::read(&out)
             .unwrap()
             .revised
@@ -2007,8 +2023,15 @@ fn confirmed_legacy_copy_and_package_keep_bytes_and_reading() {
     assert_eq!(snapshot(&d).cues[0].text, "Příští vlak");
     assert_eq!(fs::read(&copy).unwrap(), bytes);
     ready(&d);
-    d.publish_review(key(&d), &output, OutputKind::Package, "Ana", 0, false)
-        .unwrap();
+    d.publish_review(
+        key(&d),
+        &output,
+        OutputKind::Package,
+        "Ana",
+        0,
+        Default::default(),
+    )
+    .unwrap();
     let package = vsf_application::review_file::read(&output).unwrap();
     let peer = Documents::default();
     let info = peer
@@ -2036,8 +2059,15 @@ fn confirmed_legacy_copy_and_package_keep_bytes_and_reading() {
     );
     ready(&d);
     let revised = dir.path().join("edited.vsfreview");
-    d.publish_review(key(&d), &revised, OutputKind::Package, "Ana", 0, false)
-        .unwrap();
+    d.publish_review(
+        key(&d),
+        &revised,
+        OutputKind::Package,
+        "Ana",
+        0,
+        Default::default(),
+    )
+    .unwrap();
     let edited = vsf_application::review_file::read(&revised).unwrap();
     assert_eq!(edited.original.decode().unwrap(), bytes);
     assert_eq!(edited.revised.codec, None);
@@ -2135,4 +2165,108 @@ fn legacy_review_preview_binds_each_choice_to_its_file() {
     }
     assert_eq!(fs::read(original).unwrap(), left);
     assert_eq!(fs::read(working).unwrap(), right);
+}
+
+#[test]
+fn translation_reference_is_guarded_and_only_visible_in_opted_in_html() {
+    let (dir, d, original, _) = fixture();
+    attach(&d, &original);
+    let row = ready(&d).rows.remove(0);
+    d.review_action(ReviewAction::Comment {
+        key: key(&d),
+        author: "Ana".into(),
+        edit: CommentEdit::Post {
+            change_key: row.key.clone(),
+            source_index: 0,
+            text: "Check this line".into(),
+        },
+    })
+    .unwrap();
+    let threads = || {
+        d.0.lock()
+            .unwrap()
+            .loaded
+            .as_ref()
+            .unwrap()
+            .review
+            .discussion
+            .threads
+            .clone()
+    };
+    let saved_threads = threads();
+    assert_eq!(saved_threads.len(), 1);
+    let before = ready(&d);
+    let path = dir.path().join("third.srt");
+    fs::write(
+        &path,
+        ORIGINAL.replace("Original", "Secret <script>bad()</script> & text"),
+    )
+    .unwrap();
+    let file = ReferenceFile::load(&path, || Ok(())).unwrap();
+    let epoch = {
+        let mut store = d.0.lock().unwrap();
+        store.translation.epoch += 1;
+        store.loaded.as_mut().unwrap().translation.reference = Some(file);
+        SafeU64::try_from(store.translation.epoch).unwrap()
+    };
+    let rows = |epoch| {
+        d.review_action(ReviewAction::ReferenceRows {
+            key: before.key,
+            epoch,
+            indices: vec![0],
+        })
+    };
+    let stale = SafeU64::try_from(epoch.get() + 1).unwrap();
+    assert!(rows(stale).is_err());
+    let lines = rows(epoch).unwrap().reference_rows.unwrap();
+    assert!(lines[0][0].text.contains("Secret <script>"));
+    let after = ready(&d);
+    assert_eq!(after.rows, before.rows);
+    assert_eq!(after.statistics, before.statistics);
+    let export = |name: &str, reference_epoch, kind| {
+        d.review_action(ReviewAction::Export {
+            reference_epoch,
+            output: Some(kind),
+            author: "Reviewer".into(),
+            key: key(&d),
+            path: dir.path().join(name).display().to_string(),
+            include_unchanged: false,
+            utc_offset_minutes: 0,
+        })
+    };
+    assert!(export("late.html", Some(stale), OutputKind::Readable).is_err());
+    assert!(!dir.path().join("late.html").exists());
+    assert!(export("private.vsfreview", Some(epoch), OutputKind::Package).is_err());
+    for (name, choice) in [("default.html", None), ("context.html", Some(epoch))] {
+        export(name, choice, OutputKind::Report).unwrap();
+        let report = dir.path().join(name);
+        let html = fs::read_to_string(&report).unwrap();
+        assert_eq!(html.contains("Secret"), choice.is_some());
+        assert_eq!(
+            html.contains("Secret &lt;script&gt;bad()&lt;/script&gt; &amp; text"),
+            choice.is_some()
+        );
+        assert!(!html.contains("<script>bad()"));
+        let embedded = vsf_application::review_file::read(&report).unwrap();
+        for attachment in [embedded.original, embedded.revised] {
+            assert!(
+                !String::from_utf8(attachment.decode().unwrap())
+                    .unwrap()
+                    .contains("Secret")
+            );
+        }
+    }
+
+    assert_eq!(threads(), saved_threads);
+    ready(&d);
+    d.review_action(ReviewAction::Revert {
+        key: key(&d),
+        change_key: Some(row.key),
+        source_index: Some(0),
+        filter: None,
+    })
+    .unwrap();
+    assert_eq!(snapshot(&d).cues[0].text, "Original");
+    action(&d, super::super::Action::Undo);
+    assert_eq!(snapshot(&d).cues[0].text, "Revised");
 }

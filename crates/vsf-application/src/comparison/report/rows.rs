@@ -219,6 +219,21 @@ pub(super) fn row(
         let _ = write!(out, "<span class=\"band-change\">{transition}</span>");
     }
     out.push_str("</div>");
+    if let Some(lines) = extra.reference.get(id) {
+        out.push_str(r#"<div class="side" style="grid-column:1/-1;white-space:pre-wrap"><strong>Translation reference</strong>"#);
+        if lines.is_empty() {
+            out.push_str(" — No overlapping cue");
+        }
+        for line in lines {
+            let _ = write!(
+                out,
+                "<div>#{0} · {1}</div>",
+                line.number,
+                escape_html(&line.text)
+            );
+        }
+        out.push_str("</div>");
+    }
     if c.kind != Kind::Unchanged
         && let Some(threads) = extra.change_html.get(id)
     {
