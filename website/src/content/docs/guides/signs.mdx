@@ -70,13 +70,17 @@ Select cue 5 in the ASS file and choose **Tools → Sign motion and clipping**. 
 
 Choose **File → Export Variants…** or **Tools → Export variants** in the cue editor. Browse to the empty folder, enter **E03**, include all cues and choose **Review files**. Inspect the sample and expand the findings for each file.
 
+The default names share the `E03.export.` prefix. VSF writes directly into your chosen folder. You can customize the names or reuse your saved project settings.
+
 <Screenshot scene="richRelease" variant="docs" caption="Compare cue 1 across the three outputs before choosing Write files." />
 
-- **E03.ass** keeps the drawing and timed effects. Review custom columns omitted for player compatibility.
-- **E03.srt** maps the static position to X 192 and Y 32 on the SRT canvas. The drawing disappears and the last lyric reads “Next train” without animation.
-- **E03.no-tags.srt** drops the positioning. **No extra tags** keeps basic emphasis. **Plain text** removes it.
+- **E03.export.ass** keeps the drawing and timed effects. Review custom columns omitted for player compatibility.
+- **E03.export.srt** maps the static position to X 192 and Y 32 on the SRT canvas. The drawing disappears and the last lyric reads “Next train” without animation.
+- **E03.export.no-tags.srt** drops the positioning. **No extra tags** keeps basic emphasis. **Plain text** removes it.
 
-Use UTF-8 unless the player needs a specific code page. For an “ANSI” device check its manual. For example, Windows-1252 cannot encode 東京. For that output, enter **Tokyo** and choose **Review substitution**. Compare the original with the proposed text. Only this file changes. You can also choose another encoding or uncheck the file. If the warning concerns a style name or a tag, choose an encoding that preserves it.
+Use UTF-8 unless the player needs a specific code page. For an “ANSI” device, enable **E03.export.ansi.srt** and check the required code page in the player manual. For example, Windows-1252 cannot encode 東京. For that output, enter **Tokyo** and choose **Review substitution**. Compare the original with the proposed text. Only this file changes. You can also choose another encoding or uncheck the file. If the warning concerns a style name or a tag, choose an encoding that preserves it.
+
+For repeated characters in lyrics, enter a replacement and choose **Replace all “♪” in this file**. Check the count and review another sample cue. Your choices stay in place as you change samples.
 
 Starting from SRT? **Exact** blocks ASS times that fall between 10 ms steps. Select **Nearest 10 ms** on the finding to review the rounded times. SRT keeps its milliseconds.
 

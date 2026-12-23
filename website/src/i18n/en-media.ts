@@ -12,7 +12,7 @@ export const alt = {
   richMotion:
     'A dotted line traces the path of West Gate. The cyan rectangle clips the path at X 420. A second layer is linked for review.',
   richRelease:
-    'E03.ass keeps the sign positioning, E03.srt adds bold text to the two position tags, and E03.no-tags.srt keeps only the bold text.',
+    'E03.export.ass keeps the sign positioning, E03.export.srt adds bold text to the two position tags, and E03.export.no-tags.srt keeps only the bold text.',
   firstCue:
     'The waveform highlights 2.4 to 6.4 seconds. Create cue from range shows the same times above the empty list.',
   tracks:

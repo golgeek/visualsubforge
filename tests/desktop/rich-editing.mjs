@@ -99,6 +99,36 @@ export async function richEditing({
     browser.execute(() => !!document.querySelector('dialog[open] .body input')),
   );
   await browser.saveScreenshot(join(evidence, 'station-variants.png'));
+  // Exercise the first export without changing the source folder or templates.
+  await browser.execute(() =>
+    document.querySelector('dialog[open] footer button:nth-child(2)').click(),
+  );
+  await until('default release ready', () =>
+    browser.execute(
+      () =>
+        !!document.querySelector('dialog[open] footer .primary:not(:disabled)'),
+    ),
+  );
+  await browser.execute(() =>
+    document.querySelector('dialog[open] footer .primary').click(),
+  );
+  await until('three default files written', () =>
+    browser.execute(
+      () =>
+        document.querySelectorAll('dialog[open] .results .success').length ===
+        3,
+    ),
+  );
+  const defaults = [
+    'station.export.ass',
+    'station.export.srt',
+    'station.export.no-tags.srt',
+  ];
+  for (const [index, name] of defaults.entries()) {
+    assert.equal(await readFile(join(root, name), 'utf8'), outputs[index]);
+  }
+  assert.deepEqual(await readFile(source), bytes);
+  assert.equal((await status()).revision, revision);
   await browser.execute(() =>
     document
       .querySelector('dialog[open]')
@@ -110,5 +140,6 @@ export async function richEditing({
   await record({
     step: 'ASS motion, lyric timing and three releases on desktop IPC without native media',
     outputs: results.map((f) => f.name),
+    defaults,
   });
 }

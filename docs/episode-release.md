@@ -126,22 +126,27 @@ overrun before applying. [Lyric editing limits](cue-editor.md#time-lyrics).
 Choose **File → Export Variants…** or **Tools → Export variants** in the
 cue editor. Browse to your empty folder, enter
 **E03** and include **All cues**. Leave UTF-8 and exact timing selected.
+The default names share the `E03.export.` prefix in your chosen folder.
 Choose **Review files**. Compare the same sample cue across all three.
 
 | File | Expected result with the original sample |
 | --- | --- |
-| E03.ass | Six cues. Static position (320,40), motion, drawing and lyric timing. Standard event column order. Review omitted custom fields. |
-| E03.srt | Five cues. Extended position (192,32) above the dialogue. Both axes scale to 384 × 288. The drawing is omitted. |
-| E03.no-tags.srt | Five cues. No extra tags keeps bold, italic and underline. Plain text removes those as well. Both retain timestamps. |
+| E03.export.ass | Six cues. Static position (320,40), motion, drawing and lyric timing. Standard event column order. Review omitted custom fields. |
+| E03.export.srt | Five cues. Extended position (192,32) above the dialogue. Both axes scale to 384 × 288. The drawing is omitted. |
+| E03.export.no-tags.srt | Five cues. No extra tags keeps bold, italic and underline. Plain text removes those as well. Both retain timestamps. |
 
 ![The export dialog compares the sign in ASS, extended SRT and SRT with bold text only](../website/public/media/ui-rich-variants-light-1020.webp)
 
 Inspect the findings, especially overlaps, names, unsupported effects and
-character loss. Try the fourth file in Windows-1252. The Tokyo characters
+character loss. Try the optional `E03.export.ansi.srt` in Windows-1252. The Tokyo characters
 block writing. Enter **Tokyo** for 東京 in that file and choose **Review
 substitution**. Compare the before and after text. You can undo that change,
 choose CP932 instead or uncheck the fourth file. Review again and choose
 **Write files**. Check any remaining losses before you continue.
+
+For repeated song markers, enter a replacement for ♪ and choose **Replace
+all “♪” in this file**. Check the count. You can change the sample cue and
+review again without losing your choices. Your script and other files keep ♪.
 
 For a second export, check the exact paths and choose **Replace this file on
 export** for each previous output you want to update. You still need to choose

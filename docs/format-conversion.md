@@ -14,6 +14,11 @@ Include all cues, speech with unassigned cues, or signs, masks and lyrics.
 Review the omitted IDs. Choose up to four files with distinct names, each
 containing `{episode}` once. Each output starts from the same accepted revision.
 
+With the default names, exporting `E03.srt` creates `E03.export.ass`,
+`E03.export.srt` and `E03.export.no-tags.srt` in the selected folder.
+Enable the fourth file for `E03.export.ansi.srt`. VSF starts in the source
+folder and respects saved project templates and custom names.
+
 - ASS release copies write conventional event columns for player compatibility.
   Review the custom fields omitted during export. Save keeps the original schema.
 - Extended SRT resolves basic emphasis and static placement on a 384 × 288
@@ -32,10 +37,15 @@ containing `{episode}` once. Each output starts from the same accepted revision.
   Retry only the failed outputs after a fresh review.
 
 **Review substitution** replaces a run of unsupported visible text in one
-output cue. Inspect both readings. Repeat as needed, up to 128 substitutions
-per review. Enter plain text in the selected code page. Change the encoding
-if the incompatible characters are in a style, header or protected tag.
-Changing the file settings clears these substitutions.
+output cue. To replace the same visible text throughout that output, use
+**Replace all**. For example, replacing 200 occurrences of ♪ counts as
+one of the 128 decisions per review. Check the count and both readings.
+Enter plain text in the selected code page. Change the encoding if the
+incompatible characters are in a style, header or protected tag.
+
+Changing the sample cue keeps substitutions and replacement approvals.
+Choose **Review files** again to check the new sample and revalidate the
+destinations. Changing output settings clears those decisions.
 
 Review shows each existing path. Approve replacements individually or change
 the filenames. The source and its references remain protected. VSF checks
