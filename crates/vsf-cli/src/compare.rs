@@ -150,9 +150,10 @@ pub fn run(args: Compare, cancel: &Cancellation) -> Result<u8, (u8, String)> {
         let s = &result.statistics;
         writeln!(
             stdout,
-            "{} change{} · text {:.1}% · timing {:.1}% · total {:.1}% · {} added cue{}",
+            "{} change{} · of {} original cues · text {:.1}% · timing {:.1}% · total {:.1}% · {} added cue{}",
             s.changes,
             if s.changes == 1 { "" } else { "s" },
+            s.original_cues,
             s.text_percent,
             s.timing_percent,
             s.total_percent,
@@ -160,6 +161,11 @@ pub fn run(args: Compare, cancel: &Cancellation) -> Result<u8, (u8, String)> {
             if s.added_cues == 1 { "" } else { "s" }
         )
         .map_err(|e| (5, e.to_string()))?;
+        if let Some(i) = &s.including_additions {
+            writeln!(stdout, "Including additions · text {}/{} ({:.1}%) · timing {}/{} ({:.1}%) · total {}/{} ({:.1}%)",
+                i.text_cues, i.denominator, i.text_percent, i.timing_cues, i.denominator, i.timing_percent,
+                i.changed_cues, i.denominator, i.total_percent).map_err(|e| (5, e.to_string()))?;
+        }
         if let Some(notice) = &result.rendering_notice {
             writeln!(stdout, "{notice}").map_err(|e| (5, e.to_string()))?;
         }

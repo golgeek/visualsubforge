@@ -132,12 +132,25 @@
           <summary>{t('options')}</summary>
           <p>
             {t('statistics', {
+              original: s.original_cues,
               text: percent.format(s.text_percent ?? 0),
               timing: percent.format(s.timing_percent ?? 0),
               total: percent.format(s.total_percent ?? 0),
               added: s.added_cues,
             })}
           </p>
+          {#if s.including_additions}
+            {@const inclusive = s.including_additions}
+            {@const ratio = (count: number, value: number | null) =>
+              `${count}/${inclusive.denominator} (${percent.format(value ?? 0)} %)`}
+            <p>
+              {t('includingAdditions', {
+                text: ratio(inclusive.text_cues, inclusive.text_percent),
+                timing: ratio(inclusive.timing_cues, inclusive.timing_percent),
+                total: ratio(inclusive.changed_cues, inclusive.total_percent),
+              })}
+            </p>
+          {/if}
           <button
             disabled={options.tolerance_ms === 0 &&
               flags.every((key) => !options[key])}

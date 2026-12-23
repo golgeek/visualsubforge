@@ -104,7 +104,20 @@ including when the same cue also changes text or timing. Each original counts on
 Text/timing/total percentages divide affected original cues by original count;
 empty-original percentages are zero. Added cues have their own count. Removed
 and split/merged original cues count as text and timing changes. Style-only
-changes count in total, separately from text. These are VSF's definitions.
+changes count in total, separately from text. The desktop, CLI and HTML label these measures as a share of the original cues.
+
+When there are additions, a second summary shows text, timing and total
+changes **including additions**. Each numerator and its denominator increase
+by the number of added cues. One unchanged cue plus one addition gives
+0% of originals and 50% including additions. A new file with additions
+and no originals gives 100% including additions. Both summaries cover the
+entire comparison regardless of filters, paging or collapsed blocks.
+
+Schema 2 keeps the original fields. When additions exist, the optional
+`statistics.including_additions` object contains `denominator`, `text_cues`,
+`timing_cues`, `changed_cues`, `text_percent`, `timing_percent` and
+`total_percent`. Readers of older JSON can derive these from the original
+counts and `added_cues`. With no additions, use the existing measures.
 
 ### Rendering scope
 

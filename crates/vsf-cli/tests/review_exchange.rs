@@ -334,3 +334,40 @@ fn strict_comparison_detects_one_ass_tick() {
         assert_eq!(json["changes"][0]["kind"], kind);
     }
 }
+
+#[test]
+fn inclusive_percentages_match_between_cli_html_and_reopened_package() {
+    let dir = tempfile::tempdir().unwrap();
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/comparison/insert");
+    let output = Command::new(env!("CARGO_BIN_EXE_vsf"))
+        .current_dir(dir.path())
+        .arg("compare")
+        .arg(fixture.join("original.srt"))
+        .arg(fixture.join("revised.srt"))
+        .args(["--package", "review.vsfreview", "--html", "review.html"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let summary = String::from_utf8(output.stdout).unwrap();
+    assert!(summary.contains("total 0.0%"));
+    assert!(summary.contains("total 1/2 (50.0%)"));
+    let html = fs::read_to_string(dir.path().join("review.html")).unwrap();
+    for label in ["Total", "Text", "Timing"] {
+        assert!(html.contains(&format!(
+            "{label} including additions · 1 of 2</dt><dd>50.0%"
+        )));
+    }
+    let output = Command::new(env!("CARGO_BIN_EXE_vsf"))
+        .current_dir(dir.path())
+        .args(["review", "show", "review.vsfreview", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["statistics"]["total_percent"], 0.0);
+    assert_eq!(
+        json["statistics"]["including_additions"]["total_percent"],
+        50.0
+    );
+}

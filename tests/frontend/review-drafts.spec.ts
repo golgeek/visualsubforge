@@ -355,3 +355,27 @@ test('strict comparison clears every ignore flag and leaves individual controls 
   await expect(tags).not.toBeChecked();
   await expect(breaks).not.toBeChecked();
 });
+
+test('inclusive statistics keep the full denominator across pages and filters', async ({
+  page,
+}) => {
+  await page.goto(
+    '/tests/frontend/version-comparison/?draftSafety&reviewDrafts&inclusive',
+  );
+  await page.getByRole('button', { name: /compared with/ }).click();
+  const panel = page.getByRole('region', { name: 'Changes', exact: true });
+  await panel.getByText('Comparison options').click();
+  const stats = panel.locator('details');
+  await expect(stats).toContainText('Of 201 original cues');
+  await expect(stats).toContainText(
+    'Including additions · text 101/202 (50.0 %)',
+  );
+  await button(panel, 'Next page').click();
+  await expect(panel.getByRole('article')).toHaveCount(1);
+  await expect(stats).toContainText('total 101/202 (50.0 %)');
+  await panel.getByText('Comparison options').click();
+  await button(panel, 'Text').click();
+  await expect(panel.getByRole('article')).toHaveCount(100);
+  await panel.getByText('Comparison options').click();
+  await expect(stats).toContainText('total 101/202 (50.0 %)');
+});

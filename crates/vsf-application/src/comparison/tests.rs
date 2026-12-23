@@ -1097,3 +1097,45 @@ fn short_rewrite_requires_mutual_isolation_and_majority_overlap() {
         }
     }
 }
+
+#[test]
+fn additions_extend_each_denominator_once_without_changing_original_metrics() {
+    let a = [cue(1, 0, 1000, "One"), cue(2, 2000, 3000, "Two")];
+    let b = [
+        cue(3, 0, 1000, "New"),
+        cue(4, 2000, 3100, "Two"),
+        cue(5, 4000, 5000, "Three"),
+    ];
+    let stats = run(&a, &b, Options::default()).statistics;
+    assert_eq!(
+        (
+            stats.text_percent,
+            stats.timing_percent,
+            stats.total_percent
+        ),
+        (50.0, 50.0, 100.0)
+    );
+    let inc = stats.including_additions.as_ref().unwrap();
+    assert_eq!(
+        (
+            inc.denominator,
+            inc.text_cues,
+            inc.timing_cues,
+            inc.changed_cues
+        ),
+        (3, 2, 2, 3)
+    );
+    assert_eq!(inc.text_percent, 200.0 / 3.0);
+    assert_eq!(inc.timing_percent, 200.0 / 3.0);
+    assert_eq!(inc.total_percent, 100.0);
+    let mut legacy = serde_json::to_value(&stats).unwrap();
+    legacy
+        .as_object_mut()
+        .unwrap()
+        .remove("including_additions");
+    let old: Statistics = serde_json::from_value(legacy).unwrap();
+    assert_eq!(old.text_percent, 50.0);
+    assert!(old.including_additions.is_none());
+    let empty = run(&[], &[], Options::default()).statistics;
+    assert_eq!(empty, Statistics::default());
+}

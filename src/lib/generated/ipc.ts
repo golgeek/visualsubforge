@@ -3109,6 +3109,16 @@ export type visualsubforge_timing_preset_Imported = {
   legacy: visualsubforge_timing_preset_LegacyTiming | null;
 };
 
+export type vsf_application_comparison_InclusiveStatistics = {
+  denominator: number;
+  text_cues: number;
+  timing_cues: number;
+  changed_cues: number;
+  text_percent: number | null;
+  timing_percent: number | null;
+  total_percent: number | null;
+};
+
 export type visualsubforge_plugin_review_Input = {
   feedback: visualsubforge_plugin_review_LiveFeedback | null;
   gesture: visualsubforge_plugin_choices_GestureMode | null;
@@ -4933,7 +4943,7 @@ export type visualsubforge_document_review_ReviewReply_Deserialize = {
   context: visualsubforge_document_review_ReviewSummary_Deserialize | null;
   document: visualsubforge_document_Snapshot_Deserialize | null;
   working: boolean;
-  statistics: vsf_application_comparison_Statistics | null;
+  statistics: vsf_application_comparison_Statistics_Deserialize | null;
   renderingNotice: vsf_application_comparison_rendering_RenderingNotice | null;
   rows: vsf_application_comparison_Change[];
   total: number;
@@ -4955,7 +4965,7 @@ export type visualsubforge_document_review_ReviewReply_Serialize = {
   context: visualsubforge_document_review_ReviewSummary_Serialize | null;
   document: visualsubforge_document_Snapshot_Serialize | null;
   working: boolean;
-  statistics: vsf_application_comparison_Statistics | null;
+  statistics: vsf_application_comparison_Statistics_Serialize | null;
   renderingNotice?: vsf_application_comparison_rendering_RenderingNotice | null;
   rows: vsf_application_comparison_Change[];
   total: number;
@@ -5547,18 +5557,9 @@ export type vsf_application_plugins_SplitPart = 'first' | 'second';
 export type vsf_application_conversion_release_SrtFlavor =
   'extended' | 'basic' | 'plain';
 
-export type vsf_application_comparison_Statistics = {
-  original_cues: number;
-  changes: number;
-  added_cues: number;
-  text_cues: number;
-  timing_cues: number;
-  style_cues: number;
-  changed_cues: number;
-  text_percent: number | null;
-  timing_percent: number | null;
-  total_percent: number | null;
-};
+export type vsf_application_comparison_Statistics =
+  | vsf_application_comparison_Statistics_Serialize
+  | vsf_application_comparison_Statistics_Deserialize;
 
 export type visualsubforge_statistics_StatisticsStartError =
   | { kind: 'documentChanged' }
@@ -5596,6 +5597,36 @@ export type visualsubforge_statistics_StatisticsView_Serialize = {
   summary: vsf_application_quality_statistics_Summary_Serialize | null;
   offset: number;
   findings: visualsubforge_quality_check_FindingView_Serialize[];
+};
+
+export type vsf_application_comparison_Statistics_Deserialize = {
+  original_cues: number;
+  changes: number;
+  added_cues: number;
+  text_cues: number;
+  timing_cues: number;
+  style_cues: number;
+  changed_cues: number;
+  text_percent: number | null;
+  timing_percent: number | null;
+  total_percent: number | null;
+  /**  Absent when the two populations are identical or reading older JSON. */
+  including_additions?: vsf_application_comparison_InclusiveStatistics | null;
+};
+
+export type vsf_application_comparison_Statistics_Serialize = {
+  original_cues: number;
+  changes: number;
+  added_cues: number;
+  text_cues: number;
+  timing_cues: number;
+  style_cues: number;
+  changed_cues: number;
+  text_percent: number | null;
+  timing_percent: number | null;
+  total_percent: number | null;
+  /**  Absent when the two populations are identical or reading older JSON. */
+  including_additions?: vsf_application_comparison_InclusiveStatistics | null;
 };
 
 export type visualsubforge_media_Status =

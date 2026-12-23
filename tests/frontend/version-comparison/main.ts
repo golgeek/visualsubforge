@@ -40,6 +40,7 @@ let starts = 0;
 let queryCount = 0;
 let discussion: ReviewThread | null = null;
 let secondThread: ReviewThread | null = null;
+const inclusive = new URLSearchParams(location.search).has('inclusive');
 const reviewDrafts = new URLSearchParams(location.search).has('reviewDrafts');
 let commentedKey = '';
 function discussionPage() {
@@ -160,6 +161,25 @@ function reply(): ReviewReply {
       text_percent: reviewLayout ? (rows.length ? 80.5 : 0) : 99.5,
       timing_percent: reviewLayout ? (rows.length ? 19.5 : 0) : 0.5,
       total_percent: rows.length ? 100 : 0,
+      ...(inclusive && {
+        original_cues: 201,
+        added_cues: 1,
+        text_cues: 100,
+        timing_cues: 0,
+        changed_cues: 100,
+        text_percent: 10000 / 201,
+        timing_percent: 0,
+        total_percent: 10000 / 201,
+        including_additions: {
+          denominator: 202,
+          text_cues: 101,
+          timing_cues: 1,
+          changed_cues: 101,
+          text_percent: 50,
+          timing_percent: 100 / 202,
+          total_percent: 50,
+        },
+      }),
     },
     rows: structuredClone(rows),
     total: rows.length,
@@ -1599,6 +1619,10 @@ if (safety) {
   if (reviewDrafts) {
     blockMode = false;
     rows = [change(1), change(2), { ...change(3), key: 'change2' }];
+    if (inclusive) {
+      rows = Array.from({ length: 100 }, (_, i) => change(i + 2));
+      rows.push({ ...change(102), kind: 'added', original: [] });
+    }
     if (new URLSearchParams(location.search).has('threads')) {
       const c = rows[0]!;
       commentedKey = c.key;

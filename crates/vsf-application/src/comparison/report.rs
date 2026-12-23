@@ -136,15 +136,49 @@ pub fn html(c: &Comparison, opts: &ReportOptions<'_>, extra: &ExtraSections) -> 
     }
     out.push_str("</ul></header><dl class=\"tiles\" aria-label=\"Summary\">");
     let removed = c.changes.iter().filter(|q| q.kind == Kind::Removed).count();
-    for (label, value) in [
-        (
-            format!("changed cues of {}", s.original_cues),
-            s.changed_cues.to_string(),
-        ),
-        ("text changed".into(), format!("{:.1}%", s.text_percent)),
-        ("timing changed".into(), format!("{:.1}%", s.timing_percent)),
-    ] {
-        let _ = write!(out, "<div><dt>{label}</dt><dd>{value}</dd></div>");
+    let mut tile = |label: &str, count: u32, total: u32, percent: f64| {
+        let _ = write!(
+            out,
+            "<div><dt>{label} · {count} of {total}</dt><dd>{percent:.1}%</dd></div>"
+        );
+    };
+    tile(
+        "Originals changed",
+        s.changed_cues,
+        s.original_cues,
+        s.total_percent,
+    );
+    tile(
+        "Originals with text changes",
+        s.text_cues,
+        s.original_cues,
+        s.text_percent,
+    );
+    tile(
+        "Originals with timing changes",
+        s.timing_cues,
+        s.original_cues,
+        s.timing_percent,
+    );
+    if let Some(i) = &s.including_additions {
+        tile(
+            "Total including additions",
+            i.changed_cues,
+            i.denominator,
+            i.total_percent,
+        );
+        tile(
+            "Text including additions",
+            i.text_cues,
+            i.denominator,
+            i.text_percent,
+        );
+        tile(
+            "Timing including additions",
+            i.timing_cues,
+            i.denominator,
+            i.timing_percent,
+        );
     }
     if s.added_cues != 0 || removed != 0 {
         let _ = write!(

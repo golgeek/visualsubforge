@@ -16,7 +16,16 @@
     "changed_cues": 2,
     "text_percent": 0.0,
     "timing_percent": 100.0,
-    "total_percent": 100.0
+    "total_percent": 100.0,
+    "including_additions": {
+      "denominator": 3,
+      "text_cues": 1,
+      "timing_cues": 3,
+      "changed_cues": 3,
+      "text_percent": 33.333333333333336,
+      "timing_percent": 100.0,
+      "total_percent": 100.0
+    }
   },
   "changes": [
     {

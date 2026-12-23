@@ -152,6 +152,52 @@ pub struct Statistics {
     pub text_percent: f64,
     pub timing_percent: f64,
     pub total_percent: f64,
+    /// Absent when the two populations are identical or reading older JSON.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub including_additions: Option<InclusiveStatistics>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct InclusiveStatistics {
+    pub denominator: u32,
+    pub text_cues: u32,
+    pub timing_cues: u32,
+    pub changed_cues: u32,
+    pub text_percent: f64,
+    pub timing_percent: f64,
+    pub total_percent: f64,
+}
+
+impl Statistics {
+    fn finish(&mut self) {
+        let percent = |count: u32, total: u32| {
+            if total == 0 {
+                0.0
+            } else {
+                100.0 * f64::from(count) / f64::from(total)
+            }
+        };
+        self.text_percent = percent(self.text_cues, self.original_cues);
+        self.timing_percent = percent(self.timing_cues, self.original_cues);
+        self.total_percent = percent(self.changed_cues, self.original_cues);
+        let added = self.added_cues;
+        if added > 0 {
+            let denominator = self.original_cues + added;
+            let text_cues = self.text_cues + added;
+            let timing_cues = self.timing_cues + added;
+            let changed_cues = self.changed_cues + added;
+            self.including_additions = Some(InclusiveStatistics {
+                denominator,
+                text_cues,
+                timing_cues,
+                changed_cues,
+                text_percent: percent(text_cues, denominator),
+                timing_percent: percent(timing_cues, denominator),
+                total_percent: percent(changed_cues, denominator),
+            });
+        }
+    }
 }
 /// Half-open range in Comparison.changes, including unchanged rows in the indexing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -505,12 +551,7 @@ pub fn compare(
             style_changed,
         });
     }
-    if statistics.original_cues > 0 {
-        let denominator = f64::from(statistics.original_cues);
-        statistics.text_percent = 100.0 * f64::from(statistics.text_cues) / denominator;
-        statistics.timing_percent = 100.0 * f64::from(statistics.timing_cues) / denominator;
-        statistics.total_percent = 100.0 * f64::from(statistics.changed_cues) / denominator;
-    }
+    statistics.finish();
     Ok(Comparison {
         schema_version: 2,
         rendering_notice: (original_format != revised_format)
