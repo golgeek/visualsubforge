@@ -611,7 +611,8 @@ async function comparisonWorkflows() {
         header.bottom <= original.getBoundingClientRect().bottom + 1 &&
         original
           .querySelector('.compare .columns')
-          ?.innerText.includes('Revised')
+          ?.innerText.toLowerCase()
+          .includes('revised')
       );
     }),
   );
