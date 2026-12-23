@@ -59,6 +59,14 @@ split/merge detection and highlighting compare individual characters with
 their following combining marks. Korean and other spaced scripts retain the
 existing word boundaries.
 
+After scoring, a short rewrite can still pair inside a remaining unmatched gap.
+Both actual endpoints must differ by less than 200 ms, the overlap must exceed
+half the longer duration, and each cue must be the only start within 200 ms of
+the opposite start. This final pass cannot displace an existing match or
+change the discussion similarity threshold. Older comments on separate removal
+and addition rows retain their one-sided snapshots in detached discussions
+when there is no compatible row.
+
 These constants are implementation policy, not user preferences.
 
 Sparse dynamic programming uses prefix maxima and delayed group publication;

@@ -574,3 +574,29 @@ fn discussion_report_demo() {
         include_str!("../../../../tests/fixtures/comparison/discussion/expected.html")
     );
 }
+
+#[test]
+fn short_rewrite_preserves_legacy_one_sided_discussion_snapshots() {
+    let a = [cue(42, 1000, 1400, "Hello")];
+    let b = [cue(42, 1150, 1550, "Bye")];
+    let mut package = fixture();
+    package.original = Subtitle::capture(
+        "before.srt",
+        Format::Srt,
+        b"42\n00:00:01,000 --> 00:00:01,400\nHello\n",
+    );
+    package.revised = Subtitle::capture(
+        "after.srt",
+        Format::Srt,
+        b"42\n00:00:01,150 --> 00:00:01,550\nBye\n",
+    );
+    package.threads = vec![
+        thread(&compare(&a, &[]).changes[0]),
+        thread(&compare(&[], &b).changes[0]),
+    ];
+    let reopened = read(&package.write().unwrap()).unwrap();
+    let result = compare(&a, &b);
+    assert_eq!(result.changes[0].kind, Kind::TextAndTiming);
+    assert_eq!(positions(&reopened.threads, &result), [None, None]);
+    assert_eq!(reopened.threads, package.threads);
+}

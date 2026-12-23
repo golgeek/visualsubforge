@@ -129,7 +129,7 @@ const choices = [
   { kind: 'saveSubtitles', path: extracted },
   { kind: 'saveSubtitles', path: reviewed },
 ];
-for (const pair of ['chorus', 'ad-break']) {
+for (const pair of ['chorus', 'ad-break', 'short-rewrite']) {
   for (const [side, kind] of [
     ['original', 'reviewOriginal'],
     ['revised', 'reviewRevised'],
@@ -841,5 +841,37 @@ async function comparisonWorkflows() {
   );
   await record(
     'One +30 s ad-break block on the revised timeline; Revert Block cleared all four changes and one Undo restored it',
+  );
+  await openPair('short-rewrite');
+  for (const filter of ['Text', 'Timing']) {
+    await (await panel.$('nav').$('button=' + filter)).click();
+    await until(filter + ' finds one rewritten cue', async () => {
+      const rows = await panel.$$('article');
+      return (
+        rows.length === 1 &&
+        (await rows[0].getText()).match(/\+0\.150 s/g)?.length === 2
+      );
+    });
+  }
+  await (await panel.$('article button.select')).click();
+  await until('rewrite selected', () =>
+    browser.execute(() =>
+      document
+        .querySelector('[aria-label="Original"]')
+        ?.innerText.includes('Hello'),
+    ),
+  );
+  await (await panel.$('article button.revert')).click();
+  await until(
+    'rewrite reverted',
+    async () => (await compared()).statistics.changes === 0,
+  );
+  await click('Undo');
+  await until(
+    'rewrite restored',
+    async () => (await compared()).rows[0]?.kind === 'text_and_timing',
+  );
+  await record(
+    'Short rewrite found by Text and Timing, selected, reverted and restored by Undo',
   );
 }

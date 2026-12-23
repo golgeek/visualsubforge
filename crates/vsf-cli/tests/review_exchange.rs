@@ -199,3 +199,30 @@ fn actor_comparison_reports_either_column_and_ignores_leading_padding() {
         }
     }
 }
+
+#[test]
+fn short_rewrite_has_one_change_and_two_signed_endpoint_deltas() {
+    let dir = tempfile::tempdir().unwrap();
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/comparison/short-rewrite");
+    let output = Command::new(env!("CARGO_BIN_EXE_vsf"))
+        .current_dir(dir.path())
+        .arg("compare")
+        .arg(fixture.join("original.srt"))
+        .arg(fixture.join("revised.srt"))
+        .args(["--json", "--html", "report.html"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["changes"].as_array().unwrap().len(), 1);
+    assert_eq!(json["changes"][0]["kind"], "text_and_timing");
+    let html = fs::read_to_string(dir.path().join("report.html")).unwrap();
+    assert_eq!(html.matches("<article ").count(), 1);
+    assert!(html.contains("in +0.150 s"));
+    assert!(html.contains("out +0.150 s"));
+}

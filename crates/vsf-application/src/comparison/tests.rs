@@ -1059,3 +1059,41 @@ fn identical_files_show_requested_unchanged_rows() {
         }
     }
 }
+
+#[test]
+fn short_rewrite_preserves_one_pair_in_both_directions() {
+    let before = [cue(42, 1000, 1400, "Hello")];
+    let after = [cue(42, 1150, 1550, "Bye")];
+    for (a, b) in [(&before, &after), (&after, &before)] {
+        let result = run(a, b, Options::default());
+        assert_eq!(kinds(&result), [Kind::TextAndTiming]);
+        let change = &result.changes[0];
+        assert!(change.text_changed && change.timing_changed);
+        assert_eq!(result.statistics.changed_cues, 1);
+        assert_eq!(result.statistics.added_cues, 0);
+    }
+}
+
+#[test]
+fn short_rewrite_requires_mutual_isolation_and_majority_overlap() {
+    let a = [cue(1, 1000, 1400, "Hello")];
+    for b in [
+        vec![cue(2, 1150, 1550, "Bye"), cue(3, 1170, 1570, "Bye")],
+        vec![cue(2, 1150, 1550, "Bye"), cue(3, 1150, 1550, "Other")],
+        vec![cue(2, 1199, 1599, "Bye"), cue(3, 820, 1220, "Other")],
+        vec![cue(2, 1200, 1600, "Bye")],
+        vec![cue(2, 1190, 1390, "Bye")],
+        vec![cue(2, 6000, 6400, "Bye")],
+    ] {
+        for (original, revised) in [(&a[..], b.as_slice()), (b.as_slice(), &a[..])] {
+            let result = run(original, revised, Options::default());
+            assert_eq!(result.changes.len(), original.len() + revised.len());
+            assert!(
+                result
+                    .changes
+                    .iter()
+                    .all(|c| matches!(c.kind, Kind::Added | Kind::Removed))
+            );
+        }
+    }
+}
