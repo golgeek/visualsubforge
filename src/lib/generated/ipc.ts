@@ -3210,13 +3210,28 @@ export type visualsubforge_quality_check_IssueIndex = {
   advisories: string[];
 };
 
-export type visualsubforge_document_translation_JobView = {
+export type visualsubforge_document_translation_JobView =
+  | visualsubforge_document_translation_JobView_Serialize
+  | visualsubforge_document_translation_JobView_Deserialize;
+
+export type visualsubforge_document_translation_JobView_Deserialize = {
+  samples: vsf_application_encoding_EncodingSample[] | null;
+  id: number;
+  key: visualsubforge_document_translation_Key;
+  copy: boolean;
+  phase: visualsubforge_document_translation_Phase;
+  reference: visualsubforge_document_translation_ReferenceInfo_Deserialize | null;
+  page: visualsubforge_document_translation_Page | null;
+  error: string | null;
+};
+
+export type visualsubforge_document_translation_JobView_Serialize = {
   samples?: vsf_application_encoding_EncodingSample[] | null;
   id: number;
   key: visualsubforge_document_translation_Key;
   copy: boolean;
   phase: visualsubforge_document_translation_Phase;
-  reference: visualsubforge_document_translation_ReferenceInfo | null;
+  reference: visualsubforge_document_translation_ReferenceInfo_Serialize | null;
   page: visualsubforge_document_translation_Page | null;
   error: string | null;
 };
@@ -4486,7 +4501,20 @@ export type visualsubforge_document_RecoveryStatus_Serialize = {
   error: visualsubforge_recovery_store_RecoveryFailure | null;
 };
 
-export type visualsubforge_document_translation_ReferenceInfo = {
+export type visualsubforge_document_translation_ReferenceInfo =
+  | visualsubforge_document_translation_ReferenceInfo_Serialize
+  | visualsubforge_document_translation_ReferenceInfo_Deserialize;
+
+export type visualsubforge_document_translation_ReferenceInfo_Deserialize = {
+  decoding: vsf_application_encoding_Decoding | null;
+  path: string;
+  format: string;
+  sha256: string;
+  cues: number;
+  offsetMs: number;
+};
+
+export type visualsubforge_document_translation_ReferenceInfo_Serialize = {
   decoding?: vsf_application_encoding_Decoding | null;
   path: string;
   format: string;
@@ -4663,15 +4691,15 @@ export type visualsubforge_document_translation_Reply =
 
 export type visualsubforge_document_translation_Reply_Deserialize = {
   key: visualsubforge_document_translation_Key;
-  context: visualsubforge_document_translation_Summary | null;
-  job: visualsubforge_document_translation_JobView | null;
+  context: visualsubforge_document_translation_Summary_Deserialize | null;
+  job: visualsubforge_document_translation_JobView_Deserialize | null;
   document: visualsubforge_document_Snapshot_Deserialize | null;
 };
 
 export type visualsubforge_document_translation_Reply_Serialize = {
   key: visualsubforge_document_translation_Key;
-  context: visualsubforge_document_translation_Summary | null;
-  job: visualsubforge_document_translation_JobView | null;
+  context: visualsubforge_document_translation_Summary_Serialize | null;
+  job: visualsubforge_document_translation_JobView_Serialize | null;
   document: visualsubforge_document_Snapshot_Serialize | null;
 };
 
@@ -5489,7 +5517,7 @@ export type visualsubforge_document_Snapshot_Deserialize = {
   saveWarning: vsf_application_document_save_SaveWarning | null;
   projectRulesDirty: boolean;
   suggestedSavePath: string | null;
-  translation: visualsubforge_document_translation_Summary | null;
+  translation: visualsubforge_document_translation_Summary_Deserialize | null;
   extractedFrom: vsf_application_subtitle_extraction_Provenance | null;
   review: visualsubforge_document_review_ReviewSummary_Deserialize | null;
   format: visualsubforge_document_FormatView | null;
@@ -5511,7 +5539,7 @@ export type visualsubforge_document_Snapshot_Serialize = {
   saveWarning?: vsf_application_document_save_SaveWarning | null;
   projectRulesDirty?: boolean;
   suggestedSavePath?: string | null;
-  translation?: visualsubforge_document_translation_Summary | null;
+  translation?: visualsubforge_document_translation_Summary_Serialize | null;
   extractedFrom?: vsf_application_subtitle_extraction_Provenance | null;
   review?: visualsubforge_document_review_ReviewSummary_Serialize | null;
   format?: visualsubforge_document_FormatView | null;
@@ -5756,15 +5784,19 @@ export type visualsubforge_project_SubtitleReference = {
   differentMedia: boolean;
 };
 
-export type visualsubforge_document_translation_Summary = {
-  epoch: number;
-  dirty: boolean;
-  reference: visualsubforge_document_translation_ReferenceInfo | null;
-};
+export type visualsubforge_document_translation_Summary =
+  | visualsubforge_document_translation_Summary_Serialize
+  | visualsubforge_document_translation_Summary_Deserialize;
 
 export type vsf_application_quality_statistics_Summary =
   | vsf_application_quality_statistics_Summary_Serialize
   | vsf_application_quality_statistics_Summary_Deserialize;
+
+export type visualsubforge_document_translation_Summary_Deserialize = {
+  epoch: number;
+  dirty: boolean;
+  reference: visualsubforge_document_translation_ReferenceInfo_Deserialize | null;
+};
 
 export type vsf_application_quality_statistics_Summary_Deserialize = {
   schemaVersion: number;
@@ -5802,6 +5834,12 @@ export type vsf_application_quality_statistics_Summary_Deserialize = {
   violations: number;
   advisories: number;
   rules: vsf_application_quality_statistics_RuleCount[];
+};
+
+export type visualsubforge_document_translation_Summary_Serialize = {
+  epoch: number;
+  dirty: boolean;
+  reference: visualsubforge_document_translation_ReferenceInfo_Serialize | null;
 };
 
 export type vsf_application_quality_statistics_Summary_Serialize = {
