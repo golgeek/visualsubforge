@@ -13,7 +13,26 @@ use std::{
     thread::JoinHandle,
 };
 use vsf_application::comparison as engine;
+use vsf_application::encoding::{self, Codec, EncodingSample};
 use vsf_application::review_package;
+
+#[derive(Serialize, specta::Type)]
+struct EncodingPreview {
+    sha256: String,
+    codec: Codec,
+    samples: Vec<EncodingSample>,
+}
+
+impl EncodingPreview {
+    fn for_file(file: &ReferenceFile) -> Option<Self> {
+        let reference = &file.reference;
+        reference.decoding().guessed().then(|| Self {
+            sha256: reference.fingerprint().to_owned(),
+            codec: reference.decoding().codec,
+            samples: encoding::samples(reference.original_bytes()),
+        })
+    }
+}
 
 #[derive(Debug, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -236,6 +255,8 @@ pub enum ReviewAction {
     },
     Attach {
         #[serde(default)]
+        encoding: Option<codecs::SourceEncoding>,
+        #[serde(default)]
         discard: bool,
         key: ReviewKey,
         path: String,
@@ -299,6 +320,10 @@ pub struct ReviewReply {
     #[serde(skip_serializing_if = "Option::is_none")]
     position: Option<u32>,
     error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    original_encoding: Option<EncodingPreview>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    revised_encoding: Option<EncodingPreview>,
     #[serde(skip_serializing_if = "Option::is_none")]
     same_original: Option<bool>,
     newer_original: Option<bool>,
@@ -516,6 +541,8 @@ impl Store {
             total: 0,
             position: None,
             error: None,
+            original_encoding: None,
+            revised_encoding: None,
             same_original: None,
             newer_original: None,
         };
@@ -614,6 +641,7 @@ impl Documents {
     fn load_review_original(
         &self,
         path: &Path,
+        encoding: Option<&codecs::SourceEncoding>,
     ) -> std::result::Result<ReferenceFile, ReviewFailure> {
         let canonical = path
             .canonicalize()
@@ -641,7 +669,11 @@ impl Documents {
             .loaded
             .as_ref()
             .and_then(Loaded::project_encoding);
-        ReferenceFile::load_with(path, choice.as_ref(), || Ok(())).map_err(ReviewFailure::Detail)
+        let file = ReferenceFile::load_with(path, encoding.or(choice.as_ref()), || Ok(()))?;
+        if encoding.is_some_and(|choice| !choice.matches(file.reference.original_bytes())) {
+            return Err(ReviewFailure::File(ReviewFileFailure::OriginalChanged));
+        }
+        Ok(file)
     }
     pub(crate) fn review_action(
         &self,
@@ -691,11 +723,15 @@ impl Documents {
             {
                 return Err(ReviewFailure::File(ReviewFileFailure::SameFile));
             }
-            let original = self.load_review_original(Path::new(original))?;
+            let original = self.load_review_original(Path::new(original), None)?;
             let revised = revised
                 .as_ref()
                 .map(|path| ReferenceFile::load(Path::new(path), || Ok(())))
                 .transpose()?;
+            // Sample before locking the document. The selected codec is bound to
+            // these exact bytes when the user confirms the preview.
+            let original_encoding = EncodingPreview::for_file(&original);
+            let revised_encoding = revised.as_ref().and_then(EncodingPreview::for_file);
             let modified =
                 |file: &ReferenceFile| std::fs::metadata(&file.origin.path).ok()?.modified().ok();
             let newer = revised
@@ -709,6 +745,8 @@ impl Documents {
                     .as_ref()
                     .is_some_and(|l| l.review.same_original(&original)),
             );
+            reply.original_encoding = original_encoding;
+            reply.revised_encoding = revised_encoding;
             reply.newer_original = newer;
             return Ok(reply);
         }
@@ -788,14 +826,20 @@ impl Documents {
                 .map_err(ReviewFailure::Detail);
         }
         // File preparation runs outside Store. Adoption rechecks all identities.
-        if let ReviewAction::Attach { key, path, discard } = action {
+        if let ReviewAction::Attach {
+            key,
+            path,
+            discard,
+            encoding,
+        } = action
+        {
             {
                 self.0
                     .lock()
                     .map_err(|_| "Document unavailable")?
                     .check_review_key(key)?;
             }
-            let original = self.load_review_original(Path::new(&path))?;
+            let original = self.load_review_original(Path::new(&path), encoding.as_ref())?;
             let mut store = self.0.lock().map_err(|_| "Document unavailable")?;
             store.check_review_key(key)?;
             let loaded = store.loaded_mut()?;

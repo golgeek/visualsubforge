@@ -169,7 +169,10 @@
   import type {
     ExchangeAnswer,
     ExchangePrompt,
+    ReviewEncodingAnswer,
+    ReviewEncodingPrompt,
   } from './lib/review/review-session.svelte';
+  import ReviewEncodingDialog from './lib/review/ReviewEncodingDialog.svelte';
   import SwapDialog from './lib/review/SwapDialog.svelte';
   import SaveReviewDialog from './lib/review/SaveReviewDialog.svelte';
 
@@ -279,6 +282,7 @@
       projectReferenceDecision.occluding ||
       exchangeDecision.occluding ||
       reviewDecision.occluding ||
+      reviewEncodingDecision.occluding ||
       reviewProjectDecision.occluding
     );
   }
@@ -406,6 +410,13 @@
 
   // Timeline and cue interactions, then their mutual connections.
 
+  const reviewEncodingDecision = disposeWithComponent(
+    new WorkspaceDecision<ReviewEncodingAnswer, ReviewEncodingPrompt>(
+      null,
+      workspace,
+      decisionEffects(media, videoOccluded),
+    ),
+  );
   const reviewDecision = disposeWithComponent(
     new WorkspaceDecision<'swap' | 'keep' | 'cancel', string>(
       'cancel',
@@ -746,6 +757,7 @@
   };
   review.goToTime = (startMs) =>
     timeline.frameCue({ id: 0, startMs, endMs: startMs + 1, text: '' });
+  review.decideEncoding = (prompt) => reviewEncodingDecision.request(prompt);
   review.decideExchange = (prompt) => exchangeDecision.request(prompt);
   review.replaceSubtitle = (action, path, protect) =>
     projects.replaceSubtitle(action, path, null, protect);
@@ -1499,6 +1511,7 @@
       projectReferenceDecision.active ||
       exchangeDecision.active ||
       reviewDecision.active ||
+      reviewEncodingDecision.active ||
       reviewProjectDecision.active ||
       workspaceModal.active,
     run,
@@ -2267,6 +2280,14 @@
     prompt={exchangeDecision.payload}
     onchoose={(answer) => void exchangeDecision.answer(answer)}
   />{/if}
+{#if reviewEncodingDecision.visible && reviewEncodingDecision.payload}
+  {#key reviewEncodingDecision.payload.path}
+    <ReviewEncodingDialog
+      prompt={reviewEncodingDecision.payload}
+      onchoose={(answer) => void reviewEncodingDecision.answer(answer)}
+    />
+  {/key}
+{/if}
 {#if reviewDecision.visible && reviewDecision.payload}<SwapDialog
     path={reviewDecision.payload}
     onchoose={(choice) => void reviewDecision.answer(choice)}

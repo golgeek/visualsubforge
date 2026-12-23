@@ -1941,6 +1941,7 @@ export type vsf_application_encoding_Codec =
   | 'windows-1250'
   | 'windows-1251'
   | 'windows-1252'
+  | 'iso-8859-15'
   | 'cp932';
 
 export type visualsubforge_preferences_layout_columns_Column = {
@@ -2568,6 +2569,12 @@ export type vsf_application_quality_timing_fix_effects_EffectSegment = {
 
 export type visualsubforge_document_codecs_EncodingChange =
   | {
+      kind: 'review';
+      path: string;
+      discard: boolean;
+      encoding: visualsubforge_document_codecs_SourceEncoding;
+    }
+  | {
       kind: 'project';
       path: string;
       discard: boolean;
@@ -2580,6 +2587,12 @@ export type visualsubforge_document_codecs_EncodingChange =
       backup: string | null;
     }
   | { kind: 'utf8Copy'; path: string };
+
+export type visualsubforge_document_review_EncodingPreview = {
+  sha256: string;
+  codec: vsf_application_encoding_Codec;
+  samples: vsf_application_encoding_EncodingSample[];
+};
 
 export type vsf_application_encoding_EncodingSample = {
   codec: vsf_application_encoding_Codec;
@@ -4804,6 +4817,7 @@ export type visualsubforge_document_review_ReviewAction =
   | { kind: 'inspect'; original: string; revised: string | null }
   | {
       kind: 'attach';
+      encoding?: visualsubforge_document_codecs_SourceEncoding | null;
       discard?: boolean;
       key: visualsubforge_document_review_ReviewKey;
       path: string;
@@ -4949,6 +4963,8 @@ export type visualsubforge_document_review_ReviewReply_Deserialize = {
   total: number;
   position: number | null;
   error: string | null;
+  originalEncoding: visualsubforge_document_review_EncodingPreview | null;
+  revisedEncoding: visualsubforge_document_review_EncodingPreview | null;
   sameOriginal: boolean | null;
   newerOriginal: boolean | null;
 };
@@ -4971,6 +4987,8 @@ export type visualsubforge_document_review_ReviewReply_Serialize = {
   total: number;
   position?: number | null;
   error: string | null;
+  originalEncoding?: visualsubforge_document_review_EncodingPreview | null;
+  revisedEncoding?: visualsubforge_document_review_EncodingPreview | null;
   sameOriginal?: boolean | null;
   newerOriginal: boolean | null;
 };

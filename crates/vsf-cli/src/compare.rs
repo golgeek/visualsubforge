@@ -2,6 +2,7 @@ use crate::args::Compare;
 use std::io::Write;
 use vsf_application::{
     comparison::{self, Options, ReportOptions},
+    encoding::Codec,
     resync::Cancellation,
     review_package::{Package, Subtitle, sections},
     subtitle_file,
@@ -24,14 +25,25 @@ pub fn run(args: Compare, cancel: &Cancellation) -> Result<u8, (u8, String)> {
     {
         return Err((2, "Choose distinct package and HTML output names".into()));
     }
-    let read = |p: &std::path::Path| {
+    let read = |p: &std::path::Path, codec: Option<Codec>| {
         let bytes = super::read_subtitle_input(p)?;
-        let parsed = subtitle_file::parse_document(&bytes, p.extension().and_then(|s| s.to_str()))
-            .map_err(|e| (2, e))?;
+        let extension = p.extension().and_then(|s| s.to_str());
+        // Keep unattended comparisons deterministic. Legacy encodings require
+        // an explicit choice and UTF-16 needs a BOM for portable attachments.
+        let utf16 = bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]);
+        if !utf16 && matches!(codec, Some(Codec::Utf16Le | Codec::Utf16Be)) {
+            return Err((
+                2,
+                "UTF-16 comparison inputs require a byte order mark".to_owned(),
+            ));
+        }
+        let choice = codec.or_else(|| (!utf16).then_some(Codec::Utf8));
+        let (parsed, _) = subtitle_file::import_document(&bytes, extension, choice)
+            .map_err(|e| (2, format!("{}: {e}", p.display())))?;
         Ok::<_, (u8, String)>((parsed, bytes))
     };
-    let (a, a_bytes) = read(&args.original)?;
-    let (b, b_bytes) = read(&args.revised)?;
+    let (a, a_bytes) = read(&args.original, args.original_encoding)?;
+    let (b, b_bytes) = read(&args.revised, args.revised_encoding)?;
     let mut options = Options::for_format(a.source.format());
     if args.strict {
         options.tolerance_ms = 0;
@@ -64,7 +76,8 @@ pub fn run(args: Compare, cancel: &Cancellation) -> Result<u8, (u8, String)> {
                 .to_string_lossy(),
             a.source.format(),
             &a_bytes,
-        ),
+        )
+        .with_codec(args.original_encoding),
         revised: Subtitle::capture(
             &args
                 .revised
@@ -73,7 +86,8 @@ pub fn run(args: Compare, cancel: &Cancellation) -> Result<u8, (u8, String)> {
                 .to_string_lossy(),
             b.source.format(),
             &b_bytes,
-        ),
+        )
+        .with_codec(args.revised_encoding),
         options: result.options.clone(),
         threads: vec![],
     });

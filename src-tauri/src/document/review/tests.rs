@@ -28,6 +28,7 @@ fn fixture() -> (tempfile::TempDir, Documents, PathBuf, PathBuf) {
 }
 fn attach(d: &Documents, p: &Path) {
     d.review_action(ReviewAction::Attach {
+        encoding: None,
         discard: false,
         key: key(d),
         path: p.to_string_lossy().into(),
@@ -1225,6 +1226,7 @@ fn replacing_or_ending_review_requires_current_discard_consent() {
     fs::write(&other, ORIGINAL).unwrap();
     let replace = |path: &Path, key, discard| {
         d.review_action(ReviewAction::Attach {
+            encoding: None,
             key,
             discard,
             path: path.to_string_lossy().into(),
@@ -2053,4 +2055,84 @@ fn confirmed_legacy_copy_and_package_keep_bytes_and_reading() {
     }
     assert_eq!(fs::read(source).unwrap(), bytes);
     d.shutdown_quality().unwrap();
+}
+
+#[test]
+fn legacy_review_preview_binds_each_choice_to_its_file() {
+    let (dir, docs, original, working) = fixture();
+    let line = ORIGINAL.replace("Original", "Café 10€");
+    let left = Codec::Latin9.encode(&line).unwrap();
+    let right = Codec::Western.encode(&line).unwrap();
+    fs::write(&original, &left).unwrap();
+    fs::write(&working, &right).unwrap();
+    let preview = docs
+        .review_action(ReviewAction::Inspect {
+            original: original.display().to_string(),
+            revised: Some(working.display().to_string()),
+        })
+        .unwrap();
+    let choose =
+        |preview: EncodingPreview, codec| {
+            assert!(preview.samples.iter().any(|sample| sample.codec == codec
+                && sample.lines.iter().any(|line| line == "Café 10€")));
+            serde_json::from_value::<codecs::SourceEncoding>(
+                serde_json::json!({"sha256":preview.sha256, "codec":codec}),
+            )
+            .unwrap()
+        };
+    let a = choose(preview.original_encoding.unwrap(), Codec::Latin9);
+    let b = choose(preview.revised_encoding.unwrap(), Codec::Western);
+    let open = |encoding| super::super::Action::ChangeEncoding {
+        change: codecs::EncodingChange::Review {
+            path: working.display().to_string(),
+            discard: true,
+            encoding,
+        },
+    };
+    let before = snapshot(&docs);
+    assert!(
+        docs.apply(open(a.clone()), before.generation, before.revision)
+            .is_err()
+    );
+    assert_eq!(snapshot(&docs).generation, before.generation);
+    let loaded = action(&docs, open(b));
+    assert_eq!(loaded.cues[0].text, "Café 10€");
+    let attach = || ReviewAction::Attach {
+        encoding: Some(a.clone()),
+        path: original.display().to_string(),
+        discard: false,
+        key: key(&docs),
+    };
+    fs::write(&original, &right).unwrap();
+    assert!(docs.review_action(attach()).is_err());
+    fs::write(&original, &left).unwrap();
+    docs.review_action(attach()).unwrap();
+    assert_eq!(ready(&docs).statistics.unwrap().changes, 0);
+    let review = docs
+        .0
+        .lock()
+        .unwrap()
+        .loaded
+        .as_ref()
+        .unwrap()
+        .review
+        .clone();
+    let description = review.project_description(dir.path()).unwrap().unwrap();
+    let project = description
+        .load(dir.path(), &translation::ReferenceOverride::default())
+        .ok()
+        .unwrap();
+    let stored = review.stored().unwrap().unwrap();
+    let recovered = serde_json::from_slice::<Stored>(&serde_json::to_vec(&stored).unwrap())
+        .unwrap()
+        .restore()
+        .unwrap();
+    for context in [project, recovered] {
+        let file = context.reference.reference.unwrap();
+        assert_eq!(file.reference.legacy_codec(), Some(Codec::Latin9));
+        assert_eq!(file.reference.original_bytes(), left);
+        assert_eq!(file.reference.cues()[0].text(), "Café 10€");
+    }
+    assert_eq!(fs::read(original).unwrap(), left);
+    assert_eq!(fs::read(working).unwrap(), right);
 }

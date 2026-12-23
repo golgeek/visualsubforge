@@ -192,7 +192,7 @@ fn parse_review_id(text: &str) -> Result<String, String> {
     after_help = "Use vsf-default, an SW pack ID (sw{2,3,4}-{uk,us}-{fr,en}-subset, e.g. sw4-us-fr-subset), or a version-2 .vsfpreset path.\nSW profiles report partial coverage. The old sw3-uk-vo-subset ID selects sw3-uk-en-subset.\nNo media tools, GUI, or desktop settings are required. Input files are never modified.\nExit codes: 0 no findings and complete coverage, 1 findings, 2 invalid input/limit, 3 incomplete coverage (possibly with findings), 5 IO, 130 cancelled."
 )]
 pub struct Check {
-    /// Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252 or cp932.
+    /// Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252, iso-8859-15 or cp932.
     #[arg(long, value_name = "CODEC")]
     pub encoding: Option<vsf_application::encoding::Codec>,
     /// SRT, ASS, SSA or WebVTT to check.
@@ -247,7 +247,7 @@ pub struct Resync {
     after_help = "Scope uses one-based source cue positions, not SRT labels. Metrics keep full-document reading context.\nExcluded/unavailable values have explicit counts and denominators. No media decoding or desktop settings.\nExit codes: 0 report with complete quality coverage, 3 partial coverage, 2 invalid input/limit, 5 IO, 130 cancelled. Findings do not change these codes."
 )]
 pub struct Stats {
-    /// Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252 or cp932.
+    /// Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252, iso-8859-15 or cp932.
     #[arg(long, value_name = "CODEC")]
     pub encoding: Option<vsf_application::encoding::Codec>,
     /// SRT, ASS, SSA or WebVTT to summarize.
@@ -287,6 +287,12 @@ pub struct Extract {
 
 #[derive(Args)]
 pub struct Compare {
+    /// Decode the original using this codec (for example windows-1252 or iso-8859-15).
+    #[arg(long, value_name = "CODEC")]
+    pub original_encoding: Option<vsf_application::encoding::Codec>,
+    /// Decode the revised file independently from the original.
+    #[arg(long, value_name = "CODEC")]
+    pub revised_encoding: Option<vsf_application::encoding::Codec>,
     /// UTC offset in minutes for report dates (default UTC).
     #[arg(long,default_value_t=0,allow_hyphen_values=true,value_parser=clap::value_parser!(i16).range(-1439..=1439))]
     pub utc_offset: i16,

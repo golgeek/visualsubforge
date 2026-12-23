@@ -13,6 +13,7 @@ import {
 } from './presentation';
 import {
   type CommentEdit,
+  type Codec,
   type ReviewThread,
   chooseFile,
   reviewAction,
@@ -34,6 +35,12 @@ function sameRestriction(a: PackageInspection, b: PackageInspection) {
     left?.canConvert === right?.canConvert
   );
 }
+export type ReviewEncodingPrompt = {
+  path: string;
+  side: 'original' | 'revised';
+  preview: NonNullable<ReviewReply['originalEncoding']>;
+};
+export type ReviewEncodingAnswer = { codec: Codec; sha256: string } | null;
 export type ExchangePrompt =
   | {
       kind: 'package' | 'report';
@@ -669,6 +676,9 @@ export class ReviewSession {
       ),
     );
   }
+  decideEncoding: (
+    prompt: ReviewEncodingPrompt,
+  ) => Promise<ReviewEncodingAnswer> = async () => null;
   decideExchange: (prompt: ExchangePrompt) => Promise<ExchangeAnswer> =
     async () => 'cancel';
   async exportReport(kind: 'report' | 'package' = 'report') {
@@ -1017,19 +1027,47 @@ export class ReviewSession {
           revised,
         });
         if (!this.alive) return;
+        let originalPreview = inspect.originalEncoding;
+        let revisedPreview = inspect.revisedEncoding;
         let replace = operation === 'compareFiles';
         if (inspect.newerOriginal && revised) {
           const choice = await this.decideSwap(original);
           if (!this.alive || choice === 'cancel') return;
           if (choice === 'swap') {
             [original, revised] = [revised, original];
+            [originalPreview, revisedPreview] = [
+              revisedPreview,
+              originalPreview,
+            ];
             replace = true;
           }
+        }
+        let originalEncoding: ReviewEncodingAnswer = null;
+        let revisedEncoding: ReviewEncodingAnswer = null;
+        if (originalPreview) {
+          originalEncoding = await this.decideEncoding({
+            path: original,
+            side: 'original',
+            preview: originalPreview,
+          });
+          if (!this.alive || !originalEncoding) return;
+        }
+        // Compare with Original keeps the accepted working document, including
+        // unsaved edits and its existing decoding choice.
+        if (replace && revised && revisedPreview) {
+          revisedEncoding = await this.decideEncoding({
+            path: revised,
+            side: 'revised',
+            preview: revisedPreview,
+          });
+          if (!this.alive || !revisedEncoding) return;
         }
         const consent = () =>
           this.confirmReplacement(
             inspect.key,
-            !replace && !!inspect.sameOriginal,
+            !replace &&
+              !!inspect.sameOriginal &&
+              originalEncoding?.codec === originalPreview?.codec,
             replace,
           );
         let attachConsent;
@@ -1044,11 +1082,23 @@ export class ReviewSession {
           )
             return;
           if (
-            !(await this.subtitles.command({
-              kind: 'open',
-              path: revised,
-              discard: true,
-            }))
+            !(await this.subtitles.command(
+              revisedEncoding
+                ? {
+                    kind: 'changeEncoding',
+                    change: {
+                      kind: 'review',
+                      path: revised,
+                      discard: true,
+                      encoding: revisedEncoding,
+                    },
+                  }
+                : {
+                    kind: 'open',
+                    path: revised,
+                    discard: true,
+                  },
+            ))
           )
             return;
           attachConsent = { key: this.key(), discard: false };
@@ -1058,7 +1108,12 @@ export class ReviewSession {
         }
         try {
           await this.subtitles.changeReview(
-            { kind: 'attach', path: original, ...attachConsent },
+            {
+              kind: 'attach',
+              path: original,
+              ...(originalEncoding && { encoding: originalEncoding }),
+              ...attachConsent,
+            },
             this.subtitles.snapshot,
           );
         } finally {

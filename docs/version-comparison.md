@@ -8,7 +8,27 @@ original to the ordinary editable document.
 vsf compare original.srt revised.srt --json --html comparison.html
 ```
 
-Inputs use the existing bounded UTF-8 SRT, WebVTT, ASS and SSA parsers. Exit 0
+The CLI accepts UTF-8 SRT, WebVTT, ASS and SSA. Except for WebVTT, it also
+accepts BOM-marked UTF-16 and explicit legacy encodings. Choose each side
+independently, for example
+
+```sh
+vsf compare original.srt revised.srt --original-encoding iso-8859-15 --revised-encoding windows-1252 --json
+```
+
+Other legacy choices are windows-1250, windows-1251 and cp932. Omit a flag
+for a Unicode input. A conflicting BOM or invalid byte sequence fails before
+publication. Comparison uses decoded text. Review packages and embedded reports
+retain original bytes, fingerprints and legacy encoding choices.
+
+In **Compare Files**, check the preview of each detected legacy file after
+choosing the order. Inspect accents and currency symbols, select the correct
+reading and choose **Use this encoding**. For **Compare with Original**, the
+working document keeps its current reading and edits. Cancel at a preview to
+keep the current review. If the file changes before confirmation, select it
+again. If an edit cannot be represented when saving, save a UTF-8 copy.
+
+Exit 0
 means compared, including files with changes; 2 means invalid input/comparison
 limit, 5 means IO failure, 130 means cancellation. HTML publication is atomic to
 a new path. When both package and HTML are requested, compare checks both paths
@@ -42,7 +62,7 @@ and WebVTT stay literal, including when the other side is ASS or SSA.
 For a desktop regression check, use a desktop-test build with FFmpeg on PATH
 and run `node tests/desktop/version-comparison.mjs --binary target/debug/visualsubforge --detection`.
 This exercises short rewrites, both filters, Revert and Undo, strict options
-and project reopen. See the [desktop prerequisites](../tests/desktop/README.md).
+and project reopen. Run the same command with `--legacy` in place of `--detection` for independent encoding choices, cancellation and project reopen. See the [desktop prerequisites](../tests/desktop/README.md).
 
 ## Alignment and output
 

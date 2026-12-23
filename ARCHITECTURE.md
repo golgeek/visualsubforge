@@ -1550,6 +1550,11 @@ results. Discussion-only epochs retain the comparison. A change in the ordered t
 replies. Shutdown cancels and joins outside Store. Start Review invalidates document workers when it installs the reviewed copy and advances the generation. Rust checks format equality before reverting cues or adopting a package revision into the existing editor. The review summary and package inspection return the two format labels and whether conversion is available when the formats differ. The webview localizes the restriction, rendering categories and comparisons of the original and revised reading speed ratings. Rust supplies ratings in cue order, including null for unrated cues. Rust checks the formats again on import. Start Review preserves the
 translation slot and any existing comparison base while publishing a new copy.
 
+Review inspection generates bounded decoding samples for guessed legacy files
+outside Store. The WebView keeps each choice with its file when swapping sides.
+Rust checks the selected codec against the previewed byte digest on open or
+attachment. Comparing against an open document retains its accepted decoding.
+
 Project v4 captures the review struct and validates expected original identity
 before replacement, with explicit relocation/end handling. Publication captures
 both contexts under the existing document-to-project lock order; attachment checks

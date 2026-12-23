@@ -20,6 +20,7 @@ import { installEditorInput, commitCue } from './editor-input.mjs';
 const { values } = parseArgs({
   options: {
     binary: { type: 'string' },
+    legacy: { type: 'boolean', default: false },
     detection: { type: 'boolean', default: false },
     packages: { type: 'boolean', default: false },
     removals: { type: 'string' },
@@ -30,7 +31,7 @@ const { values } = parseArgs({
 });
 assert(
   values.binary,
-  '--binary must name an isolated desktop-e2e release build',
+  '--binary must name an isolated desktop-e2e build',
 );
 const binary = resolve(values.binary);
 await mkdir(values.root ?? 'test-results', { recursive: true });
@@ -163,6 +164,28 @@ if (values.detection) {
     { kind: 'project', path: project },
   );
 }
+const legacyBytes = (amount, euro) =>
+  Buffer.from(
+    `1\n00:00:01,000 --> 00:00:04,000\nCafé ${amount}${euro}\n`,
+    'latin1',
+  );
+if (values.legacy) {
+  assert(
+    !values.detection && !values.packages && values.removals === undefined,
+  );
+  await writeFile(original, legacyBytes(10, '\xa4'));
+  await writeFile(copy, legacyBytes(20, '\xa4'));
+  await writeFile(revised, legacyBytes(10, '\x80'));
+  choices.splice(
+    0,
+    choices.length,
+    { kind: 'reviewOriginal', path: original },
+    { kind: 'reviewRevised', path: revised },
+    { kind: 'project', path: project },
+    { kind: 'reviewOriginal', path: copy },
+    { kind: 'reviewOriginal', path: copy },
+  );
+}
 const removalCount =
   values.removals === undefined ? null : Number(values.removals);
 if (removalCount !== null) {
@@ -205,7 +228,7 @@ const receipt = {
   steps: [],
   status: 'running',
   scope:
-    'Real release WebView/Rust/files; supplied chooser results and DOM input. Generated media only.',
+    'Real desktop WebView/Rust/files; supplied chooser results and DOM input. Generated media only.',
 };
 const save = () =>
   writeFile(
@@ -341,6 +364,8 @@ try {
       record,
       count: removalCount,
     });
+  } else if (values.legacy) {
+    await legacyWorkflow();
   } else if (values.detection) {
     await detectionWorkflow();
   } else {
@@ -866,6 +891,87 @@ async function comparisonWorkflows() {
   );
   await openPair('short-rewrite');
   await checkShortRewrite(panel);
+}
+
+async function legacyWorkflow() {
+  async function choose(side, codec, sample, cancel = false) {
+    const selector =
+      'dialog[open] select[aria-label="Check ' + side + ' encoding"]';
+    await until(side + ' encoding choice', () =>
+      browser.execute(
+        (selector, codec) => {
+          const input = document.querySelector(selector);
+          if (!input) return false;
+          input.value = codec;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          return true;
+        },
+        selector,
+        codec,
+      ),
+    );
+    await until('preview ' + sample, () =>
+      browser.execute(
+        (text) =>
+          document
+            .querySelector('dialog[open] pre')
+            ?.textContent.includes(text),
+        sample,
+      ),
+    );
+    await (
+      await browser
+        .$('dialog[open]')
+        .$('button=' + (cancel ? 'Cancel' : 'Use this encoding'))
+    ).click();
+  }
+  await menu('compareFiles');
+  await choose('original', 'iso-8859-15', 'Café 10€');
+  await choose('revised', 'windows-1252', 'Café 10€');
+  await until(
+    'attached original',
+    async () => (await status()).review?.path === original,
+  );
+  assert.equal((await compared()).statistics.changes, 0);
+  const before = await status();
+  assert.equal(before.decoding.codec, 'windows-1252');
+  await menu('saveProject');
+  await submitCreateProject(browser, project);
+  await until('saved project', async () => !(await status()).review?.dirty);
+  await menu('openProject');
+  await until('reopened legacy project', async () => {
+    const current = await status();
+    return (
+      current.generation !== before.generation &&
+      current.review?.path === original
+    );
+  });
+  assert.equal((await compared()).statistics.changes, 0);
+  const reopened = await status();
+  assert.equal(reopened.decoding.codec, before.decoding.codec);
+  await record(
+    'Independent Latin-9 and Windows-1252 choices compare equal through project reopen',
+  );
+  await menu('compareOriginal');
+  await choose('original', 'iso-8859-15', 'Café 20€', true);
+  await ready();
+  assert.deepEqual((await status()).review, reopened.review);
+  await menu('compareOriginal');
+  await choose('original', 'iso-8859-15', 'Café 20€');
+  await until(
+    'attached other original',
+    async () => (await status()).review?.path === copy,
+  );
+  assert.deepEqual(
+    (await compared()).rows.map((row) => row.kind),
+    ['text'],
+  );
+  assert.deepEqual((await status()).cues, reopened.cues);
+  assert.deepEqual(await readFile(original), legacyBytes(10, '\xa4'));
+  assert.deepEqual(await readFile(revised), legacyBytes(10, '\x80'));
+  await record(
+    'Cancel preserves review. Compare with Original changes only the reference and finds one edit',
+  );
 }
 
 async function detectionWorkflow() {
