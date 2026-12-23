@@ -29,7 +29,7 @@ jobs:
       - uses: ./.github/actions/install-apt
         timeout-minutes: 10
         with:
-          packages: libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus python3-gi ffmpeg fonts-noto-cjk libepoxy-dev libmpv-dev libgl1-mesa-dri mesa-utils x11-utils python3-numpy pulseaudio pulseaudio-utils patchelf
+          packages: libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus python3-gi ffmpeg fonts-noto-cjk libepoxy-dev libmpv-dev libgl1-mesa-dri mesa-utils x11-utils python3-pil python3-numpy pulseaudio pulseaudio-utils patchelf
       - run: rustup show
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -72,7 +72,10 @@ jobs:
           xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' dbus-run-session -- bash -ec '
             { glxinfo -B; xdpyinfo | grep resolution; locale; fc-match sans-serif; fc-match :lang=ja; ffmpeg -version; } > test-results/display.txt
             npm run test:desktop -- --station'
+      - name: Compare native sign, motion, mask and lyric pixels
+        run: /usr/bin/python3 tests/native/station/verify_frames.py test-results/desktop-*/station.json
       - name: Verify captured syllable pulses in the editor stream
+        if: ${{ !cancelled() && steps.playback.outcome == 'success' }}
         run: /usr/bin/python3 tests/native/station/verify_audio.py test-results/desktop-*/station.f32
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

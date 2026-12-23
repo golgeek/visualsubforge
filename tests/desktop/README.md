@@ -696,8 +696,13 @@ Inspect the `station-linux-<commit>-<attempt>` artifact within 14 days.
   motion at 606/657/708 and lyrics at 780/810/855/899. The report pairs
   requested frames with the current document generation and revision,
   measured seek offsets and observed playback across the 13–15 second loop.
+- `station.frames.json` compares the native video region in X11 captures.
+  It checks the word-only change, relative position, unchanged surrounding
+  picture after Cancel and Undo, mask, motion, cuts and lyric color progression.
+  To replay it install Pillow and NumPy, then run
+  `python3 tests/native/station/verify_frames.py <evidence>/station.json`.
 - `station.audio.json` measures both channels of the isolated editor stream
-  on a PulseAudio null sink. The 880 Hz pulses should be 500, 1500 and
+  on a PulseAudio null sink after a half-second silent lead-in. The 880 Hz pulses should be 500, 1500 and
   500 ms apart across one loop and the start of the next. The diagnostic
   allows a frame of peak jitter. This does not measure speaker latency.
   For this check on Linux, set `VSF_PROCESS_AUDIO_CAPTURE` to the absolute

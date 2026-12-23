@@ -316,10 +316,13 @@ export async function stationWorkflow({
     segments.map((s) => s.cs),
     [50, 150],
   );
-  await act({ kind: 'seek', seconds: 13 });
-  await until('lyric start', async () => {
+  // Start the monitor during silence so the first attack is not clipped
+  // by opening the output stream directly on the syllable boundary.
+  const leadIn = 12.5;
+  await act({ kind: 'seek', seconds: leadIn });
+  await until('lyric lead-in', async () => {
     const m = await state();
-    return !m.seeking && Math.abs(m.positionSeconds - 13) < 0.02;
+    return !m.seeking && Math.abs(m.positionSeconds - leadIn) < 0.02;
   });
   await act({ kind: 'loop', start: 13, end: 15 });
   await monitor(pid, evidence, until, async () => {
