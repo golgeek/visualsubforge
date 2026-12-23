@@ -366,7 +366,7 @@ test('inclusive statistics keep the full denominator across pages and filters', 
   await page.getByRole('button', { name: /compared with/ }).click();
   const panel = page.getByRole('region', { name: 'Changes', exact: true });
   await panel.getByText('Comparison options').click();
-  const stats = panel.locator('details');
+  const stats = panel.locator('.overview details');
   await expect(stats).toContainText('Of 201 original cues');
   await expect(stats).toContainText(
     'Including additions · text 101/202 (50.0 %)',
@@ -449,4 +449,38 @@ test('translation context survives keyboard toggles, ignores stale replies and r
       include ? '42' : 'omitted',
     );
   }
+});
+
+test('keyboard timing diagrams share a scale and detach review cuts without losing drafts', async ({
+  page,
+}) => {
+  const { first, panel } = await setup(page);
+  await button(first, 'Comment').click();
+  await first.locator('textarea').fill('PRIVATE DRAFT');
+  await panel.getByText('Comparison options').click();
+  const summary = first.getByText('Timing diagram', { exact: true });
+  await summary.focus();
+  await page.keyboard.press('Enter');
+  const diagram = first
+    .locator('details')
+    .filter({ hasText: 'Timing diagram' });
+  await expect(diagram).toContainText('No scene cuts');
+  await button(panel, 'Load scene cuts…').click();
+  await expect(diagram).toContainText('Cut 00:00:01,100 · original only');
+  await expect(diagram).toContainText('In +240 ms');
+  const lines = diagram.locator('.track');
+  await expect(lines).toHaveCount(2);
+  const x = async (row: Locator, selector: string) =>
+    (await row.locator(selector).boundingBox())!.x;
+  expect(await x(lines.first(), 'i')).toBeLessThan(await x(lines.first(), 'b'));
+  expect(await x(lines.last(), 'i')).toBeGreaterThan(
+    await x(lines.last(), 'b'),
+  );
+  expect(await x(lines.first(), 'b')).toBeCloseTo(
+    await x(lines.last(), 'b'),
+    1,
+  );
+  await button(panel, 'Detach scene cuts').click();
+  await expect(diagram).toContainText('No scene cuts');
+  await expect(first.locator('textarea')).toHaveValue('PRIVATE DRAFT');
 });

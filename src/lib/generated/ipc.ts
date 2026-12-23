@@ -2840,6 +2840,7 @@ export type visualsubforge_desktop_FileChoice =
   | 'plugin'
   | 'pluginFolder'
   | 'saveSubtitles'
+  | 'reviewScenes'
   | 'reviewOriginal'
   | 'reviewRevised'
   | 'reviewPackage'
@@ -4790,6 +4791,11 @@ export type visualsubforge_document_review_ReviewAction =
       discard: boolean;
     }
   | {
+      kind: 'sceneChanges';
+      key: visualsubforge_document_review_ReviewKey;
+      path: string | null;
+    }
+  | {
       kind: 'referenceRows';
       key: visualsubforge_document_review_ReviewKey;
       epoch: number;
@@ -4958,6 +4964,7 @@ export type visualsubforge_document_review_ReviewReply =
   | visualsubforge_document_review_ReviewReply_Deserialize;
 
 export type visualsubforge_document_review_ReviewReply_Deserialize = {
+  sceneWindows: vsf_application_comparison_scenes_SceneWindow[];
   presentation: visualsubforge_document_review_presentation_Presentation_Deserialize | null;
   blocks: visualsubforge_document_review_BlockRow[];
   discussion: visualsubforge_document_review_discussion_DiscussionPage_Deserialize | null;
@@ -4983,6 +4990,7 @@ export type visualsubforge_document_review_ReviewReply_Deserialize = {
 };
 
 export type visualsubforge_document_review_ReviewReply_Serialize = {
+  sceneWindows?: vsf_application_comparison_scenes_SceneWindow[];
   presentation?: visualsubforge_document_review_presentation_Presentation_Serialize | null;
   blocks?: visualsubforge_document_review_BlockRow[];
   discussion?: visualsubforge_document_review_discussion_DiscussionPage_Serialize | null;
@@ -5012,6 +5020,7 @@ export type visualsubforge_document_review_ReviewSummary =
   | visualsubforge_document_review_ReviewSummary_Deserialize;
 
 export type visualsubforge_document_review_ReviewSummary_Deserialize = {
+  sceneCount: number | null;
   revertMismatch: visualsubforge_document_review_ReviewFormatMismatch | null;
   hasDiscussion: boolean;
   round: number | null;
@@ -5022,6 +5031,7 @@ export type visualsubforge_document_review_ReviewSummary_Deserialize = {
 };
 
 export type visualsubforge_document_review_ReviewSummary_Serialize = {
+  sceneCount?: number | null;
   revertMismatch?: visualsubforge_document_review_ReviewFormatMismatch | null;
   hasDiscussion?: boolean;
   round?: number | null;
@@ -5250,6 +5260,12 @@ export type vsf_application_quality_scene_SceneCoverage =
 export type vsf_application_quality_timing_fix_SceneEdges =
   'inward' | 'nearest';
 
+export type vsf_application_comparison_scenes_SceneMarker = {
+  ms: number;
+  original: boolean;
+  revised: boolean;
+};
+
 export type visualsubforge_scenes_SceneNote =
   | visualsubforge_scenes_SceneNote_Serialize
   | visualsubforge_scenes_SceneNote_Deserialize;
@@ -5334,6 +5350,11 @@ export type visualsubforge_scenes_SceneView_Serialize = {
   partial: boolean;
   olderScan: boolean;
   note: visualsubforge_scenes_SceneNote_Serialize | null;
+};
+
+export type vsf_application_comparison_scenes_SceneWindow = {
+  markers: vsf_application_comparison_scenes_SceneMarker[];
+  total: number;
 };
 
 /**

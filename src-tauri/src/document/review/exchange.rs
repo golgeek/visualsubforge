@@ -344,6 +344,7 @@ impl Documents {
                 translation: Default::default(),
                 extracted_from: None,
                 review: Context {
+                    scenes: Default::default(),
                     reference: translation::Context {
                         reference: Some(original),
                         dirty: true,
@@ -394,7 +395,7 @@ impl Documents {
             store.next_review_epoch()?;
             store.invalidate_checks()
         } else {
-            store.advance_discussion(key, anchors_changed)?
+            store.advance_review_context(key, anchors_changed)?
         }
         let snapshot = store.snapshot();
         let mut r = store.review_reply(Some(snapshot), 0, 0, None)?;
@@ -422,7 +423,7 @@ impl Documents {
             return Err("Translation context is available only in HTML".into());
         }
         let importable = !matches!(kind, OutputKind::Readable);
-        let (checkpoint, comparison, p, reference) = {
+        let (checkpoint, comparison, p, scenes, reference) = {
             let mut store = self.0.lock().map_err(|_| "Document unavailable")?;
             store.check_review_key(key)?;
             let c = if matches!(kind, OutputKind::Package) {
@@ -474,6 +475,7 @@ impl Documents {
                 store.checkpoint_key(),
                 c,
                 p,
+                r.scenes.clone(),
                 reference_epoch
                     .map(|epoch| store.review_reference(epoch))
                     .transpose()?,
@@ -486,6 +488,7 @@ impl Documents {
                 matches!(kind, OutputKind::Report),
                 offset_minutes,
             )?;
+            sections.scene_cuts = scenes;
             if let Some(file) = reference {
                 engine::ReferenceContext::new(&file.reference, file.offset).include_in_report(
                     &c,
@@ -535,7 +538,7 @@ impl Documents {
                 .flat_map(|t| t.messages.iter().map(|m| m.id.clone())),
         );
         r.reference.dirty = true;
-        store.advance_discussion(key, false)?;
+        store.advance_review_context(key, false)?;
         store.review_reply(None, 0, 0, None)
     }
 }

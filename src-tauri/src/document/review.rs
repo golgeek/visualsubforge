@@ -67,6 +67,8 @@ impl From<String> for ReviewFailure {
 
 #[derive(Clone, Default, Debug)]
 pub(crate) struct Context {
+    // Session only. Never serialized into projects, recovery or review packages.
+    scenes: engine::SceneCuts,
     pub(crate) reference: translation::Context,
     pub(crate) options: engine::Options,
     discussion: Discussion,
@@ -125,6 +127,7 @@ impl Stored {
             }
         }
         let context = Context {
+            scenes: Default::default(),
             reference: self
                 .reference
                 .as_ref()
@@ -162,6 +165,8 @@ pub struct NavigationStop {
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewSummary {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scene_count: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub revert_mismatch: Option<ReviewFormatMismatch>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -218,6 +223,10 @@ pub enum ReviewAction {
         digest: String,
         choice: ImportChoice,
         discard: bool,
+    },
+    SceneChanges {
+        key: ReviewKey,
+        path: Option<String>,
     },
     ReferenceRows {
         key: ReviewKey,
@@ -302,6 +311,8 @@ pub struct ReviewImportCounts {
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewReply {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    scene_windows: Vec<engine::SceneWindow>,
     #[serde(skip_serializing_if = "Option::is_none")]
     presentation: Option<presentation::Presentation>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -481,6 +492,8 @@ impl Store {
             return None;
         }
         Some(ReviewSummary {
+            scene_count: (!context.scenes.times().is_empty())
+                .then_some(context.scenes.times().len() as u32),
             revert_mismatch: loaded.revert_mismatch(),
             has_discussion: context.has_discussion(),
             round: (context.discussion.round > 0).then_some(context.discussion.round),
@@ -501,9 +514,9 @@ impl Store {
             .filter(|v| *v <= crate::ipc_number::MAX_SAFE_INTEGER)
             .ok_or_else(|| "Review epoch exhausted".into())
     }
-    // A discussion update cannot invalidate cue matching. An index addresses threads
+    // Discussion and scene updates preserve cue matching. An index addresses threads
     // by their canonical positions, so only a change of thread IDs invalidates it.
-    fn advance_discussion(&mut self, key: ReviewKey, anchors_changed: bool) -> Result<()> {
+    fn advance_review_context(&mut self, key: ReviewKey, anchors_changed: bool) -> Result<()> {
         self.review.epoch = self.prospective_review_epoch()?;
         if let Some(job) = self.review.job.as_mut().filter(|j| j.key == key) {
             job.key.epoch = self.review.epoch.try_into()?;
@@ -542,6 +555,7 @@ impl Store {
         let key = self.review_key()?;
         let context = self.review_summary();
         let mut reply = ReviewReply {
+            scene_windows: Vec::new(),
             presentation: None,
             blocks: Vec::new(),
             discussion: None,
@@ -695,6 +709,51 @@ impl Documents {
         Ok(file)
     }
     pub(crate) fn review_action(
+        &self,
+        action: ReviewAction,
+    ) -> std::result::Result<ReviewReply, ReviewFailure> {
+        if let ReviewAction::SceneChanges { key, path } = &action {
+            self.0
+                .lock()
+                .map_err(|_| "Document unavailable")?
+                .check_review_key(*key)?;
+            let cuts = path
+                .as_deref()
+                .map(|path| vsf_application::subtitle_file::read_scene_changes(Path::new(path)))
+                .transpose()
+                .map_err(|e| ReviewFailure::Detail(e.to_string()))?
+                .unwrap_or_default();
+            let mut store = self.0.lock().map_err(|_| "Document unavailable")?;
+            store.check_review_key(*key)?;
+            if store.loaded_mut()?.review.reference.reference.is_none() {
+                return Err("Attach an original first".into());
+            }
+            store.advance_review_context(*key, false)?;
+            store.loaded_mut()?.review.scenes = cuts;
+            return Ok(store.review_reply(None, 0, 0, None)?);
+        }
+        let page = matches!(
+            &action,
+            ReviewAction::Query { .. } | ReviewAction::Threads { .. }
+        );
+        let mut reply = self.perform_review_action(action)?;
+        if page && !reply.rows.is_empty() {
+            let cuts = {
+                let store = self.0.lock().map_err(|_| "Document unavailable")?;
+                store.check_review_key(reply.key)?;
+                store
+                    .loaded
+                    .as_ref()
+                    .map(|l| l.review.scenes.clone())
+                    .unwrap_or_default()
+            };
+            if !cuts.times().is_empty() {
+                reply.scene_windows = reply.rows.iter().map(|row| cuts.window(row)).collect();
+            }
+        }
+        Ok(reply)
+    }
+    fn perform_review_action(
         &self,
         action: ReviewAction,
     ) -> std::result::Result<ReviewReply, ReviewFailure> {
@@ -916,6 +975,7 @@ impl Documents {
             loaded.review.check_discard(discard)?;
             let options = engine::Options::for_format(original.reference.format());
             loaded.review = Context {
+                scenes: Default::default(),
                 reference: translation::Context {
                     reference: Some(original),
                     copied_from: loaded.review.reference.copied_from.clone(),
@@ -958,7 +1018,8 @@ impl Documents {
                     .map_err(ReviewFailure::Detail);
             }
             ReviewAction::Start { .. } => unreachable!(),
-            ReviewAction::ReferenceRows { .. }
+            ReviewAction::SceneChanges { .. }
+            | ReviewAction::ReferenceRows { .. }
             | ReviewAction::Export { .. }
             | ReviewAction::InspectPackage { .. }
             | ReviewAction::ImportPackage { .. } => unreachable!(),
@@ -1029,6 +1090,7 @@ impl Documents {
                 c.reference.reference = None;
                 c.discussion = Discussion::default();
                 c.package = None;
+                c.scenes = Default::default();
                 c.reference.dirty = true;
                 store.next_review_epoch()?;
                 document = Some(store.snapshot());
@@ -1247,6 +1309,7 @@ impl ReviewProjectContext {
             l
         });
         Ok(Context {
+            scenes: Default::default(),
             reference,
             options: self.options.clone(),
             discussion: self.discussion.clone(),

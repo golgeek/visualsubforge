@@ -1250,3 +1250,55 @@ fn translation_context_uses_only_overlapping_parts_and_all_source_pages() {
     assert_eq!(lines.len(), 201);
     assert_eq!(lines[200].text, "line 201");
 }
+
+#[test]
+fn scene_changes_are_bounded_unicode_sorted_and_half_open() {
+    use crate::encoding::Codec;
+    let input = "\u{feff}00:00:02.150\r\n00:00:01.100\n00:00:01.000\n \n00:00:01.100\n00:00:02.000\n00:00:01.150\n";
+    for codec in [Codec::Utf8, Codec::Utf16Le, Codec::Utf16Be] {
+        let cuts = SceneCuts::parse(&codec.encode(input).unwrap()).unwrap();
+        assert_eq!(cuts.times(), [1000, 1100, 1150, 2000, 2150]);
+        let a = [cue(1, 1000, 2000, "one two three")];
+        let b = [cue(1, 1150, 2150, "one two three")];
+        let window = |a: &[Cue], b: &[Cue]| cuts.window(&run(a, b, Options::default()).changes[0]);
+        let row = window(&a, &b);
+        assert_eq!(
+            row.markers
+                .iter()
+                .map(|m| (m.original, m.revised))
+                .collect::<Vec<_>>(),
+            [
+                (true, false),
+                (true, false),
+                (true, true),
+                (false, true),
+                (false, false)
+            ]
+        );
+        assert!(window(&[], &b).markers.iter().all(|m| !m.original));
+        assert!(window(&a, &[]).markers.iter().all(|m| !m.revised));
+        let parts = [cue(1, 1000, 1080, "one"), cue(2, 1150, 2000, "two three")];
+        let split = window(&a, &parts);
+        assert!(split.markers[1].original && !split.markers[1].revised);
+        assert!(
+            window(&[], &[cue(1, 3000, 4000, "no cuts")])
+                .markers
+                .is_empty()
+        );
+    }
+    for invalid in [
+        "",
+        "\n ",
+        "00:60:00.000",
+        "00:00:60.000",
+        "00:00.123",
+        "00:00:01,001",
+        "10000:00:00.000",
+        "00:00:01.000\nBAD",
+    ] {
+        assert!(SceneCuts::parse(invalid.as_bytes()).is_err(), "{invalid}");
+    }
+    assert!(SceneCuts::parse(&[0xff, 0xfe, 0]).is_err());
+    assert!(SceneCuts::parse(&vec![0; MAX_SCENE_BYTES + 1]).is_err());
+    assert!(SceneCuts::parse("00:00:01.000\n".repeat(100_001).as_bytes()).is_err());
+}

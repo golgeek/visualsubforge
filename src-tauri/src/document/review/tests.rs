@@ -2270,3 +2270,94 @@ fn translation_reference_is_guarded_and_only_visible_in_opted_in_html() {
     action(&d, super::super::Action::Undo);
     assert_eq!(snapshot(&d).cues[0].text, "Revised");
 }
+
+#[test]
+fn review_scene_changes_are_guarded_transient_and_non_destructive() {
+    let (dir, docs, original, working) = fixture();
+    fs::write(
+        &working,
+        ORIGINAL
+            .replace("01,000", "01,150")
+            .replace("03,000", "03,150"),
+    )
+    .unwrap();
+    action(
+        &docs,
+        super::super::Action::Open {
+            path: working.display().to_string(),
+            discard: true,
+        },
+    );
+    attach(&docs, &original);
+    let initial = ready(&docs);
+    let saved = snapshot(&docs);
+    let input = dir.path().join("cuts.scenechange");
+    let load = |key, attach: bool| {
+        docs.review_action(ReviewAction::SceneChanges {
+            key,
+            path: attach.then(|| input.display().to_string()),
+        })
+    };
+    fs::write(&input, "00:00:01.100").unwrap();
+    let first = load(initial.key, true).unwrap();
+    assert_eq!(first.context.unwrap().scene_count, Some(1));
+    let now = ready(&docs);
+    let cut = &now.scene_windows[0].markers[0];
+    assert!(cut.original && !cut.revised);
+    fs::write(&input, "bad").unwrap();
+    assert!(load(now.key, true).is_err());
+    assert_eq!(ready(&docs).scene_windows[0].markers[0].ms, 1100);
+    fs::write(&input, "00:00:03.050").unwrap();
+    assert!(load(initial.key, true).is_err());
+    assert_eq!(key(&docs), now.key);
+    load(now.key, true).unwrap();
+    let updated = ready(&docs);
+    let cut = &updated.scene_windows[0].markers[0];
+    assert!(!cut.original && cut.revised);
+    let review = docs
+        .0
+        .lock()
+        .unwrap()
+        .loaded
+        .as_ref()
+        .unwrap()
+        .review
+        .clone();
+    assert!(
+        review
+            .stored()
+            .unwrap()
+            .unwrap()
+            .restore()
+            .unwrap()
+            .scenes
+            .times()
+            .is_empty()
+    );
+    let report = dir.path().join("review.html");
+    docs.publish_review(
+        updated.key,
+        &report,
+        OutputKind::Readable,
+        "",
+        0,
+        Default::default(),
+    )
+    .unwrap();
+    assert!(
+        fs::read_to_string(report)
+            .unwrap()
+            .contains("Cut 00:00:03.050 · revised only")
+    );
+    load(updated.key, false).unwrap();
+    assert!(load(updated.key, true).is_err());
+    let end = ready(&docs);
+    assert!(end.scene_windows.is_empty());
+    assert_eq!(initial.rows, end.rows);
+    assert_eq!(initial.statistics, end.statistics);
+    let after = snapshot(&docs);
+    assert_eq!(
+        (after.revision, after.dirty, after.can_undo),
+        (saved.revision, saved.dirty, saved.can_undo)
+    );
+}

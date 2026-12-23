@@ -398,6 +398,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           const a = args.action as ReviewAction;
           if (a.kind === host.dataset.rejectReview)
             throw JSON.parse(host.dataset.reviewFailure!);
+          if (a.kind === 'sceneChanges') {
+            doc.review = {
+              ...doc.review!,
+              epoch: ++epoch,
+              sceneCount: a.path ? 1 : 0,
+            };
+            return reply();
+          }
           if (a.kind === 'referenceRows') {
             const held = host.dataset.holdReference;
             if (held) {
@@ -591,6 +599,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             const filtered = displayed(a.expanded ?? [], a.filter);
             return {
               ...captured,
+              ...(doc.review?.sceneCount && {
+                sceneWindows: filtered.map(() => ({
+                  total: 1,
+                  markers: [{ ms: 1100, original: true, revised: false }],
+                })),
+              }),
               presentation: a.presentation ? presentation() : undefined,
               blocks:
                 blockMode && a.offset === 0 && filtered[0] === rows[0]

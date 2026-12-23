@@ -8,6 +8,8 @@ mod rendering;
 pub use rendering::{RenderingCategory, RenderingNotice, compare_sources, rendering_notice};
 mod report;
 pub(crate) use report::{change_ids, timecode};
+mod scenes;
+pub use scenes::{MAX_SCENE_BYTES, SceneCuts, SceneWindow};
 mod words;
 use crate::{Result, quality::metrics, subtitle_markup::Projection};
 pub use report::{ExtraSections, ReportOptions, escape_html, html};

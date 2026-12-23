@@ -1171,6 +1171,8 @@ function reviewFailureText(action: ReviewAction['kind'], cause: unknown) {
     }
   }
   switch (action) {
+    case 'sceneChanges':
+      return t('sceneFailed');
     case 'inspect':
     case 'attach':
       return t('openFailed');

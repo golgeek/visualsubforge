@@ -5,6 +5,7 @@
   import { interfaceText } from '../i18n/interface.svelte';
   import { signedDelta, checkKey } from './presentation';
   import KindChip from './KindChip.svelte';
+  import TimingDiagram from './TimingDiagram.svelte';
   import ChangeDetail from './ChangeDetail.svelte';
   let {
     review,
@@ -168,6 +169,15 @@
       {#if review.options}{@const options = review.options}
         <details>
           <summary>{t('options')}</summary>
+          <button onclick={() => void review.sceneChanges(false)}
+            >{t(review.sceneCount ? 'replaceScenes' : 'loadScenes')}</button
+          >
+          {#if review.sceneCount}
+            <button onclick={() => void review.sceneChanges(true)}
+              >{t('detachScenes')}</button
+            >
+            <p>{t('sceneInfo', { total: review.sceneCount })}</p>
+          {/if}
           <p>
             {t('statistics', {
               original: s.original_cues,
@@ -376,6 +386,7 @@
             >{/if}
         </div>
         <ChangeDetail {change} {review} />
+        <TimingDiagram {change} cuts={review.page?.sceneWindows?.[index]} />
         {#if review.showReference && review.translation && aligned?.[index]}
           <div class="reference">
             <strong>{t('reference')}</strong>

@@ -18,6 +18,21 @@ pub fn run(args: Compare, cancel: &Cancellation) -> Result<u8, (u8, String)> {
     let resolve = |path: &std::path::Path| {
         vsf_application::new_output::resolve(path).map_err(|e| (5, e.to_string()))
     };
+    let scenes = args
+        .scene_changes
+        .as_deref()
+        .map(subtitle_file::read_scene_changes)
+        .transpose()
+        .map_err(|e| {
+            (
+                if e.kind() == std::io::ErrorKind::InvalidData {
+                    2
+                } else {
+                    5
+                },
+                e.to_string(),
+            )
+        })?;
     let package_path = args.package.as_deref().map(resolve).transpose()?;
     let html_path = args.html.as_deref().map(resolve).transpose()?;
     if let (Some(a), Some(b)) = (&package_path, &html_path)
@@ -102,11 +117,14 @@ pub fn run(args: Compare, cancel: &Cancellation) -> Result<u8, (u8, String)> {
             args.utc_offset,
         )
         .map_err(|e| (2, e))?;
-        let extra = if let Some(p) = package.as_ref().filter(|_| args.embed_package) {
+        let mut extra = if let Some(p) = package.as_ref().filter(|_| args.embed_package) {
             sections(p, &result, true, args.utc_offset).map_err(|e| (2, e))?
         } else {
             Default::default()
         };
+        if let Some(cuts) = &scenes {
+            extra.scene_cuts = cuts.clone();
+        }
         let html = comparison::html(
             &result,
             &ReportOptions {
@@ -158,9 +176,27 @@ pub fn run(args: Compare, cancel: &Cancellation) -> Result<u8, (u8, String)> {
     }
     let mut stdout = super::report_stdout();
     if args.json {
-        serde_json::to_writer_pretty(&mut stdout, &result).map_err(|e| (5, e.to_string()))?;
+        #[derive(serde::Serialize)]
+        struct Output<'a> {
+            #[serde(flatten)]
+            comparison: &'a comparison::Comparison,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            scene_changes_ms: Option<&'a [u64]>,
+        }
+        serde_json::to_writer_pretty(
+            &mut stdout,
+            &Output {
+                comparison: &result,
+                scene_changes_ms: scenes.as_ref().map(|cuts| cuts.times()),
+            },
+        )
+        .map_err(|e| (5, e.to_string()))?;
         writeln!(stdout).map_err(|e| (5, e.to_string()))?;
     } else {
+        if let Some(cuts) = &scenes {
+            writeln!(stdout, "{} scene cuts", cuts.times().len())
+                .map_err(|e| (5, e.to_string()))?;
+        }
         let s = &result.statistics;
         writeln!(
             stdout,

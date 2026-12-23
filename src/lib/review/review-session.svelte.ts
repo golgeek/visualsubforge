@@ -689,6 +689,24 @@ export class ReviewSession {
       ? this.expanded.filter((i) => i !== first)
       : [...this.expanded, first];
   }
+  get sceneCount() {
+    return this.subtitles.snapshot.review?.sceneCount ?? 0;
+  }
+  async sceneChanges(detach: boolean) {
+    if (!this.workspace.canAct) return;
+    await this.task(async () => {
+      const expected = this.subtitles.snapshot;
+      const key = this.key();
+      const path = detach
+        ? null
+        : await chooseFile('reviewScenes', expected.path);
+      if (!this.alive || (!detach && !path)) return;
+      await this.subtitles.changeReview(
+        { kind: 'sceneChanges', key, path },
+        expected,
+      );
+    });
+  }
   async setOptions(options: NonNullable<ReviewReply['context']>['options']) {
     if (!this.workspace.canAct) return;
     await this.task(() =>

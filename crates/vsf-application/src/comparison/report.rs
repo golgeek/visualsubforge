@@ -17,6 +17,7 @@ pub struct ReportOptions<'a> {
 /// them has already passed through escape_html.
 #[derive(Default)]
 pub struct ExtraSections {
+    pub scene_cuts: SceneCuts,
     pub head_html: String,
     pub(super) reference: BTreeMap<String, Vec<ReferenceLine>>,
     pub change_html: BTreeMap<String, String>,

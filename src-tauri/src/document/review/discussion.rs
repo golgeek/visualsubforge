@@ -191,7 +191,7 @@ impl Store {
         discussion.threads.sort_by(|a, b| a.id.cmp(&b.id));
         discussion.validate()?;
         let anchors_changed = !discussion.same_anchors(&self.loaded_mut()?.review.discussion);
-        self.advance_discussion(key, anchors_changed)?;
+        self.advance_review_context(key, anchors_changed)?;
         let context = &mut self.loaded_mut()?.review;
         context.discussion = discussion;
         context.reference.dirty = true;

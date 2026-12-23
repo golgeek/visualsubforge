@@ -17,6 +17,7 @@ export const fileFilters = {
   plugin: 'filterPlugin',
   pluginFolder: null,
   saveSubtitles: 'filterSaveSubtitles',
+  reviewScenes: 'filterScenes',
   reviewOriginal: 'filterSubtitles',
   reviewRevised: 'filterSubtitles',
   reviewPackage: 'filterReview',

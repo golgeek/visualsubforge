@@ -59,6 +59,37 @@ compares visible reading text, where native breaks appear as newlines. With both
 options enabled, those newlines compare as spaces. Literal backslashes in SRT
 and WebVTT stay literal, including when the other side is ASS or SSA.
 
+### Compare timing against scene cuts
+
+Expand **Timing diagram** on a change with Enter or Space. Both subtitle
+versions share the same scale. Each bar lists its endpoints, and the signed
+deltas compare the earliest start and latest end of each group. To overlay
+cuts without media, choose **Changes → Comparison options → Load scene
+cuts…** and select a VisualSubSync `.scenechange` file. Replace or detach it
+in the same place. A failed replacement leaves the previous cuts in place.
+
+```sh
+vsf compare original.srt revised.srt --scene-changes episode.scenechange --json --html timing.html
+```
+
+Use one timestamp per line, for example `00:00:01.100`. Hours have two to
+four digits, minutes and seconds range from 00 to 59 and the fraction has
+three digits. Use UTF-8 with or without a BOM or BOM-marked UTF-16LE/BE.
+Surrounding whitespace and blank lines are ignored. Empty, invalid or
+oversized inputs fail as a whole. Limits are 4 MiB and 100,000 nonblank
+lines before sorting and removing duplicates.
+
+Each diagram shows up to the first 32 cuts from the first start through the
+last end, with a count when more are present. A cut at a cue's start is
+inside. One at its end is outside. A cut between split parts can be outside
+both versions. The text below the diagram states which version covers each cut.
+
+Review cuts last for this comparison session. They leave accepted project
+cuts, detection, repairs and undo alone. HTML includes displayed markers.
+CLI JSON includes the complete sorted `scene_changes_ms` array when supplied.
+Packages, embedded review data, projects and recovery omit review cuts.
+Run the desktop comparison script below with `--scenes` to exercise this workflow.
+
 ### Check a translation against its source
 
 Use **View → Translation Reference** to attach the source language. Use the

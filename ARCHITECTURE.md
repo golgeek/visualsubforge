@@ -1555,6 +1555,12 @@ outside Store. The WebView keeps each choice with its file when swapping sides.
 Rust checks the selected codec against the previewed byte digest on open or
 attachment. Comparing against an open document retains its accepted decoding.
 
+Review scene cuts live in the current Rust review context. The desktop
+reads and validates the bounded sidecar outside Store, checks the review key
+again and advances the review epoch without recomputing alignment. Query and
+thread pages receive bounded markers from the same interval logic as HTML.
+The optional sidecar never enters the media scene store or persisted context.
+
 The Changes panel requests translation context by comparison index. Store
 checks both the review key and translation epoch, captures only the intervals
 and immutable reference, then rechecks both identities after alignment outside

@@ -1,4 +1,6 @@
 {
+  "reviewScenes": "Choisir les changements de scène",
+  "filterScenes": "Changements de scène VisualSubSync",
   "workspace": "Ouvrir une vidéo, des sous-titres ou un projet",
   "extractSubtitles": "Ouvrir les sous-titres d’une vidéo",
   "videoFonts": "Incorporer les polices d’une vidéo",

@@ -287,6 +287,9 @@ pub struct Extract {
 
 #[derive(Args)]
 pub struct Compare {
+    /// Overlay timestamps from a VisualSubSync .scenechange file.
+    #[arg(long, value_name = "FILE")]
+    pub scene_changes: Option<PathBuf>,
     /// Decode the original using this codec (for example windows-1252 or iso-8859-15).
     #[arg(long, value_name = "CODEC")]
     pub original_encoding: Option<vsf_application::encoding::Codec>,

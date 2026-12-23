@@ -20,6 +20,7 @@ import { installEditorInput, commitCue } from './editor-input.mjs';
 const { values } = parseArgs({
   options: {
     binary: { type: 'string' },
+    scenes: { type: 'boolean', default: false },
     context: { type: 'boolean', default: false },
     legacy: { type: 'boolean', default: false },
     detection: { type: 'boolean', default: false },
@@ -160,6 +161,31 @@ if (values.detection) {
     { kind: 'reviewOriginal', path: original },
     { kind: 'reviewRevised', path: revised },
     { kind: 'project', path: project },
+  );
+}
+if (values.scenes) {
+  assert(
+    !values.context &&
+      !values.legacy &&
+      !values.detection &&
+      !values.packages &&
+      values.removals === undefined,
+  );
+  const a = '1\n00:00:01,000 --> 00:00:02,000\nTest\n';
+  await writeFile(original, a);
+  await writeFile(revised, a.replaceAll(',000', ',150'));
+  const cuts = join(root, 'episode.scenechange');
+  await writeFile(cuts, '\ufeff00:00:01.100\n', 'utf16le');
+  const other = join(root, 'replacement.scenechange');
+  await writeFile(other, '00:00:02.050\n');
+  choices.splice(
+    0,
+    choices.length,
+    { kind: 'reviewOriginal', path: original },
+    { kind: 'reviewRevised', path: revised },
+    { kind: 'reviewScenes', path: cuts },
+    { kind: 'comparisonReport', path: report },
+    { kind: 'reviewScenes', path: other },
   );
 }
 const third = join(root, 'translation.srt');
@@ -384,6 +410,8 @@ try {
       record,
       count: removalCount,
     });
+  } else if (values.scenes) {
+    await scenesWorkflow();
   } else if (values.context) {
     await contextWorkflow();
   } else if (values.legacy) {
@@ -915,6 +943,51 @@ async function comparisonWorkflows() {
   await checkShortRewrite(panel);
 }
 
+async function scenesWorkflow() {
+  await menu('compareFiles');
+  await until(
+    'attached original',
+    async () => (await status()).review?.path === original,
+  );
+  const before = await compared();
+  const panel = browser.$('section[aria-label="Changes"]');
+  await (await panel.$('.overview summary')).click();
+  await click('Load scene cuts…');
+  await until(
+    'scene cut',
+    async () => (await compared()).sceneWindows?.[0]?.markers[0]?.ms === 1100,
+  );
+  await ready();
+  await (await panel.$('article details summary')).click();
+  const contains = (label) =>
+    until(label, async () => (await panel.getText()).includes(label));
+  await contains('00:00:01,100 · original only');
+  await contains('In +150 ms');
+  await click('Export Comparison Report…');
+  await until('report disclosure', () =>
+    browser.$('button=Export anyway').isExisting(),
+  );
+  await browser.$('dialog[open] input[maxlength]').setValue('Reviewer');
+  await click('Export anyway');
+  await until('cut in report', async () =>
+    (await readFile(report, 'utf8').catch(() => '')).includes(
+      'Cut 00:00:01.100 · original only',
+    ),
+  );
+  await ready();
+  await click('Replace scene cuts…');
+  await contains('00:00:02,050 · revised only');
+  await ready();
+  await click('Detach scene cuts');
+  await contains('No scene cuts in this interval');
+  const after = await compared();
+  assert.deepEqual(after.rows, before.rows);
+  assert.deepEqual(after.statistics, before.statistics);
+  await record(
+    'Loaded UTF-16 scene cuts, exported the original-only cut, replaced and detached without changing review rows',
+  );
+}
+
 async function contextWorkflow() {
   const panel = async () => {
     if (
@@ -1114,7 +1187,7 @@ async function detectionWorkflow() {
   assert.equal((await compared()).statistics.changes, 1);
   await checkShortRewrite(panel);
   const before = await status();
-  await (await panel.$('summary')).click();
+  await (await panel.$('.overview summary')).click();
   await click('Use strict comparison');
   await until(
     'strict settings applied',

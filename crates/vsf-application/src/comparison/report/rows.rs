@@ -219,6 +219,7 @@ pub(super) fn row(
         let _ = write!(out, "<span class=\"band-change\">{transition}</span>");
     }
     out.push_str("</div>");
+    timing(out, c, &extra.scene_cuts);
     if let Some(lines) = extra.reference.get(id) {
         out.push_str(r#"<div class="side" style="grid-column:1/-1;white-space:pre-wrap"><strong>Translation reference</strong>"#);
         if lines.is_empty() {
@@ -241,6 +242,68 @@ pub(super) fn row(
     }
     out.push_str("</article>\n");
 }
+
+fn timing(out: &mut String, c: &Change, cuts: &SceneCuts) {
+    let cues = c.original.iter().chain(&c.revised);
+    let Some(start) = cues.clone().map(|q| q.start_ms).min() else {
+        return;
+    };
+    let end = cues.map(|q| q.end_ms).max().unwrap_or(start);
+    let pct = |ms: u64| 100.0 * (ms - start) as f64 / end.saturating_sub(start).max(1) as f64;
+    let time = |ms| timecode(ms, Format::WebVtt);
+    let window = cuts.window(c);
+    out.push_str(r#"<details class="intervals"><summary>Timing diagram</summary>"#);
+    for (name, side) in [("Original", &c.original), ("Revised", &c.revised)] {
+        let _ = write!(out, "<strong>{name}</strong>");
+        if side.is_empty() {
+            out.push_str(" — No cue<br>");
+        }
+        for q in side {
+            let _ = write!(
+                out,
+                r#" <span>{} → {}</span><div class="track" aria-hidden="true"><i style="left:{:.5}%;width:{:.5}%"></i>"#,
+                time(q.start_ms),
+                time(q.end_ms),
+                pct(q.start_ms),
+                pct(q.end_ms) - pct(q.start_ms)
+            );
+            for cut in &window.markers {
+                let _ = write!(out, r#"<b style="left:{:.5}%"></b>"#, pct(cut.ms));
+            }
+            out.push_str("</div>");
+        }
+    }
+    if let (Some((a, b)), Some((x, y))) = (span(&c.original), span(&c.revised)) {
+        let _ = write!(
+            out,
+            "<div>In {:+} ms · Out {:+} ms</div>",
+            x as i64 - a as i64,
+            y as i64 - b as i64
+        );
+    }
+    if window.markers.is_empty() {
+        out.push_str("No scene cuts in this interval");
+    }
+    for cut in &window.markers {
+        let inside = match (cut.original, cut.revised) {
+            (true, true) => "both versions",
+            (true, false) => "original only",
+            (false, true) => "revised only",
+            (false, false) => "neither version",
+        };
+        let _ = write!(out, "<div>Cut {} · {inside}</div>", time(cut.ms));
+    }
+    if window.total as usize > window.markers.len() {
+        let _ = write!(
+            out,
+            "<div>Showing the first {} of {} cuts</div>",
+            window.markers.len(),
+            window.total
+        );
+    }
+    out.push_str("</details>");
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

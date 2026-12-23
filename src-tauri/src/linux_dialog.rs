@@ -144,7 +144,9 @@ async fn request_file(
     );
     let filter = || {
         let named = FileFilter::new(&labels.filter);
-        if matches!(kind, FileChoice::ReviewPackage) {
+        if matches!(kind, FileChoice::ReviewScenes) {
+            named.glob("*.scenechange")
+        } else if matches!(kind, FileChoice::ReviewPackage) {
             named.glob("*.vsfreview").glob("*.html")
         } else if matches!(kind, FileChoice::SaveReviewPackage) {
             named.glob("*.vsfreview")
@@ -227,6 +229,7 @@ async fn request_file(
         | FileChoice::Font
         | FileChoice::Plugin
         | FileChoice::ReviewPackage
+        | FileChoice::ReviewScenes
         | FileChoice::ReviewOriginal
         | FileChoice::ReviewRevised
         | FileChoice::Subtitles
@@ -245,7 +248,7 @@ async fn request_file(
                 .multiple(false)
                 .current_folder::<&Path>(folder)
                 .map_err(portal_failure)?;
-            if matches!(kind, FileChoice::ReviewPackage)
+            if matches!(kind, FileChoice::ReviewPackage | FileChoice::ReviewScenes)
                 || subtitles
                 || project
                 || legacy_project
