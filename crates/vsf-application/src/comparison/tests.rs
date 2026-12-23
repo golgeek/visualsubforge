@@ -1139,3 +1139,55 @@ fn additions_extend_each_denominator_once_without_changing_original_metrics() {
     let empty = run(&[], &[], Options::default()).statistics;
     assert_eq!(empty, Statistics::default());
 }
+
+#[test]
+fn inclusive_counts_follow_originals_even_when_rows_are_grouped() {
+    let single = [cue(1, 1000, 4000, "one two three")];
+    let parts = [cue(1, 1000, 2500, "one"), cue(2, 2500, 4000, "two three")];
+    let added = cue(99, 90000, 91000, "Unrelated");
+    let check = |a: &[Cue], b: &[Cue], expected: (u32, u32, u32, u32)| {
+        let mut b = b.to_vec();
+        b.push(added.clone());
+        let stats = run(a, &b, Options::default()).statistics;
+        assert_eq!(stats.added_cues, 1);
+        let inc = stats.including_additions.unwrap();
+        assert_eq!(
+            (
+                inc.denominator,
+                inc.text_cues,
+                inc.timing_cues,
+                inc.changed_cues
+            ),
+            expected
+        );
+        assert_eq!(inc.total_percent, 100.0);
+    };
+    check(&[], &[], (1, 1, 1, 1));
+    check(&single, &[], (2, 2, 2, 2));
+    check(&single, &parts, (2, 2, 2, 2));
+    check(&parts, &single, (3, 3, 3, 3));
+    check(
+        &single,
+        &[cue(1, 1010, 4010, "one new three")],
+        (2, 2, 2, 2),
+    );
+    let styled = single[0].clone().with_metadata(
+        subtitle_core::CueMetadata::new(vec![("Style".into(), "Title".into())]).unwrap(),
+    );
+    check(&single, &[styled], (2, 1, 1, 2));
+    let side = |delta| {
+        (1..=6)
+            .map(|i| {
+                cue(
+                    i,
+                    i * 2000 + delta,
+                    i * 2000 + delta + 1000,
+                    &format!("word {i}"),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let (a, b) = (side(0), side(400));
+    assert_eq!(run(&a, &b, Options::default()).blocks.len(), 1);
+    check(&a, &b, (7, 1, 7, 7));
+}
