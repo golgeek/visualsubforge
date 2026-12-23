@@ -33,7 +33,10 @@ pub fn run(args: Compare, cancel: &Cancellation) -> Result<u8, (u8, String)> {
     let (a, a_bytes) = read(&args.original)?;
     let (b, b_bytes) = read(&args.revised)?;
     let mut options = Options::for_format(a.source.format());
-    if let Some(ms) = args.tolerance_ms {
+    if args.strict {
+        options.tolerance_ms = 0;
+        options.ignore_whitespace = false;
+    } else if let Some(ms) = args.tolerance_ms {
         options.tolerance_ms = ms;
     }
     options.ignore_tags = args.ignore_tags;

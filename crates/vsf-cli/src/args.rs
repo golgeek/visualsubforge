@@ -304,6 +304,9 @@ pub struct Compare {
     pub json: bool,
     #[arg(long)]
     pub tolerance_ms: Option<u32>,
+    /// Compare exact endpoints, whitespace, tags and line breaks.
+    #[arg(long, conflicts_with_all = ["tolerance_ms", "ignore_tags", "ignore_line_breaks"])]
+    pub strict: bool,
     #[arg(long)]
     pub ignore_tags: bool,
     #[arg(long)]

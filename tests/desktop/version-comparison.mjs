@@ -20,6 +20,7 @@ import { installEditorInput, commitCue } from './editor-input.mjs';
 const { values } = parseArgs({
   options: {
     binary: { type: 'string' },
+    detection: { type: 'boolean', default: false },
     packages: { type: 'boolean', default: false },
     removals: { type: 'string' },
     'keyboard-undo': { type: 'boolean', default: false },
@@ -142,6 +143,25 @@ for (const pair of ['chorus', 'ad-break', 'short-rewrite']) {
     await writeFile(path, await readFile(fixture));
     choices.push({ kind, path });
   }
+}
+if (values.detection) {
+  assert(!values.packages && values.removals === undefined);
+  const extra = '\n2\n00:00:03,000 --> 00:00:04,000\nHello world\n';
+  const before = join(root, 'short-rewrite-original.srt');
+  const after = join(root, 'short-rewrite-revised.srt');
+  await writeFile(original, (await readFile(before, 'utf8')) + extra);
+  await writeFile(
+    revised,
+    (await readFile(after, 'utf8')) +
+      extra.replace('03,000', '03,001').replace('Hello world', 'Hello  world'),
+  );
+  choices.splice(
+    0,
+    choices.length,
+    { kind: 'reviewOriginal', path: original },
+    { kind: 'reviewRevised', path: revised },
+    { kind: 'project', path: project },
+  );
 }
 const removalCount =
   values.removals === undefined ? null : Number(values.removals);
@@ -321,6 +341,8 @@ try {
       record,
       count: removalCount,
     });
+  } else if (values.detection) {
+    await detectionWorkflow();
   } else {
     await startReviewWorkflow();
   }
@@ -843,6 +865,62 @@ async function comparisonWorkflows() {
     'One +30 s ad-break block on the revised timeline; Revert Block cleared all four changes and one Undo restored it',
   );
   await openPair('short-rewrite');
+  await checkShortRewrite(panel);
+}
+
+async function detectionWorkflow() {
+  await menu('compareFiles');
+  await until(
+    'both files opened',
+    async () => (await status()).review?.path === original,
+  );
+  const panel = browser.$('section[aria-label="Changes"]');
+  assert.equal((await compared()).statistics.changes, 1);
+  await checkShortRewrite(panel);
+  const before = await status();
+  await (await panel.$('summary')).click();
+  await click('Use strict comparison');
+  await until(
+    'strict settings applied',
+    async () => (await status()).review?.options?.tolerance_ms === 0,
+  );
+  const after = await status();
+  assert.equal(after.revision, before.revision);
+  assert.deepEqual(after.cues, before.cues);
+  assert.deepEqual(after.review.options, {
+    tolerance_ms: 0,
+    ignore_tags: false,
+    ignore_whitespace: false,
+    ignore_line_breaks: false,
+  });
+  assert.deepEqual(
+    (await compared()).rows.map((row) => row.kind),
+    ['text_and_timing', 'text_and_timing'],
+  );
+  await menu('saveProject');
+  await submitCreateProject(browser, project);
+  await until(
+    'saved strict project',
+    async () => !(await status()).review?.dirty,
+  );
+  const persisted = JSON.parse(await readFile(project, 'utf8'));
+  assert.deepEqual(persisted.review.options, after.review.options);
+  await menu('openProject');
+  await until('reopened strict project', async () => {
+    const current = await status();
+    return (
+      current.generation !== after.generation &&
+      current.review?.path === original
+    );
+  });
+  assert.deepEqual((await status()).review.options, after.review.options);
+  assert.equal((await compared()).statistics.changes, 2);
+  await record(
+    'Strict review exposes a one-tick and doubled-space edit without changing cues and survives project reopen',
+  );
+}
+
+async function checkShortRewrite(panel) {
   for (const filter of ['Text', 'Timing']) {
     await (await panel.$('nav').$('button=' + filter)).click();
     await until(filter + ' finds one rewritten cue', async () => {

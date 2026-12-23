@@ -138,6 +138,17 @@
               added: s.added_cues,
             })}
           </p>
+          <button
+            disabled={options.tolerance_ms === 0 &&
+              flags.every((key) => !options[key])}
+            onclick={() =>
+              void review.setOptions({
+                tolerance_ms: 0,
+                ignore_whitespace: false,
+                ignore_line_breaks: false,
+                ignore_tags: false,
+              })}>{t('strict')}</button
+          >
           <label
             >{t('tolerance')}
             <input

@@ -21,6 +21,16 @@ reports the path of the package it already published. CLI HTML is readable only 
 are ignored by default. Tolerance defaults to the original format's tick (1 ms
 SRT/WebVTT, 10 ms ASS/SSA). Both endpoints must be within tolerance.
 
+Choose **Changes → Comparison options → Use strict comparison** or pass
+`vsf compare original.srt revised.srt --strict --json` to detect even a single
+tick or extra space. The preset sets tolerance to zero and clears all three
+ignore options. It compares parsed cue text, including tags and line breaks.
+File encoding and line-ending conventions alone do not count as cue edits.
+Matching can still pair shifted cues. Desktop controls show the effective
+settings and can be adjusted individually afterward. Projects and review
+packages save those settings. The CLI rejects combining `--strict` with
+`--tolerance-ms`, `--ignore-tags` or `--ignore-line-breaks`.
+
 Ignore Line Breaks compares physical newlines as spaces. On each ASS or SSA side,
 it also treats native hard breaks (`\N`) and soft breaks (`\n`) as spaces outside
 override and comment blocks. Escaped braces remain literal. With tags included,
@@ -28,6 +38,11 @@ override syntax, comments and `\h` remain in the compared text. Ignore Tags
 compares visible reading text, where native breaks appear as newlines. With both
 options enabled, those newlines compare as spaces. Literal backslashes in SRT
 and WebVTT stay literal, including when the other side is ASS or SSA.
+
+For a desktop regression check, use a desktop-test build with FFmpeg on PATH
+and run `node tests/desktop/version-comparison.mjs --binary target/debug/visualsubforge --detection`.
+This exercises short rewrites, both filters, Revert and Undo, strict options
+and project reopen. See the [desktop prerequisites](../tests/desktop/README.md).
 
 ## Alignment and output
 

@@ -11,6 +11,7 @@
   "next": "Next Change",
   "options": "Comparison options",
   "statistics": "Text {{text}} % · timing {{timing}} % · total {{total}} % · {{added}} added",
+  "strict": "Use strict comparison",
   "tolerance": "Timing tolerance (ms)",
   "media": "Open media with a frame rate first",
   "frame": "Ignore timing changes under one frame",

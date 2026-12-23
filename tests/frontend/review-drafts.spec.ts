@@ -328,3 +328,30 @@ test('returning reviewers can type immediately and wide editors keep Post close 
     (await original.boundingBox())!.width * 0.6,
   );
 });
+
+test('strict comparison clears every ignore flag and leaves individual controls editable', async ({
+  page,
+}) => {
+  const { panel } = await setup(page);
+  await panel.getByText('Comparison options').click();
+  const strict = button(panel, 'Use strict comparison');
+  const tolerance = panel.getByLabel('Timing tolerance (ms)');
+  const tags = panel.getByLabel('Ignore tags');
+  const breaks = panel.getByLabel('Ignore line-break changes');
+  const spaces = panel.getByLabel('Ignore whitespace-only changes');
+  await expect(spaces).toBeChecked();
+  await tags.check();
+  await expect(panel).toHaveAttribute('aria-busy', 'false');
+  await breaks.check();
+  await expect(panel).toHaveAttribute('aria-busy', 'false');
+  await strict.click();
+  await expect(strict).toBeDisabled();
+  await expect(tolerance).toHaveValue('0');
+  for (const field of [tags, breaks, spaces])
+    await expect(field).not.toBeChecked();
+  await spaces.check();
+  await expect(strict).toBeEnabled();
+  await expect(tolerance).toHaveValue('0');
+  await expect(tags).not.toBeChecked();
+  await expect(breaks).not.toBeChecked();
+});

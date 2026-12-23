@@ -14,6 +14,7 @@
   "next": "Modification suivante",
   "options": "Options de comparaison",
   "statistics": "Texte {{text}} % · calage {{timing}} % · total {{total}} % · ajouts : {{added}}",
+  "strict": "Appliquer la comparaison stricte",
   "tolerance": "Tolérance de calage (ms)",
   "media": "Ouvrez d’abord un média dont la fréquence d’images est connue",
   "frame": "Ignorer les écarts de calage inférieurs à une image",

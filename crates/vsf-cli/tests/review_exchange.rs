@@ -226,3 +226,111 @@ fn short_rewrite_has_one_change_and_two_signed_endpoint_deltas() {
     assert!(html.contains("in +0.150 s"));
     assert!(html.contains("out +0.150 s"));
 }
+
+#[test]
+fn strict_comparison_detects_small_edits_and_survives_embedded_review() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut before = String::new();
+    let mut after = String::new();
+    for (i, (start, end, text)) in [
+        (1, 1, "Hello world"),
+        (0, 1, "Hello world"),
+        (0, 0, "Hello  world"),
+        (0, 0, "Hello\tworld"),
+        (0, 0, "Hello\nworld"),
+        (0, 0, "<i>Hello world</i>"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let n = i + 1;
+        before.push_str(&format!(
+            "{n}\n00:0{n}:00,000 --> 00:0{n}:01,000\nHello world\n\n"
+        ));
+        after.push_str(&format!(
+            "{n}\n00:0{n}:00,00{start} --> 00:0{n}:01,00{end}\n{text}\n\n"
+        ));
+    }
+    fs::write(dir.path().join("a.srt"), before).unwrap();
+    fs::write(dir.path().join("b.srt"), after).unwrap();
+    let compare = |flags: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_vsf"))
+            .current_dir(dir.path())
+            .args(["compare", "a.srt", "b.srt", "--json"])
+            .args(flags)
+            .output()
+            .unwrap()
+    };
+    let run = |flags: &[&str]| {
+        let output = compare(flags);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+    };
+    assert_eq!(run(&[])["statistics"]["changes"], 2);
+    assert_eq!(
+        run(&["--ignore-tags", "--ignore-line-breaks"])["statistics"]["changes"],
+        0
+    );
+    let result = run(&["--strict", "--html", "review.html", "--embed-package"]);
+    let kinds: Vec<_> = result["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["timing", "timing", "text", "text", "text", "text"]);
+    let path = dir.path().join("review.html");
+    let report = fs::read_to_string(&path).unwrap();
+    assert!(report.contains("Timing tolerance 0 ms"));
+    assert!(report.contains("Whitespace compared"));
+    assert_eq!(report.matches("<article ").count(), 6);
+    let package = review_file::read(&path).unwrap();
+    assert_eq!(
+        serde_json::to_value(package.options).unwrap(),
+        result["options"]
+    );
+    let reopened = Command::new(env!("CARGO_BIN_EXE_vsf"))
+        .current_dir(dir.path())
+        .args(["review", "show", "review.html", "--json"])
+        .output()
+        .unwrap();
+    assert!(reopened.status.success());
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&reopened.stdout).unwrap()["statistics"],
+        result["statistics"]
+    );
+    for flags in [
+        &["--strict", "--ignore-tags"][..],
+        &["--strict", "--ignore-line-breaks"],
+        &["--strict", "--tolerance-ms", "5"],
+    ] {
+        assert_eq!(compare(flags).status.code(), Some(2));
+    }
+}
+
+#[test]
+fn strict_comparison_detects_one_ass_tick() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = include_str!("../../../tests/fixtures/comparison/style/original.ass");
+    fs::write(dir.path().join("a.ass"), source).unwrap();
+    fs::write(
+        dir.path().join("b.ass"),
+        source.replace("0:00:01.00", "0:00:01.01"),
+    )
+    .unwrap();
+    for (flags, kind) in [(&[][..], "unchanged"), (&["--strict"][..], "timing")] {
+        let out = Command::new(env!("CARGO_BIN_EXE_vsf"))
+            .current_dir(dir.path())
+            .args(["compare", "a.ass", "b.ass", "--json"])
+            .args(flags)
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(json["changes"][0]["kind"], kind);
+    }
+}
