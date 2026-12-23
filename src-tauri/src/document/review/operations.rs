@@ -33,19 +33,20 @@ impl Selection {
 }
 
 pub(super) fn validate(filter: Option<&ReviewFilter>) -> Result<()> {
-    if let Some(ReviewFilter::Selection(s)) = filter {
-        if s.kinds.len() > 8
-            || s.kinds.contains(&engine::Kind::Unchanged)
-            || s.start_ms
-                .zip(s.end_ms)
-                .is_some_and(|(a, b)| a.get() >= b.get())
-            || [s.start_ms, s.end_ms]
-                .into_iter()
-                .flatten()
-                .any(|v| v.get() > subtitle_core::Milliseconds::MAX)
-        {
-            return Err("Invalid comparison filter".into());
-        }
+    let Some(ReviewFilter::Selection(s)) = filter else {
+        return Ok(());
+    };
+    if s.kinds.len() > 8
+        || s.kinds.contains(&engine::Kind::Unchanged)
+        || s.start_ms
+            .zip(s.end_ms)
+            .is_some_and(|(a, b)| a.get() >= b.get())
+        || [s.start_ms, s.end_ms]
+            .into_iter()
+            .flatten()
+            .any(|v| v.get() > subtitle_core::Milliseconds::MAX)
+    {
+        return Err("Invalid comparison filter".into());
     }
     Ok(())
 }
