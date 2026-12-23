@@ -256,6 +256,8 @@ test('Check Hungarian accents before attaching, then change or cancel without to
   await button('Attach reference…').click();
   await expect(picker).toBeFocused();
   await expect(panel.getByText('Õrült')).toBeVisible();
+  await expect(panel.getByText('Loading reference…')).toHaveCount(0);
+  await expect(button('Cancel reference operation')).toHaveCount(0);
   await picker.selectOption('windows-1250');
   await expect(panel.getByText('Őrült')).toBeVisible();
   await button('Use this encoding').click();

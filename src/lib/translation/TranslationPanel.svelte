@@ -309,7 +309,7 @@
       <button onclick={() => session.retry()}>{t('refresh')}</button>
     {/if}
   {/if}
-  {#if (!reference || options) && (session.loading || slowQuery)}
+  {#if !session.encoding && (!reference || options) && (session.loading || slowQuery)}
     <div class="actions">
       <span role="status">{session.loading ? t('loading') : t('reading')}</span>
       <button onclick={() => session.cancel()}>{t('cancel')}</button>
