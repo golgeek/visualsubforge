@@ -11,11 +11,14 @@ Open **View → Translation Reference**. Choose **Attach reference…** for the
 current target, or **Start target copy…** to make an independent target from
 a source file. Copying asks you to save, discard or cancel before replacement.
 
-Check accented text after attaching a legacy SRT, ASS or SSA file. VSF
-uses a confirmed reading for matching source bytes when available and
-detects the encoding for a new file. The reference keeps its original bytes.
-If a reading is wrong, open the source separately and
-[save a UTF-8 copy](episode-release.md#check-the-encoding) to attach.
+When VSF estimates the encoding of an older SRT, ASS or SSA file, check
+the samples before attaching it or creating a target copy. For example, if
+Hungarian **Őrült** appears as **Õrült**, try Windows-1250 instead of
+Windows-1252. Choose **Use this encoding** when the accents look right.
+
+To check an attached reference, open **Options → Check reference encoding…**.
+Changing the reading leaves your target, offset and original file intact.
+A saved project reuses the confirmed choice only for matching file bytes.
 
 **Matching cues** shows the lines that overlap the selected target cue. The
 header shows the filename and signed offset. When a draft is pending, matches

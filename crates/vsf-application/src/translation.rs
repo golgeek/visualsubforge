@@ -73,7 +73,7 @@ pub struct Reference(Arc<Data>);
 struct Data {
     bytes: Vec<u8>,
     fingerprint: String,
-    codec: Option<crate::encoding::Codec>,
+    decoding: crate::encoding::Decoding,
     parsed: Parsed,
     // Chronological order with original order breaking ties. Prefix maxima allow
     // skipping early cues without dropping a long cue spanning later short ones.
@@ -100,13 +100,14 @@ impl Reference {
     ) -> Result<Self> {
         checkpoint()?;
         let (parsed, choice) = crate::subtitle_file::import_document(&bytes, extension, codec)?;
-        let legacy = crate::encoding::LEGACY
-            .contains(&choice.codec)
-            .then_some(choice.codec);
-        Self::indexed(bytes, parsed, legacy, checkpoint)
+        Self::indexed(bytes, parsed, choice, checkpoint)
+    }
+    pub fn decoding(&self) -> crate::encoding::Decoding {
+        self.0.decoding
     }
     pub fn legacy_codec(&self) -> Option<crate::encoding::Codec> {
-        self.0.codec
+        let codec = self.decoding().codec;
+        crate::encoding::LEGACY.contains(&codec).then_some(codec)
     }
     pub fn embedded(&self, name: &str) -> crate::review_package::Subtitle {
         crate::review_package::Subtitle::capture(name, self.format(), self.original_bytes())
@@ -117,12 +118,16 @@ impl Reference {
         let format = Format::from_extension(&subtitle.format).ok_or("Unsupported review format")?;
         let text = subtitle.text(&bytes)?;
         let parsed = crate::subtitle_file::parse_document(&text, Some(format.extension()))?;
-        Self::indexed(bytes, parsed, subtitle.codec, || Ok(()))
+        let decoding = match subtitle.codec {
+            Some(codec) => crate::encoding::Decoding::confirmed(codec),
+            None => crate::encoding::detect(&bytes, None, format == Format::WebVtt)?.0,
+        };
+        Self::indexed(bytes, parsed, decoding, || Ok(()))
     }
     fn indexed(
         bytes: Vec<u8>,
         parsed: Parsed,
-        codec: Option<crate::encoding::Codec>,
+        decoding: crate::encoding::Decoding,
         mut checkpoint: impl FnMut() -> Result<()>,
     ) -> Result<Self> {
         checkpoint()?;
@@ -153,7 +158,7 @@ impl Reference {
         Ok(Self(Arc::new(Data {
             bytes,
             fingerprint,
-            codec,
+            decoding,
             parsed,
             timeline,
         })))

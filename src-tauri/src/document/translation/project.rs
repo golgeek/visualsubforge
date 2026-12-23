@@ -84,7 +84,10 @@ impl Context {
                         path: portable(base, &file.origin.path),
                         format: file.reference.format().extension().into(),
                         sha256: file.reference.fingerprint().into(),
-                        codec: file.reference.legacy_codec(),
+                        codec: file
+                            .reference
+                            .legacy_codec()
+                            .filter(|_| !file.reference.decoding().guessed()),
                         offset_ms: file.offset.get().try_into()?,
                     })
                 })
@@ -192,7 +195,8 @@ impl ProjectContext {
                 }
                 if !changed
                     && expected.codec.is_some()
-                    && expected.codec != file.reference.legacy_codec()
+                    && (expected.codec != file.reference.legacy_codec()
+                        || file.reference.decoding().guessed())
                 {
                     file.reference = engine::Reference::parse_with(
                         file.reference.original_bytes().to_vec(),

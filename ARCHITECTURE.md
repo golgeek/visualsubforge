@@ -1694,6 +1694,11 @@ Windows-1250, 1251, 1252 and the Windows Shift JIS mapping for CP932. A guess
 never authorizes a source overwrite. Output must decode back to identical
 Unicode. The quality CLI shares import and keeps encoding notices on stderr.
 Reference readers keep the original fingerprint and a decoded Unicode view.
+For translation, a guessed reading pauses attachment or target creation for
+confirmation. The worker produces samples only for guesses or explicit checks.
+A choice must match an offered codec and the current job and reference key.
+The worker parses the retained bytes again and acceptance rechecks the file
+identity. Changing the reference reading preserves the offset and target.
 Portable reviews and recovery can carry a legacy codec alongside the original
 bytes. Untagged package members retain strict UTF-8 and BOM-marked UTF-16
 validation. Project reference choices apply only to matching byte identities.

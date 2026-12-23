@@ -16,7 +16,7 @@ export class TranslationReference {
     private saveProject: () => Promise<boolean>,
   ) {}
   run = async (
-    operation: 'attach' | 'copy' | 'offset' | 'detach',
+    operation: 'attach' | 'copy' | 'offset' | 'detach' | 'encoding',
     offsetMs = 0,
   ) => {
     if (!this.workspace.canAct) return;
@@ -48,6 +48,9 @@ export class TranslationReference {
               : interfaceText().t('translation:attached');
           this.preferences.invalidateQuality();
         }
+      } else if (operation === 'encoding') {
+        if (await this.translation.load(null, false))
+          this.preferences.invalidateQuality();
       } else if (operation === 'offset')
         await this.translation.setOffset(offsetMs);
       else await this.translation.detach();

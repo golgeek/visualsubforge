@@ -1904,6 +1904,7 @@
               session={translation}
               disabled={!workspace.canAct}
               onload={(copy) => void reference.run(copy ? 'copy' : 'attach')}
+              onencoding={() => void reference.run('encoding')}
               onoffset={(offset) => void reference.run('offset', offset)}
               ondetach={() => void reference.run('detach')}
               onclose={() => (view.translationOpen = false)}

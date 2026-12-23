@@ -1,5 +1,6 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
+  import ReferenceEncoding from './ReferenceEncoding.svelte';
   import { onMount } from 'svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { TranslationSession } from './translation-session.svelte';
@@ -9,6 +10,7 @@
     session,
     disabled,
     onload,
+    onencoding,
     onoffset,
     ondetach,
     onclose,
@@ -17,6 +19,7 @@
     session: TranslationSession;
     disabled: boolean;
     onload: (copy: boolean) => void;
+    onencoding: () => void;
     onoffset: (offset: number) => void;
     ondetach: () => void;
     onclose: () => void;
@@ -72,9 +75,10 @@
     session.moveToPage(0);
     onclose();
   }
-  onMount(
-    () => () => session.request(subtitles.snapshot, null, 0, null, false),
-  );
+  onMount(() => () => {
+    if (session.encoding) session.cancel();
+    session.request(subtitles.snapshot, null, 0, null, false);
+  });
   function applyOffset() {
     const value = Number(offsetText);
     if (!/^[+-]?\d+$/.test(offsetText.trim()) || !Number.isSafeInteger(value)) {
@@ -112,6 +116,13 @@
           value: (reference.offsetMs > 0 ? '+' : '') + reference.offsetMs,
         })}</span
       >
+      {#if reference.decoding && ['ambiguous', 'likely'].includes(reference.decoding.evidence)}
+        <button class="warning" {disabled} onclick={onencoding}
+          >{t('guessed', {
+            codec: reference.decoding.codec.toUpperCase(),
+          })}</button
+        >
+      {/if}
       {#if doc.translation?.dirty}<span class="warning" title={t('unsavedHelp')}
           >{t('unsaved')}</span
         >{/if}
@@ -131,13 +142,22 @@
     >
   </header>
 
-  {#if !reference}
+  {#if session.encoding}
+    <ReferenceEncoding choice={session.encoding} />
+  {:else if !reference}
     {@render files()}
     <p>
       {t('intro')}
     </p>
   {:else if options}
     <div class="settings">
+      {#if reference.decoding}
+        {@const reading = reference.decoding}
+        <p>{t('encodingLabel', { codec: reading.codec.toUpperCase() })}</p>
+        {#if reference.format !== 'vtt' && !['ascii', 'bom'].includes(reading.evidence)}
+          <button {disabled} onclick={onencoding}>{t('chooseEncoding')}</button>
+        {/if}
+      {/if}
       <form
         onsubmit={(event) => {
           event.preventDefault();

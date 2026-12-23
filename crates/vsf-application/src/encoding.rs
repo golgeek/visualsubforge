@@ -280,7 +280,7 @@ pub fn detect(
     Err("No supported subtitle encoding can decode the complete file.".into())
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct EncodingSample {
     pub codec: Codec,

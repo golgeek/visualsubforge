@@ -240,3 +240,46 @@ test('translation keeps the offset field still as a slow read resolves', async (
   await expect(panel.getByText('Reading reference…')).toHaveCount(0);
   expect(await input.boundingBox()).toEqual(before);
 });
+
+test('Check Hungarian accents before attaching, then change or cancel without touching the draft', async ({
+  page,
+}) => {
+  await page.goto(
+    '/tests/frontend/projects/?referenceTrial=translation&legacyReference',
+  );
+  const panel = page.getByRole('region', { name: 'Translation reference' });
+  const button = (name: string) =>
+    panel.getByRole('button', { name, exact: true });
+  const picker = panel.getByRole('combobox', {
+    name: 'Check reference encoding',
+  });
+  await button('Attach reference…').click();
+  await expect(picker).toBeFocused();
+  await expect(panel.getByText('Õrült')).toBeVisible();
+  await picker.selectOption('windows-1250');
+  await expect(panel.getByText('Őrült')).toBeVisible();
+  await button('Use this encoding').click();
+  await expect(panel.getByText('2 matching cues')).toBeVisible();
+  const draft = page.getByRole('textbox', { name: 'Cue start' });
+  await draft.fill('00:00:01,111');
+  await button('Options').click();
+  await expect(
+    panel.getByText('Reference encoding · WINDOWS-1250'),
+  ).toBeVisible();
+  await button('Check reference encoding…').click();
+  await expect(picker).toHaveValue('windows-1250');
+  await picker.selectOption('windows-1252');
+  await button('Cancel').click();
+  await expect(
+    panel.getByText('Reference encoding · WINDOWS-1250'),
+  ).toBeVisible();
+  await button('Check reference encoding…').click();
+  await picker.selectOption('windows-1252');
+  await button('Use this encoding').click();
+  await expect(panel.getByText('2 matching cues')).toBeVisible();
+  await expect(draft).toHaveValue('00:00:01,111');
+  await button('Options').click();
+  await expect(
+    panel.getByText('Reference encoding · WINDOWS-1252'),
+  ).toBeVisible();
+});

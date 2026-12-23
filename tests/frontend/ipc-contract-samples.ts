@@ -1634,6 +1634,24 @@ export const translationActions = [
       generation: 1,
       revision: 2,
     },
+    kind: 'encodings',
+  },
+  {
+    codec: 'windows-1250',
+    id: 7,
+    key: {
+      epoch: 3,
+      generation: 1,
+      revision: 2,
+    },
+    kind: 'recode',
+  },
+  {
+    key: {
+      epoch: 3,
+      generation: 1,
+      revision: 2,
+    },
     kind: 'query',
     limit: 200,
     offset: 0,

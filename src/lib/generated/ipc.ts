@@ -820,6 +820,16 @@ export type visualsubforge_document_translation_Action =
       copy: boolean;
     }
   | {
+      kind: 'encodings';
+      key: visualsubforge_document_translation_Key;
+    }
+  | {
+      kind: 'recode';
+      key: visualsubforge_document_translation_Key;
+      id: number;
+      codec: vsf_application_encoding_Codec;
+    }
+  | {
       kind: 'query';
       key: visualsubforge_document_translation_Key;
       targetCueId: number | null;
@@ -3204,6 +3214,7 @@ export type visualsubforge_quality_check_IssueIndex = {
 };
 
 export type visualsubforge_document_translation_JobView = {
+  samples?: vsf_application_encoding_EncodingSample[] | null;
   id: number;
   key: visualsubforge_document_translation_Key;
   copy: boolean;
@@ -4479,6 +4490,7 @@ export type visualsubforge_document_RecoveryStatus_Serialize = {
 };
 
 export type visualsubforge_document_translation_ReferenceInfo = {
+  decoding?: vsf_application_encoding_Decoding | null;
   path: string;
   format: string;
   sha256: string;

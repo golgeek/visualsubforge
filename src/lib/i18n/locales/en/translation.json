@@ -61,5 +61,12 @@
   "tooLong": "This cue exceeds the {{limit}} KiB reading limit. The original is preserved.",
   "queryFailed": "Could not read the reference cues. Try again.",
   "loadFailed": "Check the reference file and open it again.",
-  "updateFailed": "Update unconfirmed. Check the current reference."
+  "updateFailed": "Update unconfirmed. Check the current reference.",
+  "encodingLabel": "Reference encoding · {{codec}}",
+  "guessed": "Estimated · {{codec}}",
+  "chooseEncoding": "Check reference encoding…",
+  "encodingReview": "Check reference encoding",
+  "encodingHint": "Check the accents in the samples. Choose the correct reading before continuing. The reference file stays unchanged.",
+  "encodingApply": "Use this encoding",
+  "encodingFailed": "Could not read the reference with that encoding. Check the file and try again."
 }

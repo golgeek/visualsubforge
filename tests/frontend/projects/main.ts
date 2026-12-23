@@ -582,6 +582,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               document: null,
             } satisfies TranslationReply;
           }
+          const samples = [
+            { codec: 'windows-1252', lines: ['Õrült'] },
+            { codec: 'windows-1250', lines: ['Őrült'] },
+          ] as const;
           if (action.kind === 'load') {
             if (action.path === '/invalid.srt')
               throw new Error('Invalid reference file');
@@ -591,8 +595,55 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               copy: action.copy,
               phase: 'working',
               reference: { ...referenceSummary.reference, path: action.path },
+              ...(query.has('legacyReference')
+                ? {
+                    reference: {
+                      ...referenceSummary.reference,
+                      path: action.path,
+                      decoding: {
+                        codec: 'windows-1252',
+                        evidence: 'ambiguous',
+                      },
+                    },
+                    samples: samples.map((s) => ({
+                      codec: s.codec,
+                      lines: [...s.lines],
+                    })),
+                  }
+                : {}),
               page: null,
               error: null,
+            };
+          } else if (
+            action.kind === 'encodings' &&
+            doc.translation?.reference
+          ) {
+            translationJob = {
+              id: ++translationId,
+              key: key(),
+              phase: 'ready',
+              copy: false,
+              page: null,
+              error: null,
+              reference: doc.translation.reference,
+              samples: samples.map((s) => ({
+                codec: s.codec,
+                lines: [...s.lines],
+              })),
+            };
+          } else if (
+            action.kind === 'recode' &&
+            translationJob?.reference &&
+            action.id === translationJob.id
+          ) {
+            translationJob = {
+              ...translationJob,
+              id: ++translationId,
+              samples: null,
+              reference: {
+                ...translationJob.reference,
+                decoding: { codec: action.codec, evidence: 'confirmed' },
+              },
             };
           } else if (action.kind === 'query') {
             const rows =
