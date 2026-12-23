@@ -45,6 +45,7 @@ import { extractionWorkflow } from './extraction.mjs';
 import { editReconciliation } from './edit-reconciliation.mjs';
 import { statisticsWorkflow } from './statistics.mjs';
 import { richEditing } from './rich-editing.mjs';
+import { stationWorkflow } from './station.mjs';
 import { assDocuments } from './ass-documents.mjs';
 import { assPerformance } from './ass-performance.mjs';
 import { shiftReview } from './shift-review.mjs';
@@ -83,6 +84,7 @@ const { values } = parseArgs({
     'uppercase-project': { type: 'boolean', default: false },
     duration: { type: 'boolean', default: false },
     statistics: { type: 'boolean', default: false },
+    station: { type: 'boolean', default: false },
     ass: { type: 'boolean', default: false },
     shift: { type: 'boolean', default: false },
     batch: { type: 'boolean', default: false },
@@ -195,7 +197,8 @@ let exit;
 let launchCount = 0;
 const runDeadline =
   Date.now() +
-  (values.ass ||
+  (values.station ||
+  values.ass ||
   values.batch ||
   values.resync ||
   values.language ||
@@ -1154,6 +1157,23 @@ async function runWorkflows() {
         await terminate();
         await launch(choices);
         return browser;
+      },
+    });
+  if (values.station)
+    await stationWorkflow({
+      menu,
+      invoke,
+      status,
+      until,
+      root,
+      evidence,
+      record,
+      documentIs,
+      binary,
+      restart: async (choices) => {
+        await terminate();
+        await launch(choices);
+        return { browser, pid: app.pid };
       },
     });
   if (values.ass)

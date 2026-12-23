@@ -1,0 +1,81 @@
+name: Native station playback
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/station.yml'
+      - 'tests/desktop/station.mjs'
+      - 'tests/native/station/**'
+permissions:
+  contents: read
+jobs:
+  station:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      GDK_BACKEND: x11
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      VSF_STATION_XVFB: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: ./.github/actions/install-apt
+        with:
+          packages: libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus python3-gi ffmpeg fonts-noto-cjk libepoxy-dev libmpv-dev libgl1-mesa-dri mesa-utils python3-numpy pulseaudio pulseaudio-utils patchelf
+      - run: rustup show
+      - name: Generate the station and verify the independent signal and renderer
+        run: |
+          export VSF_RELEASE_FIXTURES="$PWD/test-results/station"
+          mkdir -p test-results
+          cargo test --locked -p vsf-application --test release export_episode_for_external_review -- --ignored
+          /usr/bin/python3 tests/native/station/make_station.py "$VSF_RELEASE_FIXTURES"
+          /usr/bin/python3 tests/native/station/verify.py "$VSF_RELEASE_FIXTURES" > test-results/control.json
+      - name: Build native desktop harness
+        run: |
+          npm ci
+          npm run tauri -- build --debug --no-bundle --features desktop-e2e,media-prototype --config tests/desktop/tauri.test.json -- --locked
+          cargo build --locked -p vsf-cli
+      - name: Select the checksum-pinned private runtime for this editor only
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --retry 3 -fsSL https://github.com/golgeek/visualsubforge/releases/download/v0.3.1/VisualSubForge_0.3.1_x86_64_linux.tar.gz -o runtime.tar.gz
+          echo '7dae880213b0d49baf3a2ebf88936737616431ad84efd60d9845248ab9befafc  runtime.tar.gz' | sha256sum -c -
+          tar xzf runtime.tar.gz VisualSubForge_0.3.1_x86_64_linux/lib
+          lib="$RUNNER_TEMP/VisualSubForge_0.3.1_x86_64_linux/lib"
+          editor="$GITHUB_WORKSPACE/target/debug/visualsubforge"
+          patchelf --set-rpath "$lib" "$editor"
+          ldd "$editor" > "$GITHUB_WORKSPACE/test-results/libraries.txt"
+          grep -F "libmpv.so.2 => $lib/libmpv.so.2" "$GITHUB_WORKSPACE/test-results/libraries.txt"
+          echo "VSF_EXPECT_MPV=$lib/libmpv.so.2" >> "$GITHUB_ENV"
+      - name: Prepare isolated audio output
+        run: |
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=station rate=48000 channels=2
+          pactl set-default-sink station
+          echo 'PULSE_SINK=station' >> "$GITHUB_ENV"
+      - name: Capture the station with the native video surface
+        id: playback
+        run: |
+          xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' dbus-run-session -- bash -ec '
+            { glxinfo -B; xdpyinfo | grep resolution; locale; fc-match sans-serif; fc-match :lang=ja; ffmpeg -version; } > test-results/display.txt
+            npm run test:desktop -- --station'
+      - name: Verify the editor audio stream and loop content
+        if: ${{ !cancelled() && steps.playback.outcome != 'skipped' }}
+        run: |
+          export VSF_PROCESS_AUDIO_CAPTURE="$PWD/tests/native/pulse-stream-capture.py"
+          export VSF_AUDIO_ANALYSIS_PYTHON=/usr/bin/python3
+          xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --native-audio
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: station-linux-${{ github.sha }}-${{ github.run_attempt }}
+          path: test-results/
+          retention-days: 14
+          if-no-files-found: warn

@@ -4,7 +4,7 @@
 
 VisualSubForge is a free, open-source desktop subtitle editor for SRT, ASS/SSA and WebVTT with waveform timing, quality checks and review on macOS, Windows and Linux.
 
-[![Latest release](https://img.shields.io/github/v/release/golgeek/visualsubforge?include_prereleases)](https://github.com/golgeek/visualsubforge/releases) [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE) [![CI checks](https://github.com/golgeek/visualsubforge/actions/workflows/checks.yml/badge.svg)](https://github.com/golgeek/visualsubforge/actions/workflows/checks.yml)
+[![Latest release](https://img.shields.io/github/v/release/golgeek/visualsubforge)](https://github.com/golgeek/visualsubforge/releases) [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE) [![CI checks](https://github.com/golgeek/visualsubforge/actions/workflows/checks.yml/badge.svg)](https://github.com/golgeek/visualsubforge/actions/workflows/checks.yml)
 
 [Website](https://visualsubforge.app/) · [Download](https://visualsubforge.app/download/) ([GitHub releases](https://github.com/golgeek/visualsubforge/releases)) · [Guides](https://visualsubforge.app/guides/getting-started/)
 

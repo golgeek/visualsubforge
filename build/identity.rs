@@ -17,6 +17,18 @@ fn git(root: &Path, args: &[&str]) -> Option<String> {
 }
 
 fn valid(version: &str) -> bool {
+    let version = match version.split_once("-beta.") {
+        Some((base, serial)) => {
+            if !serial
+                .parse::<u32>()
+                .is_ok_and(|n| (1..=99999).contains(&n) && n.to_string() == serial)
+            {
+                return false;
+            }
+            base
+        }
+        None => version,
+    };
     version != "0.0.0"
         && version.split('.').count() == 3
         && version.split('.').all(|part| {

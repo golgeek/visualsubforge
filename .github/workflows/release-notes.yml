@@ -29,5 +29,5 @@ jobs:
         run: |
           set -euo pipefail
           previous=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
-            jq -er '[.[][] | select(.draft == false and .published_at)] | max_by(.published_at).tag_name')
+            jq -er '[.[][] | select(.draft == false and .published_at and .prerelease == false)] | max_by(.published_at).tag_name')
           node scripts/release-notes.mjs --base "refs/tags/$previous" --head "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

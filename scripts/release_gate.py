@@ -7,7 +7,7 @@ import re
 import subprocess
 import time
 
-from release_version import tag_version
+from release_version import is_beta, tag_version
 
 
 def api(path, *, pages=False, stderr=None):
@@ -45,7 +45,8 @@ def require(condition, reason):
 
 
 def number(tag):
-    return tuple(int(part) for part in tag_version(tag).split("."))
+    base, _, serial = tag_version(tag).partition("-beta.")
+    return (*map(int, base.split(".")), not serial, int(serial or 0))
 
 
 def releases():
@@ -57,7 +58,13 @@ def previous_tag(tag):
     require(published, "No published release to compare against")
     previous = max(published, key=number)
     require(number(tag) > number(previous), f"{tag} must be newer than {previous}")
-    return previous
+    # Promotion must use the latest candidate of this exact version. Peel
+    # annotated refs on every gate check, including immediately before publish.
+    if previous.partition("-beta.")[0] == tag:
+        tag_target(previous, trusted_dispatch(), "")
+    stable = [name for name in published if not is_beta(name)]
+    require(stable, "No stable release to use for cumulative notes")
+    return max(stable, key=number)
 
 
 def tag_target(tag, commit, expected):

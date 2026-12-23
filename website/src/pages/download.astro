@@ -11,6 +11,7 @@ import { siteRelease } from '../lib/release-data.mjs';
 import { formatSize } from '../lib/size';
 const release = await siteRelease();
 const assets = release.assets;
+const beta = release.beta;
 // Show each SHA256SUMS entry as its file name over its hash so the names stay
 // visible in the narrow column; Copy still copies the manifest verbatim.
 const checksumEntries = release.checksums.trim().split(/\r?\n/).map((line) => {
@@ -30,12 +31,15 @@ const states = {
   other: { tone: 'warn', label: labels.untested },
   unavailable: { tone: 'info', label: labels.unavailable },
 };
-const packages = {
+function choices(assets: typeof release.assets) {
+return {
   mac: [[labels.apple, assets.macArm], [labels.intel, assets.macIntel]],
   windows: [[labels.windowsSetup, assets.windowsSetup], [labels.windowsZip, assets.windowsZip]],
   linux: [[labels.deb, assets.linuxDeb], [labels.tar, assets.linuxTar],
     [`${labels.arm} · .deb`, assets.linuxArmDeb], [`${labels.arm} · .tar.gz`, assets.linuxArmTar]],
 } as const;
+}
+const packages = choices(assets);
 const tested = (['ubuntu', 'debian', 'fedora', 'arch'] as const).filter((name) => release.testedLinux.includes(name));
 const rows = [
   [copy.rows.macApple, states.mac], [copy.rows.macIntel, states.mac], [copy.rows.windows, states.windows],
@@ -98,6 +102,33 @@ const verify = {
       </section>)}
     </div>
     <h2 id="other-systems" class="h2 download-section" hidden>{copy.other}</h2>
+
+    {beta && <details id="beta" class="download-section">
+      <summary class="h2">{copy.beta.title} · <span class="mono">{beta.version}</span></summary>
+      <p class="description">{copy.beta.warning}</p>
+      <div class="dl-meta">
+        <time datetime={beta.date}>{beta.date}</time>
+        <a href={beta.isFixture ? releases : beta.notes}>{site.releaseNotes}</a>
+        <a href={issueForms}>{copy.beta.feedback}</a>
+      </div>
+      {systems.map((platform) => <>
+        <h3>{labels[platform]}</h3>
+        <ul class="linklist">
+          {choices(beta.assets)[platform].map(([label, asset]) => <li>
+            {beta.isFixture ? <span>{asset.name}</span> :
+              <a href={asset.url}><span>{label} · {asset.name}</span><span>{formatSize(asset.size)}</span></a>}
+          </li>)}
+        </ul>
+      </>)}
+      {!beta.isFixture && <ul class="linklist">
+        {beta.sources.map((asset) => <li><a href={asset.url}><span>{asset.name}</span><span>{formatSize(asset.size)}</span></a></li>)}
+        <li><a href={beta.checksumAsset.url}>{copy.beta.sums}</a></li>
+      </ul>}
+      <div class="codeblock sums" role="group" aria-label={copy.beta.sums}>
+        <pre tabindex="0" data-copy-text={beta.checksums.trim()}>{beta.checksums.trim()}</pre>
+        <button class="copy" type="button" data-copy data-copied={site.copied}>{site.copy}</button>
+      </div>
+    </details>}
 
     <section class="download-section" aria-labelledby="install">
       <h2 class="h2" id="install">{copy.install}</h2>

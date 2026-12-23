@@ -75,7 +75,7 @@ jobs:
               context['downloads'][folder] = files
           # A tagged package can be replayed from an unstamped checkout.
           archive, = [name for name in context['downloads']['candidate']
-                      if re.fullmatch(r'VisualSubForge_[0-9]+\.[0-9]+\.[0-9]+_x64_windows\.zip', name)]
+                      if re.fullmatch(r'VisualSubForge_[0-9]+\.[0-9]+\.[0-9]+(?:-beta\.[1-9][0-9]{0,4})?_x64_windows\.zip', name)]
           with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as out:
               print(f'CANDIDATE_ARCHIVE={archive}', file=out)
           (root / 'context.json').write_text(json.dumps(context, indent=2) + '\n')
