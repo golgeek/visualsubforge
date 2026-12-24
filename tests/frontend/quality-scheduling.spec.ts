@@ -186,17 +186,21 @@ test('late and incomplete quality replies cannot publish a new revision', async 
     release();
     await stale;
     const afterLate = marked();
-    await session.poll();
+    // Let the scheduled read consume the incomplete reply. A manual poll
+    // while it is in flight would deliberately return without waiting.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const missingRevision = session.view?.key.revision;
     const afterMissing = marked();
     configure(5);
     await session.poll();
     const accepted = marked();
     const ids = [...session.issues.keys()];
     session.dispose();
-    return { afterLate, afterMissing, accepted, ids };
+    return { afterLate, missingRevision, afterMissing, accepted, ids };
   });
   expect(result).toEqual({
     afterLate: 1,
+    missingRevision: 4,
     afterMissing: 1,
     accepted: 5,
     ids: ['5'],
