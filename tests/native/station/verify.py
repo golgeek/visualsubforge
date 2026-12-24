@@ -150,7 +150,15 @@ later = edges + [0, 0, .03, .03]
 long_blocks = [dict(byte_offset=0, bytes=8 * 240000, received_monotonic_seconds=5)]
 shared = verify_audio.compare(delayed, long_blocks, later)
 verify_audio.validate(shared)
-assert shared["audioWrapDelayMs"] == 30
+assert shared["audioWrapDelayMs"] == [30]
+# The stop request can complete just after the next first syllable.
+extra = [*events, (events[0][0] + 192000, *events[0][1:])]
+five = np.append(edges, 4)
+verify_audio.validate(verify_audio.compare(extra, long_blocks, five))
+with test.assertRaisesRegex(ValueError, "paired"):
+    verify_audio.compare(extra, long_blocks, edges)
+with test.assertRaisesRegex(ValueError, "drifted"):
+    verify_audio.validate(verify_audio.compare(extra, long_blocks, np.append(edges, 4.05)))
 with test.assertRaisesRegex(ValueError, "drifted"):
     verify_audio.validate(verify_audio.compare(delayed, long_blocks, edges))
 with test.assertRaisesRegex(ValueError, "excessive"):

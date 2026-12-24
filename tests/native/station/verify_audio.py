@@ -39,8 +39,10 @@ def peak_time(blocks, frame):
 
 
 def compare(events, blocks, flashes):
-    if len(events) != 4 or len(flashes) != 4:
-        raise ValueError(f"Expected four pulses and flashes, got {events}, {flashes}")
+    # The driver may stop after another wrap on a busy runner. Validate every
+    # pair in the recording, including the first syllable of a partial phrase.
+    if len(events) < 4 or len(events) != len(flashes):
+        raise ValueError(f"Expected at least four paired pulses and flashes, got {events}, {flashes}")
     peaks, attacks, decays = zip(*events)
     # The source envelope peaks 15 ms after the corresponding frame.
     offsets = [(peak_time(blocks, p) - t) * 1000 - 15 for p, t in zip(peaks, flashes)]
@@ -52,8 +54,8 @@ def compare(events, blocks, flashes):
         decaySamples=decays,
         spacingMs=(np.diff(peaks) / 48).tolist(),
         audioMinusPictureMs=offsets,
-        audioWrapDelayMs=(peaks[2] - peaks[0]) / 48 - 2000,
-        pictureWrapDelayMs=(flashes[2] - flashes[0]) * 1000 - 2000,
+        audioWrapDelayMs=(np.diff(peaks[::2]) / 48 - 2000).tolist(),
+        pictureWrapDelayMs=(np.diff(flashes[::2]) * 1000 - 2000).tolist(),
     )
 
 
@@ -65,12 +67,11 @@ def validate(result):
     frame = 1000 / 60
     if any(abs(gap - 500) > frame for gap in result["spacingMs"][::2]):
         raise ValueError("Mistimed station syllable")
-    audio = result["audioWrapDelayMs"]
-    picture = result["pictureWrapDelayMs"]
-    if abs(audio - picture) > frame:
-        raise ValueError("Audio and picture drifted across the loop")
-    if audio < -frame or max(audio, picture) > 100:
-        raise ValueError("Early restart or excessive station loop stall")
+    for audio, picture in zip(result["audioWrapDelayMs"], result["pictureWrapDelayMs"]):
+        if abs(audio - picture) > frame:
+            raise ValueError("Audio and picture drifted across the loop")
+        if audio < -frame or max(audio, picture) > 100:
+            raise ValueError("Early restart or excessive station loop stall")
     offsets = np.array(result["audioMinusPictureMs"])
     # Coarse guard for sustained skew. X11 polling and Pulse delivery are
     # asynchronous, so an isolated scheduling stall is not a sync estimate.
@@ -100,9 +101,10 @@ def verify(path):
     path.with_suffix(".audio.json").write_text(json.dumps(report, indent=2) + "\n")
     for channel in ("left", "right"):
         validate(report[channel])
-    delay = report["left"]["audioWrapDelayMs"]
-    picture = report["left"]["pictureWrapDelayMs"]
-    if max(delay, picture) > 1000 / 60:
+    left = report["left"]
+    for delay, picture in zip(left["audioWrapDelayMs"], left["pictureWrapDelayMs"]):
+        if max(delay, picture) <= 1000 / 60:
+            continue
         message = (
             f"Station loop restart exceeded one frame (#470). "
             f"Audio {delay:+.2f} ms, picture {picture:+.2f} ms. "

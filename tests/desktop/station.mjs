@@ -362,7 +362,8 @@ export async function stationWorkflow({
           if (t > 14.5 && t <= 15.05) late = true;
           assert.equal(m.loopActive, true);
           if (late && t >= 12.95 && t < 13.5) wrapped = true;
-          return wrapped && t > 14 && t < 15;
+          // Leave time for stopRun after the second attack at 13.5 s.
+          return wrapped && t >= 13.8 && t < 15;
         },
         12000,
       );

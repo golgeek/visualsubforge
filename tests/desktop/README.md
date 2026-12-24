@@ -729,7 +729,8 @@ Inspect the `station-linux-<commit>-<attempt>` artifact within 14 days.
 - The station uses the Lyrics dialog’s `startRun` and `stopRun` commands on the
   actual cue bounds. It does not simulate tapping syllables. On the isolated CI
   display, `watch_picture.py` samples the white square left of the counter.
-  `station.flashes.json` records the four rising edges across a wrap.
+  `station.flashes.json` records at least four rising edges across a wrap.
+  A slow stop may capture more. Every observed pulse and flash must match.
 - `station.audio.json` pairs those edges with peaks from the editor’s isolated
   Pulse stream, compensating for the source’s 15 ms attack. Both observers use
   the host monotonic clock. A median offset over 100 ms in either direction
