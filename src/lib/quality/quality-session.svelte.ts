@@ -149,6 +149,7 @@ export class QualitySession {
   private restartPending = false;
   private draftSignature: string | undefined;
   private epoch: number | null = null;
+  private immediate = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private userKey = '';
   private nextUserRead = false;
@@ -180,11 +181,20 @@ export class QualitySession {
     else if (version !== this.version) this.retainCompletedIndex();
     this.inputCues = cues;
     if (!replaced && version !== this.version && this.retainedIndex) {
-      const previous = new Map(this.indexedCues.map((cue) => [cue.id, cue]));
+      // Single-cue replies preserve file order and all unchanged identities.
+      // Keep the ID lookup for structural edits and non-adjacent revisions.
+      const sameOrder =
+        cues.length === this.indexedCues.length &&
+        cues.every((cue, i) => cue.id === this.indexedCues[i]?.id);
+      const previous = sameOrder
+        ? null
+        : new Map(this.indexedCues.map((cue) => [cue.id, cue]));
       const edited = new Set<number>();
-      for (const cue of cues) {
-        const prior = previous.get(cue.id);
-        previous.delete(cue.id);
+      for (let i = 0; i < cues.length; i++) {
+        const cue = cues[i]!;
+        const prior = previous ? previous.get(cue.id) : this.indexedCues[i];
+        previous?.delete(cue.id);
+        if (cue === prior) continue;
         if (
           !prior ||
           prior.startMs !== cue.startMs ||
@@ -195,7 +205,8 @@ export class QualitySession {
         )
           edited.add(cue.id);
       }
-      for (const deletedId of previous.keys()) edited.add(deletedId);
+      if (previous)
+        for (const deletedId of previous.keys()) edited.add(deletedId);
       this.editedIds = edited;
     }
     if (input.selected !== this.input?.selected || !input.draft)
@@ -376,13 +387,24 @@ export class QualitySession {
     }
   }
   private clearTimer() {
+    this.immediate = false;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
   }
   private schedule(delay: number) {
     this.clearTimer();
-    if (this.alive && this.input?.enabled && !this.paused && !this.pending)
+    if (!this.alive || !this.input?.enabled || this.paused || this.pending)
+      return;
+    if (delay > 0) {
       this.timer = setTimeout(() => void this.poll(), delay);
+      return;
+    }
+    // Send committed revisions and completion waits before the next paint.
+    // The Rust wait yields until completion, without a WebView polling loop.
+    this.immediate = true;
+    queueMicrotask(() => {
+      if (this.immediate) void this.poll();
+    });
   }
   async poll() {
     this.clearTimer();
