@@ -3,7 +3,9 @@ on:
   push:
     branches: [main]
     tags: ['**']
-    paths: &app-paths
+  # The release gate needs a push result for the exact main commit.
+  pull_request:
+    paths:
       - '**'
       - '!**/*.md'
       - '!docs/**'
@@ -15,8 +17,6 @@ on:
       - 'tests/native/mpv-clock/**'
       - 'tests/native/mpv-coreaudio-cleanup/**'
       - 'tests/native/mpv-render/**'
-  pull_request:
-    paths: *app-paths
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true

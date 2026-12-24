@@ -1732,6 +1732,15 @@ details.navgrp > div {
 .os-primary .actions .btn {
   width: 100%;
 }
+#beta summary {
+  cursor: pointer;
+}
+#beta li {
+  overflow-wrap: anywhere;
+}
+#beta h3 {
+  margin-top: 1.5rem;
+}
 .download-section {
   margin-top: var(--s7);
 }

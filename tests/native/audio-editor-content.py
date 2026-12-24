@@ -57,6 +57,14 @@ def suffix(reference, captured, start):
                 reference_frames=len(reference))
 
 
+def tail(reference, captured):
+    # The instant of Clear varies. Match the final second of the unique,
+    # non-silent replacement fixture, excluding only trailing capture silence.
+    active = np.flatnonzero(np.abs(captured) > .001)
+    end = int(active[-1]) + 1 if active.size else 0
+    return suffix(reference[-48000:], captured[max(0, end - 48000):end], 0)
+
+
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -116,6 +124,8 @@ def main():
         raise ValueError("editor state/capture workflow is incomplete")
     expected = {"audio-loop-initial", "audio-past-b", "audio-loop-reentered",
                 "audio-loop-after-lead-in", "audio-replacement"}
+    if report.get("captureKind") == "pulse-single-stream-receive-time":
+        expected.add("audio-cleared")
     if len(report["captures"]) != len(expected) or {r["name"] for r in report["captures"]} != expected:
         raise ValueError("incomplete or duplicate capture matrix")
     for name, sha256 in report["sources"].items():
@@ -140,7 +150,9 @@ def main():
         metadata = json.loads(metadata_path.read_text())
         validate_capture(metadata, len(captured), report['pid'],
                          report.get('captureKind', 'macos-process-tap'))
-        if row["kind"] == "loop":
+        if row["name"] == "audio-cleared" and row["kind"] == "tail":
+            channels = [tail(reference[:, ch], captured[:, ch]) for ch in range(2)]
+        elif row["kind"] == "loop":
             a, b = row["loop"]
             channels = [loop.analyze(reference[:, ch], captured[:, ch], round(a * 48000),
                                      round(b * 48000), fractional=True) for ch in range(2)]

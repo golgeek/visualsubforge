@@ -251,6 +251,14 @@ class Publication(unittest.TestCase):
                                            {"draft": False, "prerelease": False, "make_latest": "true"})
         self.upload.assert_not_called()
 
+    def test_beta_publishes_without_taking_latest(self):
+        tag = TAG + "-beta.12"
+        self.release.update(tag_name=tag, prerelease=True, name="VisualSubForge " + tag[1:])
+        self.remote.side_effect = [self.release, self.release, dict(self.release, draft=False)]
+        publication.publish(tag, OBJECT, BASE, "publish", *self.args)
+        self.write.assert_called_once_with("PATCH", "releases/45",
+                                           {"draft": False, "prerelease": True, "make_latest": "false"})
+
     def test_failed_final_recheck_leaves_draft_unpublished(self):
         self.check.side_effect = [None, ValueError("main has moved")]
         with self.assertRaisesRegex(ValueError, "main has moved"):
@@ -300,3 +308,31 @@ class DraftUpload(unittest.TestCase):
             response.status = 422
             with self.assertRaisesRegex(ValueError, "HTTP 422"):
                 publication.upload(45, file)
+
+
+@patch.dict(os.environ, ENV)
+class BetaRelease(unittest.TestCase):
+    @patch("release_gate.releases")
+    @patch("release_gate.api")
+    def test_promote_latest_source_and_keep_cumulative_notes(self, api, releases):
+        releases.return_value = [dict(tag_name=t, draft=False, published_at="now")
+                                 for t in (BASE, TAG + "-beta.10", TAG + "-beta.2")]
+        self.assertEqual(gate.previous_tag(TAG + "-beta.11"), BASE)
+        with self.assertRaises(ValueError):
+            gate.previous_tag(TAG + "-beta.9")
+        api.return_value = {"object": {"sha": COMMIT, "type": "commit"}}
+        self.assertEqual(gate.previous_tag(TAG), BASE)
+        api.assert_called_once_with("git/ref/tags/" + TAG + "-beta.10")
+        api.return_value = {"object": {"sha": OBJECT, "type": "commit"}}
+        with self.assertRaisesRegex(ValueError, "main commit"):
+            gate.previous_tag(TAG)
+
+    @patch("release_publish.write_release")
+    @patch("release_publish.releases", return_value=[])
+    def test_channel_locked_on_creation_and_resume(self, releases, write):
+        tag = TAG + "-beta.1"
+        publication.draft(tag, COMMIT, "notes")
+        fields = write.call_args.args[2]
+        self.assertIs(fields["prerelease"], True)
+        with self.assertRaisesRegex(ValueError, "Release state"):
+            publication.verify({**fields, "prerelease": False}, tag, COMMIT, "notes", {})

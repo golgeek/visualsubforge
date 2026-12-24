@@ -1,0 +1,51 @@
+---
+title: Export subtitle variants
+description: Make ASS, extended SRT, no-tags SRT and optional ANSI copies from one subtitle file. About 5 minutes.
+prev:
+  label: Rich subtitle editing (preview)
+  link: ../signs/
+next: false
+---
+
+import Callout from '../../../components/Callout.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+import { sitePath } from '../../../lib/paths.ts';
+
+<Callout kind="need" title="What you'll need">
+  <p><strong>Preview.</strong> Use a development build or a 0.3.2 beta when available. Open your own SRT or ASS file, or download a working copy of <a href="https://github.com/golgeek/visualsubforge/blob/304c37a7faba7d1fd255e382c4a7a2fe27e4d713/tests/fixtures/subtitles/station.ass">station.ass</a> to follow the example. You can export without a project or a video.</p>
+</Callout>
+
+Use **Save** for everyday edits. Use **Export variants** when you need several copies of the same subtitles for different players. Your open file stays the master.
+
+## Choose the files
+
+
+Choose **File → Export Variants…** or **Tools → Export variants** in the cue editor. Check the suggested folder or browse to another one. Enter **E03** as the episode name, include all cues and select the files you need. Choose **Review files**. Inspect the sample and expand the findings for each file.
+
+The default names share the `E03.export.` prefix. VSF writes directly into your chosen folder. You can customize the names or reuse your saved project settings.
+
+<Screenshot scene="richRelease" variant="docs" caption="Compare cue 1 across the three outputs before choosing Write files." />
+
+## Compare the results
+
+With the station example, expect these differences.
+
+- **E03.export.ass** keeps the drawing and timed effects. Review custom columns omitted for player compatibility.
+- **E03.export.srt** maps the static position to X 192 and Y 32 on the SRT canvas. The drawing disappears and the last lyric reads “Next train” without animation.
+- **E03.export.no-tags.srt** drops the positioning. **No extra tags** keeps basic emphasis. **Plain text** removes it.
+
+Starting from SRT? **Exact** blocks ASS times that fall between 10 ms steps. Select **Nearest 10 ms** on the finding to review the rounded times. SRT keeps its milliseconds.
+
+## Make an ANSI copy for an older player
+
+Use UTF-8 unless the player needs a specific code page. For an “ANSI” device, enable **E03.export.ansi.srt** and check the required code page in the player manual. For example, Windows-1252 cannot encode 東京. For that output, enter **Tokyo** and choose **Review substitution**. Compare the original with the proposed text. Only this file changes. You can also choose another encoding or uncheck the file. If the warning concerns a style name or a tag, choose an encoding that preserves it.
+
+For repeated characters in lyrics, enter a replacement and choose **Replace all “♪” in this file**. Check the count and review another sample cue. Your choices stay in place as you change samples.
+
+## Write and verify the copies
+
+Choose **Write files**. Reopen each output in its intended player. Check accented characters, timing and any positions or effects you expect to keep. With the example, check both voices in the first six seconds and the last lyric at 13 seconds. Keep your original for further edits.
+
+On your next export, check the suggested folder and each existing path. Choose **Replace this file on export** only for files you want to update, then review and write. VSF checks again for changes. If only some files were written, retry the remaining ones.
+
+See <a href={sitePath('guides/signs/')}>rich subtitle editing</a> for styling and placement or <a href={sitePath('guides/quality/')}>quality checks and repairs</a>.

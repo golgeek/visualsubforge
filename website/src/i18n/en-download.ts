@@ -17,6 +17,13 @@ export const download = {
     title: 'VisualSubForge is a desktop app',
     body: 'It runs on macOS, Windows and Linux. Pick your computer’s system below.',
   },
+  beta: {
+    title: 'Test the next release',
+    warning:
+      'Beta builds can replace your installed version and use the same settings. Back up your projects and work on copies. For everyday editing, use the stable downloads above.',
+    feedback: 'Send beta feedback',
+    sums: 'Beta checksums',
+  },
   assetLabel: {
     macArm: 'Download for Apple silicon',
     macIntel: 'Download for Intel',

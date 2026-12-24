@@ -26,10 +26,14 @@ contract test.
 ## Release data and preview builds
 
 `npm run build` is the production entry point. Set `GITHUB_TOKEN` in CI.
-The build reads GitHub's releases API, sorts published releases by publication
-date and includes pre-releases. The asset filename, size, URL and SHA-256
-manifest come from that release. An unavailable API, missing release or
-invalid manifest fails the build.
+The build reads all pages of GitHub releases. The highest published stable
+version supplies the main downloads, metadata and guide samples. A newer
+`vX.Y.Z-beta.N` marked as a prerelease appears separately under
+`/download/#beta`. The final version supersedes it. Each channel verifies
+its own asset names, sizes, URLs and SHA-256 manifest. An unavailable release list, missing stable release or invalid stable
+manifest fails the build. If the newest beta fails verification, the build warns
+and omits the beta section. Publication still verifies the requested beta on
+the live site. A direct link to the section opens its downloads.
 
 `npm run dev` and `npm run build:fixture` use `VSF_RELEASE_DATA=fixture`
 internally. The displayed version, dates, sizes and digests are fake. Preview
@@ -38,7 +42,7 @@ downloads are disabled. A production build rejects fixture mode explicitly.
 [Release entries](../CONTRIBUTING.md#release-notes) feed the GitHub changelog.
 The release workflow supplies package results to `scripts/release-notes.mjs`.
 The site reads the generated `Windows signing` and `Tested Linux` declarations
-from the GitHub body. Missing declarations fail the build after v0.1.0.
+from the GitHub body. Missing declarations invalidate that release after v0.1.0.
 If the Linux matrix changes, update the version lists in `src/i18n/en-download.ts`.
 The release check verifies every advertised Linux version and architecture
 against the matrix. Mac package names distinguish notarized and unsigned images.

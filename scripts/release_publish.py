@@ -8,6 +8,7 @@ import re
 import subprocess
 from urllib.parse import quote
 
+from release_version import is_beta
 from release_gate import api, recheck, releases, require, rollout, trusted_dispatch
 
 
@@ -45,13 +46,13 @@ def draft(tag, commit, notes):
     if matches:
         return matches[0]
     return write_release("POST", "releases", {
-        "tag_name": tag, "target_commitish": commit, "draft": True, "prerelease": False,
+        "tag_name": tag, "target_commitish": commit, "draft": True, "prerelease": is_beta(tag),
         "name": f"VisualSubForge {tag[1:]}", "body": notes,
     })
 
 
 def verify(release, tag, commit, notes, files, *, partial=False, public=False):
-    require(release["tag_name"] == tag and release["draft"] is (not public) and release["prerelease"] is False
+    require(release["tag_name"] == tag and release["draft"] is (not public) and release["prerelease"] == is_beta(tag)
             and release["target_commitish"] == commit and release["name"] == f"VisualSubForge {tag[1:]}"
             and release["body"].replace("\r\n", "\n").rstrip() == notes.rstrip(),
             "Release state, commit or notes differ from the verified candidate")
@@ -127,7 +128,8 @@ def publish(tag, tag_object, previous, mode, downloads, notes_path, manifest_has
     rollout()
     recheck(tag, tag_object, previous, automatic=mode == "publish")
     verify(api(path), tag, commit, notes, files)
-    write_release("PATCH", path, {"draft": False, "prerelease": False, "make_latest": "true"})
+    write_release("PATCH", path, {"draft": False, "prerelease": is_beta(tag),
+                                  "make_latest": "false" if is_beta(tag) else "true"})
     verify(api(path), tag, commit, notes, files, public=True)
 
 

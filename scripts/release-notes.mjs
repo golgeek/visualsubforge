@@ -109,12 +109,14 @@ Application and native source archives accompany each platform. For split archiv
 async function complete(options, notes) {
   const { tag, downloads, evidence, release } = options;
   if (
-    !/^v(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/.test(tag) ||
+    !/^v(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}(?:-beta\.[1-9]\d{0,4})?$/.test(
+      tag,
+    ) ||
     !downloads ||
     !evidence
   )
     throw new Error(
-      'A complete release needs --tag vX.Y.Z, --downloads and --evidence.',
+      'A complete release needs --tag vX.Y.Z or vX.Y.Z-beta.N, --downloads and --evidence.',
     );
   const facts = platforms(
     readJson(evidence),
@@ -125,7 +127,12 @@ async function complete(options, notes) {
   const media = `VisualSubForge-${tag.slice(1)}-test-media.zip`;
   if (!files.some((asset) => asset.name === media))
     throw new Error(`Missing ${media}.`);
-  const body = [`# VisualSubForge ${tag.slice(1)}`, notes, install(tag, facts)]
+  const heading = [`# VisualSubForge ${tag.slice(1)}`];
+  if (tag.includes('-beta.'))
+    heading.push(
+      'Beta for testing. Back up your projects before installing. [Report feedback](https://github.com/golgeek/visualsubforge/issues/new/choose).',
+    );
+  const body = [...heading, notes, install(tag, facts)]
     .filter(Boolean)
     .join('\n\n');
   // Use the site's production parser before upload, then repeat against the

@@ -1,10 +1,12 @@
 ---
-title: Place a sign and export an episode
-description: Style one word, keep a station sign above overlapping dialogue and prepare three subtitle files. About 15 minutes.
+title: Rich subtitle editing
+description: Style one word, position a sign above overlapping dialogue and check motion in an ASS file. About 10 minutes.
 prev:
   label: Compare and review
   link: ../review/
-next: false
+next:
+  label: Export variants (preview)
+  link: ../export-variants/
 ---
 
 import Callout from '../../../components/Callout.astro';
@@ -12,8 +14,10 @@ import Screenshot from '../../../components/Screenshot.astro';
 import { sitePath } from '../../../lib/paths.ts';
 
 <Callout kind="need" title="What you'll need">
-  <p><strong>Development preview.</strong> These controls are awaiting release. Use a development build, a fresh output folder and a working copy of <a href="https://github.com/golgeek/visualsubforge/blob/304c37a7faba7d1fd255e382c4a7a2fe27e4d713/tests/fixtures/subtitles/station.ass">station.ass</a>. A paused video is optional. The examples below use sample data.</p>
+  <p><strong>Preview.</strong> Use a development build or a 0.3.2 beta when available. Start with a working copy of <a href="https://github.com/golgeek/visualsubforge/blob/304c37a7faba7d1fd255e382c4a7a2fe27e4d713/tests/fixtures/subtitles/station.ass">station.ass</a>. A paused video is optional. The examples below use sample data.</p>
 </Callout>
+
+Looking for output formats? Go straight to <a href={sitePath('guides/export-variants/')}>Export subtitle variants</a>.
 
 A station sign stays up for six seconds while two people speak. Give the sign its own space and adjust the conversation underneath. The same steps work for an interview caption, a map label or an animated title.
 
@@ -66,26 +70,8 @@ Select cue 5 in the ASS file and choose **Tools → Sign motion and clipping**. 
 
 <Screenshot scene="richMotion" variant="docs" caption="A separate moving sign with a shadow. The dotted path continues past the edge of the rectangular clip." />
 
-## Write three files
+## Check your edits
 
-Choose **File → Export Variants…** or **Tools → Export variants** in the cue editor. Browse to the empty folder, enter **E03**, include all cues and choose **Review files**. Inspect the sample and expand the findings for each file.
+Play the first six seconds. **West** should show the new formatting, **Gate** should keep its old appearance, and both voices should be readable below the sign. Save the master and reopen it to check the placement.
 
-The default names share the `E03.export.` prefix. VSF writes directly into your chosen folder. You can customize the names or reuse your saved project settings.
-
-<Screenshot scene="richRelease" variant="docs" caption="Compare cue 1 across the three outputs before choosing Write files." />
-
-- **E03.export.ass** keeps the drawing and timed effects. Review custom columns omitted for player compatibility.
-- **E03.export.srt** maps the static position to X 192 and Y 32 on the SRT canvas. The drawing disappears and the last lyric reads “Next train” without animation.
-- **E03.export.no-tags.srt** drops the positioning. **No extra tags** keeps basic emphasis. **Plain text** removes it.
-
-Use UTF-8 unless the player needs a specific code page. For an “ANSI” device, enable **E03.export.ansi.srt** and check the required code page in the player manual. For example, Windows-1252 cannot encode 東京. For that output, enter **Tokyo** and choose **Review substitution**. Compare the original with the proposed text. Only this file changes. You can also choose another encoding or uncheck the file. If the warning concerns a style name or a tag, choose an encoding that preserves it.
-
-For repeated characters in lyrics, enter a replacement and choose **Replace all “♪” in this file**. Check the count and review another sample cue. Your choices stay in place as you change samples.
-
-Starting from SRT? **Exact** blocks ASS times that fall between 10 ms steps. Select **Nearest 10 ms** on the finding to review the rounded times. SRT keeps its milliseconds.
-
-Choose **Write files**. Reopen all three and play the first six seconds. Check both voices, the sign and the last lyric. Keep your original and project for further edits.
-
-On your next export, check the suggested folder and each existing path. Choose **Replace this file on export** only for files you want to update, then review and write. VSF checks again for changes. If only some files were written, retry the remaining ones.
-
-Continue with <a href={sitePath('guides/timing/')}>waveform timing</a> or <a href={sitePath('guides/quality/')}>quality checks and repairs</a>.
+<p id="write-three-files">Ready to make copies for different players? Follow <a href={sitePath('guides/export-variants/')}>Export subtitle variants</a> for ASS, extended SRT and SRT without extra tags.</p>

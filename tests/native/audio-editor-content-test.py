@@ -25,6 +25,11 @@ class SuffixControls(unittest.TestCase):
         result = self.check(np.r_[np.zeros(1000), self.source[self.start:], np.zeros(5000)])
         self.assertTrue(result["passed"], result)
 
+    def test_cleared_loop_must_reach_the_end_of_the_source(self):
+        full = np.r_[self.source[:15000], self.source[12000:], np.zeros(4000)]
+        self.assertTrue(probe.tail(self.source, full)["passed"])
+        self.assertFalse(probe.tail(self.source, self.source[:-2400])["passed"])
+
     def test_wrong_start_or_missing_eof_is_rejected(self):
         for data in (self.source[self.start + 2400:], self.source[self.start:68000]):
             self.assertFalse(self.check(data)["passed"])

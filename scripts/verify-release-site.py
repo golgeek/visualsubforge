@@ -9,6 +9,8 @@ import sys
 import time
 from urllib.request import urlopen
 
+from release_version import is_beta
+
 
 REPO = "golgeek/visualsubforge"
 RELEASES = f"https://github.com/{REPO}/releases"
@@ -51,9 +53,9 @@ def format_size(size):
 
 
 def verify(tag, release, manifest, html):
-    if (release["tag_name"] != tag or release["draft"] or release["prerelease"]
+    if (release["tag_name"] != tag or release["draft"] or release["prerelease"] != is_beta(tag)
             or not release["published_at"]):
-        raise ValueError(f"{tag} is not the latest public stable release")
+        raise ValueError(f"{tag} is not public in the expected channel")
     page = Page(html)
     if tag[1:] not in page.labels or f"{RELEASES}/tag/{tag}" not in page.links:
         raise ValueError("Website release version or notes link is stale")
@@ -101,16 +103,24 @@ def fetch(url):
 
 
 def main(tag):
-    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
-        raise ValueError("Expected a stable version tag")
+    beta = is_beta(tag)
     # The website build and Pages deployment can themselves take 9+ minutes.
     deadline = time.monotonic() + 15 * 60
     while True:
         try:
             release = json.loads(subprocess.check_output(
                 ["gh", "api", f"repos/{REPO}/releases/latest"], timeout=45))
-            manifest = fetch(f"{RELEASES}/download/{tag}/SHA256SUMS")
-            verify(tag, release, manifest, fetch(DOWNLOADS).decode())
+            html = fetch(DOWNLOADS).decode()
+            stable_tag = release["tag_name"] if beta else tag
+            if is_beta(stable_tag):
+                raise ValueError("GitHub Latest must stay stable")
+            verify(stable_tag, release, fetch(f"{RELEASES}/download/{stable_tag}/SHA256SUMS"), html)
+            if beta:
+                candidate = json.loads(subprocess.check_output(
+                    ["gh", "api", f"repos/{REPO}/releases/tags/{tag}"], timeout=45))
+                verify(tag, candidate, fetch(f"{RELEASES}/download/{tag}/SHA256SUMS"), html)
+            elif f"{RELEASES}/download/{tag}-beta." in html:
+                raise ValueError("Promoted beta still advertised")
             print(f"Verified the published {tag} downloads, sizes and checksums")
             return
         except (ValueError, OSError, subprocess.SubprocessError) as error:

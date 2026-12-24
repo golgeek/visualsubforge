@@ -31,7 +31,8 @@ def check_version(bundle, cli):
         raise ValueError(f"Bundled CLI {cli!r} disagrees with package {version}")
     if location == bundle / "Contents/Resources":
         info = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
-        if any(info.get(k) != version for k in ("CFBundleVersion", "CFBundleShortVersionString", "VSFReleaseVersion")):
+        if (info.get("VSFReleaseVersion") != version or
+            any(info.get(k) != version.partition("-")[0] for k in ("CFBundleVersion", "CFBundleShortVersionString"))):
             raise ValueError("Bundle metadata differs from the packaged version")
     return version
 

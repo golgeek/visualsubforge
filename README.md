@@ -4,7 +4,7 @@
 
 VisualSubForge is a free, open-source desktop subtitle editor for SRT, ASS/SSA and WebVTT with waveform timing, quality checks and review on macOS, Windows and Linux.
 
-[![Latest release](https://img.shields.io/github/v/release/golgeek/visualsubforge?include_prereleases)](https://github.com/golgeek/visualsubforge/releases) [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE) [![CI checks](https://github.com/golgeek/visualsubforge/actions/workflows/checks.yml/badge.svg)](https://github.com/golgeek/visualsubforge/actions/workflows/checks.yml)
+[![Latest release](https://img.shields.io/github/v/release/golgeek/visualsubforge)](https://github.com/golgeek/visualsubforge/releases) [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE) [![CI checks](https://github.com/golgeek/visualsubforge/actions/workflows/checks.yml/badge.svg)](https://github.com/golgeek/visualsubforge/actions/workflows/checks.yml)
 
 [Website](https://visualsubforge.app/) · [Download](https://visualsubforge.app/download/) ([GitHub releases](https://github.com/golgeek/visualsubforge/releases)) · [Guides](https://visualsubforge.app/guides/getting-started/)
 
@@ -18,7 +18,7 @@ VisualSubForge is a free, open-source desktop subtitle editor for SRT, ASS/SSA a
 
 ## What it does
 
-- In builds from `main`, [choose English or French for the desktop interface](docs/settings-shortcuts.md#interface-language) or select **Automatic** to follow your system language. Both languages work offline. [Contribute a translation](TRANSLATING.md) on GitHub.
+- In development and 0.3.2 beta builds, [choose English or French for the desktop interface](docs/settings-shortcuts.md#interface-language) or select **Automatic** to follow your system language. Both languages work offline. [Contribute a translation](TRANSLATING.md) on GitHub.
 - Drag cue edges on the waveform, loop a line to hear it again, and snap its end to a shot change.
 - [Edit cues together](docs/cue-editor.md). Copy, paste or merge a selection, or shift its timing as a group.
 - Check reading speed, line length and gaps against your team’s profile. [Review timing fixes](docs/timing-repair-all.md) and choose which to apply.
@@ -27,14 +27,18 @@ VisualSubForge is a free, open-source desktop subtitle editor for SRT, ASS/SSA a
 - [Extract an embedded subtitle track](docs/subtitle-extraction.md) and edit it with the video open.
 - [Create and edit ASS/SSA styles](docs/style-authoring.md) and apply them to dialogue cues.
 
-## Style a sign and release an episode
+## Rich subtitle editing
 
-**In development.** [Try the station example](docs/episode-release.md) to
+**Requires a development or 0.3.2 beta build.** [Try the station example](docs/episode-release.md) to
 format one word, drag a sign into position and check two speakers without
 moving the sign. ASS and SSA carry named styles. ASS also supports the new
 motion and lyric tools. Ordinary SRT still works without any setup.
 
-[Export variants](docs/format-conversion.md#export-variants) prepares an ASS
+See the [rich subtitle editing guide](https://visualsubforge.app/guides/signs/).
+
+## Export variants
+
+**Requires a development or 0.3.2 beta build.** [Export variants](https://visualsubforge.app/guides/export-variants/) prepares an ASS
 master, an extended SRT with player-dependent positioning and an SRT without
 extra tags. The default names group these files and the optional ANSI copy
 under the same prefix in your chosen folder, for example `E03.export.ass`
@@ -72,6 +76,8 @@ guesses on standard error. Use `--encoding windows-1250`, `windows-1251`,
 See the [command line guide](https://visualsubforge.app/cli/) for more commands and examples.
 
 ## Try it and send feedback
+
+The [download page](https://visualsubforge.app/download/) keeps stable packages first. When a newer beta is available, expand **Test the next release** for separate downloads and checksums. Back up projects and work on copies. Beta installers can replace the stable app.
 
 [Download VisualSubForge](https://visualsubforge.app/download/) and follow the [15-minute guide](docs/testing-v0.1.md) with the **VisualSubForge-…-test-media.zip** asset for your version on [GitHub Releases](https://github.com/golgeek/visualsubforge/releases).
 Found a problem? [Send a test report](https://github.com/golgeek/visualsubforge/issues/new?template=test-report.yml).

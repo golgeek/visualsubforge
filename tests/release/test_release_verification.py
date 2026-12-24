@@ -99,6 +99,21 @@ class PublicDownloads(unittest.TestCase):
             with self.assertRaises(ValueError):
                 main("v1.2.3")
 
+    def test_beta_alongside_stable_checks_both_manifests(self):
+        main = site["main"]
+        tag = "v1.2.4-beta.2"
+        beta = json.loads(json.dumps(self.data).replace("1.2.3", tag[1:]))
+        beta["prerelease"] = True
+        sums = self.sums.replace(b"1.2.3", tag[1:].encode())
+        beta["assets"][-1].update(size=len(sums), digest="sha256:" + hashlib.sha256(sums).hexdigest())
+        page = (self.html + self.html.replace("1.2.3", tag[1:])).encode()
+        with (patch("subprocess.check_output", side_effect=[json.dumps(self.data), json.dumps(beta)]),
+              patch.dict(main.__globals__, fetch=lambda url: page if url.endswith("/download/") else
+                         sums if tag in url else self.sums)):
+            main(tag)
+        with self.assertRaises(ValueError):
+            site["verify"](tag, {**beta, "prerelease": False}, sums, page.decode())
+
     def test_site_matches_release(self):
         verify = site["verify"]
         verify("v1.2.3", self.data, self.sums, self.html)

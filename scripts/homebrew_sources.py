@@ -50,18 +50,19 @@ def without_bottle_metadata(text):
 def fetch(url, path, checksum=None):
     if path.exists():
         raise ValueError(f'Refusing to replace source evidence: {path}')
-    # A regional GNU mirror can keep returning the same bad certificate.
-    # Give the official archive the second attempt for pinned source bytes.
-    fallback = None
+    # A regional mirror can keep returning the same error. Only use
+    # alternate archives for source bytes pinned by the Homebrew recipe.
+    sources = [url] * 3
     if checksum and re.fullmatch(r'[0-9a-f]{64}', checksum) and url.startswith('https://ftpmirror.gnu.org/'):
-        relative = url.removeprefix('https://ftpmirror.gnu.org/')
+        # Recipes use both /gettext/... and /gnu/gettext/... on ftpmirror.
+        relative = url.removeprefix('https://ftpmirror.gnu.org/').removeprefix('gnu/')
         if re.fullmatch(r'[A-Za-z0-9._+/-]+', relative) and not {'', '.', '..'}.intersection(relative.split('/')):
-            fallback = 'https://ftp.gnu.org/gnu/' + relative
+            sources[1] = 'https://ftp.gnu.org/gnu/' + relative
+            sources[2] = 'https://mirrors.kernel.org/gnu/' + relative
     stream = path.open('xb')
     try:
         with stream:
-            for attempt in range(3):
-                source = fallback if attempt == 1 and fallback else url
+            for attempt, source in enumerate(sources):
                 try:
                     with urllib.request.urlopen(source, timeout=120) as response:
                         shutil.copyfileobj(response, stream)

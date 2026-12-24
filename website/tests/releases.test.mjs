@@ -26,10 +26,10 @@ const packageList = Object.values(packageNames('1.2.3'));
 const sample = 'VisualSubForge-guide-samples.zip';
 const assetNames = [...packageList, sample, 'SHA256SUMS'];
 
-test('selects the newest published pre-release and reads asset bytes and metadata with the CI token', async () => {
+test('selects the newest published stable release and reads asset bytes and metadata with the CI token', async () => {
   const release = {
     tag_name: tag,
-    prerelease: true,
+    prerelease: false,
     published_at: '2026-12-08T12:00:00Z',
     body: 'Windows signing: SignPath\nTested Linux: ubuntu, debian',
     assets: assetNames.map((name, index) => ({
@@ -64,7 +64,7 @@ test('selects the newest published pre-release and reads asset bytes and metadat
   assert.equal(calls.length, 3);
   assert.equal(calls[2].options.headers.Accept, 'application/octet-stream');
   assert.equal(calls[2].options.headers.Authorization, 'Bearer test-token');
-  assert.equal(result.prerelease, true);
+  assert.equal(result.prerelease, false);
   assert.equal(result.version, '1.2.3');
   assert.equal(result.date, '2026-12-08');
   assert.equal(result.windowsSigning, 'signed');
@@ -79,7 +79,7 @@ function releaseWithBody(tagName, body) {
   const names = [...Object.values(packageNames(version)), 'SHA256SUMS'];
   return {
     tag_name: tagName,
-    prerelease: true,
+    prerelease: false,
     published_at: '2026-12-08T12:00:00Z',
     body,
     assets: names.map((name, index) => ({
@@ -259,4 +259,52 @@ test('names match the artifacts staged by the release workflow', () => {
       rmSync(folder, { recursive: true, force: true });
     }
   }
+});
+
+test('keeps stable primary, offers the newest verified beta, and retires it at promotion', async (t) => {
+  const entry = (tag, prerelease = false) => ({
+    ...releaseWithBody(tag, 'Windows signing: SignPath\nTested Linux: ubuntu'),
+    prerelease,
+  });
+  const list = [
+    entry('v1.2.4-beta.2', true),
+    entry('v1.2.4-beta.10', true),
+    entry('v1.2.3'),
+    entry('v1.2.5-beta.1'),
+    entry('v9.0.0', true),
+    { ...entry('v1.2.4-beta.11', true), draft: true },
+  ];
+  const load = () =>
+    loadRelease({
+      fetcher: async (url) => {
+        if (url.includes('/releases?')) return Response.json(list);
+        const version = url.split('/').at(-2).slice(1);
+        return new Response(
+          Object.values(packageNames(version))
+            .map((name) => sha + '  ' + name)
+            .join('\n'),
+        );
+      },
+    });
+  const result = await load();
+  assert.equal(result.version, '1.2.3');
+  assert.equal(result.beta.version, '1.2.4-beta.10');
+  assert.match(result.beta.assets.linuxDeb.url, /v1\.2\.4-beta\.10\//);
+  const warning = t.mock.method(console, 'warn', () => {});
+  list[1].body = 'Tested Linux: ubuntu';
+  const fallback = await load();
+  assert.equal(fallback.version, '1.2.3');
+  assert.equal(fallback.beta, undefined);
+  assert.match(warning.mock.calls[0].arguments[0], /beta.10.*Windows signing/);
+  list[1] = entry('v1.2.4-beta.10', true);
+  list[1].assets[0].digest = 'sha256:' + 'b'.repeat(64);
+  assert.equal((await load()).beta, undefined);
+  assert.match(warning.mock.calls[1].arguments[0], /Digest mismatch/);
+  list[2].body = 'Tested Linux: ubuntu';
+  await assert.rejects(load(), /Windows signing/);
+  list[2] = entry('v1.2.3');
+  list.push(entry('v1.2.4'));
+  const stable = await load();
+  assert.equal(stable.version, '1.2.4');
+  assert.equal(stable.beta, undefined);
 });

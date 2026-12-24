@@ -672,3 +672,85 @@ and recognition can misread text. An empty capture is inconclusive. Confirm
 unexpected counts with the reader before changing the app. No images, audio
 or full transcripts are archived. These tests do not establish pronunciation
 or physical keyboard behavior.
+
+## Native station playback
+
+Use **Actions → Native station playback → Run workflow** on the revision
+under test. The workflow also runs on PRs that edit the lane. It generates
+a 16-second 640 × 360 clip at 60 fps, with a frame counter and matching
+48 kHz pulses. It uses synthetic inputs only. The unsigned desktop test build
+uses this revision's Rust and Svelte code, the 0.3.1 x86-64 Linux package's
+checksum-pinned private playback libraries and a dedicated Xvfb display with
+software GL. The runtime recorder checks the loaded library in the editor
+process. Ubuntu 24.04's libmpv development package supplies the headers.
+The workflow selects the private library only for this test executable.
+As in the Linux package check, a separate silent client keeps the virtual
+sink running. The latency logs must show five consecutive observations with
+actual and configured latency at or below 100 ms before the editor starts.
+Only the editor stream is captured. The monitor requests 4 ms blocks for the
+15 ms attacks. This excludes cold sink startup.
+
+To generate the same controls locally, install FFmpeg with libx264, libass
+and drawtext, Pillow, NumPy and a Japanese font. Use a fresh output directory.
+These commands do not need a display.
+
+```sh
+mkdir -p test-results
+export VSF_RELEASE_FIXTURES="$PWD/test-results/station"
+cargo test --locked -p vsf-application --test release export_episode_for_external_review -- --ignored
+python3 tests/native/station/make_station.py "$VSF_RELEASE_FIXTURES"
+python3 tests/native/station/verify.py "$VSF_RELEASE_FIXTURES" > test-results/control.json
+```
+
+With a compatible native runtime, the media-enabled desktop test build
+described above, the sibling CLI and an English interface, run
+`npm run test:desktop -- --station`. Set `VSF_EXPECT_MPV` to the absolute path
+of the loaded library for an identity check. Local WebView screenshots can
+omit native video. Use the private CI display for automated desktop capture.
+
+Inspect the `station-linux-<commit>-<attempt>` artifact within 14 days.
+
+- `control.json` verifies 960 frames, the 15 audio pulses, mask, motion,
+  single-word color and karaoke against FFmpeg/libass. It is an independent
+  rendering control. `station/` includes the clip and exported subtitle files.
+- Under `desktop-*/`, compare baseline, selected word, cancelled placement,
+  placed sign and both Undo images. Check the paused picture in the modal,
+  return focus in `station.json` and the unobstructed native picture after it
+  closes. Review the numbered captures at cuts, the mask at frame 480,
+  motion at 606/657/708 and lyrics at 780/810/855/899. The report pairs
+  requested frames with the current document generation and revision,
+  measured seek offsets and observed playback across the 13–15 second loop.
+- `station.frames.json` compares the native video region in X11 captures.
+  It checks the word-only change, relative position, unchanged surrounding
+  picture after Cancel and Undo, mask, motion, cuts, two white dialogue lines
+  at frame 177 and both the white and red portions of the lyrics.
+  To replay it install Pillow and NumPy, then run
+  `python3 tests/native/station/verify_frames.py <evidence>/station.json`.
+- The station uses the Lyrics dialog’s `startRun` and `stopRun` commands on the
+  actual cue bounds. It does not simulate tapping syllables. On the isolated CI
+  display, `watch_picture.py` samples the white square left of the counter.
+  `station.flashes.json` records at least four rising edges across a wrap.
+  A slow stop may capture more. Every observed pulse and flash must match.
+- `station.audio.json` pairs those edges with peaks from the editor’s isolated
+  Pulse stream, compensating for the source’s 15 ms attack. Both observers use
+  the host monotonic clock. A median offset over 100 ms in either direction
+  indicates gross skew. This diagnostic includes polling and buffer delivery,
+  so it cannot establish physical synchronization. Check both channels for
+  shortened attacks or decays. Within each phrase the spacing must be 500 ms
+  within one frame. Across the seek, compare the interval between first pulses
+  with the interval between first flashes. A difference over one frame fails.
+  The expected loop period is 2 s. A shared delay over one frame is reported
+  in the job summary under #470. A stall over 100 ms fails even in sync.
+  Replay the CI evidence with NumPy and
+  `python3 tests/native/station/verify_audio.py <evidence>/station.f32`.
+  See [#470](https://github.com/golgeek/visualsubforge/issues/470) for hardware checks.
+- The separate `--native-audio` check exercises legacy A/B behavior. At EOF,
+  seeking alone must leave the range cleared. The test explicitly arms it
+  again before measuring re-entry and media replacement. After Clear the last
+  audio timestamp can precede EOF. Require the run to drain and match the last
+  second of the replacement file against the captured audio on both channels.
+
+Record results and link evidence on [#453](https://github.com/golgeek/visualsubforge/issues/453).
+Review screenshots before claiming correct rendering. Physical scaling, human
+tap timing, output latency, GPU-specific artifacts, other platforms, French
+layout and external players still require separate acceptance.

@@ -8,11 +8,12 @@ macOS signing/notarization. See [the Make build guide](build.md#shared-release-c
 
 ## Cutting a release
 
-Before tagging, check for **Coming soon** labels in the README, user guide
-and website. For the first release with interface languages, replace the
-development build notices in `docs/settings-shortcuts.md` and the website’s
-Getting Started guide with the first supported version. Update the README
-and the website’s Interface language feature card in the same change.
+Before the first beta, review preview notices in the README, user guide and
+website. Keep them through promotion. Every push to main runs Checks, including
+documentation changes. Any new commit requires another beta and test pass.
+After stable publication and verification, replace preview notices with the
+first supported version in the README, settings and episode guides, website
+guides, navigation and feature cards.
 
 Once [automatic publication is enabled](#owner-setup), pushing a new protected
 version tag authorizes a public release. Reserve main until publication. Choose
@@ -34,6 +35,68 @@ images and installed copies before uploading the same files to a draft.
 Publication requires matching notes, sizes, checksums and GitHub asset digests
 and a final main and tag check. The last job dispatches **Website** on main
 and checks the public release and [download page](https://visualsubforge.app/download/).
+
+### Publish a beta and promote the tested commit
+
+The tag push above makes a public download when the protected listener is
+armed. To rehearse first, run the signed dry run under [Owner setup](#owner-setup)
+with the prospective tag. A dry run neither publishes nor deploys. Review the
+Mac signing results, Windows installer checks, Linux matrix and generated notes.
+
+1. For the first candidate choose a new version such as `v0.3.2-beta.1`.
+   Use the same protected tag procedure on green main. The counter is a
+   positive decimal integer up to 99999 with no leading zero. Never reuse a
+   tag. Keep main at the candidate commit during testing if you want to promote it.
+2. Confirm GitHub marks it **Pre-release** and keeps **Latest** on stable.
+   Verify the stable downloads and the separate [beta section](https://visualsubforge.app/download/#beta).
+   Share that link and the exact tag with testers. Collect their platform,
+   VSF version, steps, expected and actual results through the feedback form.
+   For playback tests follow [the station checklist](https://github.com/golgeek/visualsubforge/issues/453).
+3. If there are fixes or main advances, publish a higher candidate such as
+   `v0.3.2-beta.2` and test that revision before promotion.
+4. When testing passes, set `BETA` to the latest published candidate. Check
+   the commit **before** pushing the immutable stable tag. Reserve main until
+   the stable workflow finishes.
+
+```sh
+set -eu
+BETA=v0.3.2-beta.1
+TAG=${BETA%-beta.*}
+git fetch origin main --tags
+test "$(git rev-parse "$BETA^{commit}")" = "$(git rev-parse origin/main)"
+git tag -a "$TAG" "$BETA^{commit}" -m "VisualSubForge ${TAG#v}"
+git push origin "refs/tags/$TAG"
+```
+
+Promotion runs the normal gated build and signing process on the same source.
+The final version, checksums and binaries change. Recheck the stable installers.
+Both releases include changes since the prior stable release. The beta remains
+in GitHub history and disappears from the download page. Direct stable releases
+without a beta are still supported.
+
+Beta and stable share an application identifier and preferences. Back up
+projects and work on copies. Installers may replace the installed app. Mac
+images are signed and notarized, Windows builds currently ship unsigned.
+The Mac numeric bundle fields use the base version. The app, CLI, runtime
+receipt and asset names carry the full version. Debian metadata uses
+`0.3.2~beta.1` so the final package compares newer. Users running a stable
+version skip beta update notices. A beta can see newer betas and the final
+version. Downloads and installation remain manual.
+
+### Withdraw a beta
+
+Confirm the exact prerelease on GitHub and notify testers. Delete only that
+GitHub **release**, keeping the protected tag. Never reuse its number. The
+newest remaining published beta above stable becomes eligible again. Check
+that it is safe to offer and withdraw any other affected prereleases too.
+
+Set `TAG` to the current **stable** Latest tag and run the website-only recovery
+below. Check the completed Website deployment, stable downloads and
+`/download/#beta` directly. Confirm the withdrawn files are gone, even if an
+older candidate is visible. Publish fixes under a higher beta number. A
+malformed beta is omitted with a build warning, but verification of a requested
+beta still fails if its files are missing. Correct the metadata and retry
+website-only recovery for that beta.
 
 ### Recovery
 
@@ -119,8 +182,11 @@ Before publishing manually, confirm `draft` passed, main and the tag object
 are unchanged, and the draft matches the run summary and `VisualSubForge-$TAG`
 artifact. Compare the downloaded manifest byte for byte and check each file
 against its GitHub SHA-256 digest. If anything differs, leave it unpublished.
-Otherwise run `gh release edit "$TAG" --draft=false --prerelease=false --latest`
-and use the website recovery command to verify the public release.
+For a stable release, confirm the commit matches the latest candidate of
+that version if one exists, then use
+`gh release edit "$TAG" --draft=false --prerelease=false --latest`.
+For a beta use `gh release edit "$TAG" --draft=false --prerelease --latest=false`.
+Use the website recovery command to verify the public release.
 
 ### Reproducing the stamped inputs
 

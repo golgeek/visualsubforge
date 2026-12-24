@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing vX.Y.Z tag (a prospective version for an unpublished rehearsal)
+        description: Existing vX.Y.Z or vX.Y.Z-beta.N tag (a prospective version for an unpublished rehearsal)
         type: string
         required: true
       dry_run:
@@ -229,6 +229,10 @@ jobs:
           TAG: ${{ github.event.inputs.tag }}
         run: |
           python3 scripts/release_version.py --tag "$TAG"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
+          if [[ "$TAG" == *-beta.* ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.prerelease and (.draft | not)')" = true
+          else
+            test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
+          fi
           gh workflow run website.yml --ref main
           python3 scripts/verify-release-site.py "$TAG"

@@ -18,10 +18,16 @@ IDENTITY = "build/.vsf-release"
 
 def tag_version(tag):
     # File/product version components in Windows resources are unsigned words.
-    if (not re.fullmatch(r"v(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}", tag)
-            or tag == "v" + DEVELOPMENT or max(map(int, tag[1:].split("."))) > 65535):
-        raise ValueError(f"Expected a nonzero vX.Y.Z tag with components <= 65535, got {tag!r}")
+    base, separator, serial = tag.partition("-beta.")
+    if (not re.fullmatch(r"v(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}", base)
+            or (separator and not re.fullmatch(r"[1-9][0-9]{0,4}", serial))
+            or base == "v" + DEVELOPMENT or max(map(int, base[1:].split("."))) > 65535):
+        raise ValueError(f"Expected a nonzero vX.Y.Z or vX.Y.Z-beta.N tag (N=1..99999) with components <= 65535, got {tag!r}")
     return tag[1:]
+
+
+def is_beta(tag):
+    return "-beta." in tag_version(tag)
 
 
 def release_version(root=ROOT):

@@ -26,8 +26,8 @@ def verify_version(app, version, arch):
     cpu = {"aarch64": "arm64", "x86_64": "x86_64"}[arch]
     if (info["CFBundleIdentifier"] != "com.golgeek.visualsubforge" or
             runtime["architecture"] != cpu or runtime["version"] != version or
-            any(info[key] != version for key in ("CFBundleVersion", "CFBundleShortVersionString",
-                                                 "VSFReleaseVersion"))):
+            info["VSFReleaseVersion"] != version or
+            any(info[key] != version.partition("-")[0] for key in ("CFBundleVersion", "CFBundleShortVersionString"))):
         raise ValueError("Installed application identity mismatch")
 
 

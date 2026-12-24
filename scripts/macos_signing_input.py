@@ -130,7 +130,8 @@ def prepare(run_id, arch, destination, version):
     verify_sources(archive, inventory, commit, version, Path(__file__).resolve().parents[1])
     archive.unlink()
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-    if any(info.get(k) != version for k in ("CFBundleVersion", "CFBundleShortVersionString", "VSFReleaseVersion")):
+    if (info.get("VSFReleaseVersion") != version or
+            any(info.get(k) != version.partition("-")[0] for k in ("CFBundleVersion", "CFBundleShortVersionString"))):
         raise ValueError("Unexpected application version in Info.plist")
     runtime = json.loads((app / "Contents/Resources/native-runtime.json").read_text())
     if runtime["application_inventory_sha256"] != digest(inventory_path):

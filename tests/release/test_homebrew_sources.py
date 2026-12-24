@@ -188,6 +188,26 @@ class HomebrewSources(unittest.TestCase):
                 self.assertEqual(record, {'url': url, 'download_url': archive, 'file': 'source',
                                           'sha256': digest(expected)})
 
+    def test_pinned_gnu_paths_have_one_archive_prefix_after_timeouts(self):
+        relative = 'gettext/gettext-1.0.tar.gz'
+        archive = 'https://ftp.gnu.org/gnu/' + relative
+        mirror = 'https://mirrors.kernel.org/gnu/' + relative
+        for prefix in ('', 'gnu/'):
+            url = 'https://ftpmirror.gnu.org/' + prefix + relative
+            with self.subTest(prefix=prefix), tempfile.TemporaryDirectory() as directory, \
+                    patch('homebrew_sources.time.sleep'), \
+                    patch('homebrew_sources.urllib.request.urlopen', side_effect=[
+                        urllib.error.URLError(TimeoutError()), TimeoutError(),
+                        io.BytesIO(b'complete')]) as request:
+                expected = Path(directory) / 'expected'
+                expected.write_bytes(b'complete')
+                record = fetch(url, Path(directory) / 'source', digest(expected))
+                self.assertEqual(request.call_args_list, [
+                    call(url, timeout=120), call(archive, timeout=120), call(mirror, timeout=120)])
+                self.assertEqual(record['url'], url)
+                self.assertEqual(record['download_url'], mirror)
+                self.assertEqual(record['sha256'], digest(expected))
+
     def test_gnu_fallback_checks_certificate_and_digest(self):
         url = 'https://ftpmirror.gnu.org/gettext/gettext-1.0.tar.gz'
         for response, reason in [(urllib.error.URLError(ssl.SSLCertVerificationError('certificate')),

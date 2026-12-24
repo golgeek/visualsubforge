@@ -154,12 +154,30 @@ export function materialize(release, checksums, isFixture = false) {
   };
 }
 
-function makeFixture() {
-  const tag = 'v0.0.0-preview';
-  const packages = [
-    ...Object.values(packageNames('0.0.0-preview')),
-    sampleName,
-  ];
+// Compare numeric components, so beta.10 supersedes beta.9 independently of
+// the order of API pages, release edits or publication timestamps.
+function order(entry) {
+  const match =
+    /^v(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})\.(0|[1-9]\d{0,4})(?:-beta\.([1-9]\d{0,4}))?$/.exec(
+      entry.tag_name,
+    );
+  if (!match || Boolean(match[4]) !== Boolean(entry.prerelease)) return;
+  const base = match.slice(1, 4).map(Number);
+  if (!base.some(Boolean) || Math.max(...base) > 65535) return;
+  return [...base, Number(match[4] ?? Infinity)];
+}
+
+function newer(entry, previous) {
+  if (!previous) return true;
+  const a = order(entry);
+  const b = order(previous);
+  const index = a.findIndex((value, i) => value !== b[i]);
+  return index !== -1 && a[index] > b[index];
+}
+
+function makeFixture(version = '0.0.0-preview') {
+  const tag = 'v' + version;
+  const packages = [...Object.values(packageNames(version)), sampleName];
   const checksums = packages
     .map((name, index) => `${(index + 1).toString(16).repeat(64)}  ${name}\n`)
     .join('');
@@ -186,7 +204,7 @@ export async function loadRelease({ mode, target, token, fetcher = fetch }) {
   if (mode === 'fixture') {
     if (target !== 'fixture' && target !== 'dev')
       throw new Error('A production build cannot use fixture release data.');
-    return makeFixture();
+    return { ...makeFixture(), beta: makeFixture('0.0.1-beta.1') };
   }
 
   const options = (accept) => ({
@@ -210,6 +228,7 @@ export async function loadRelease({ mode, target, token, fetcher = fetch }) {
   }
 
   let release;
+  let beta;
   let guide;
   for (let page = 1; ; page++) {
     const response = await request(`${api}/releases?per_page=100&page=${page}`);
@@ -217,7 +236,11 @@ export async function loadRelease({ mode, target, token, fetcher = fetch }) {
     if (!Array.isArray(entries))
       throw new Error('Unexpected GitHub release list.');
     for (const entry of entries) {
-      if (entry.draft || !entry.published_at) continue;
+      if (entry.draft || !entry.published_at || !order(entry)) continue;
+      if (entry.prerelease) {
+        if (newer(entry, beta)) beta = entry;
+        continue;
+      }
       if (
         tagPattern.test(entry.tag_name) &&
         entry.assets?.some((asset) => asset.name === sampleName) &&
@@ -225,24 +248,33 @@ export async function loadRelease({ mode, target, token, fetcher = fetch }) {
           Date.parse(entry.published_at) > Date.parse(guide.published_at))
       )
         guide = entry;
-      if (
-        !release ||
-        Date.parse(entry.published_at) > Date.parse(release.published_at)
-      )
-        release = entry;
+      if (newer(entry, release)) release = entry;
     }
     if (!response.headers.get('link')?.includes('rel="next"')) break;
   }
   if (!release) throw new Error('No published GitHub release exists.');
 
-  const manifest = checksumAsset(release);
-  const response = token
-    ? await request(
-        `${api}/releases/assets/${manifest.id}`,
-        'application/octet-stream',
-      )
-    : await request(manifest.url, 'application/octet-stream');
-  const result = materialize(release, await response.text());
+  async function load(entry) {
+    const manifest = checksumAsset(entry);
+    const response = token
+      ? await request(
+          `${api}/releases/assets/${manifest.id}`,
+          'application/octet-stream',
+        )
+      : await request(manifest.url, 'application/octet-stream');
+    return materialize(entry, await response.text());
+  }
+  const result = await load(release);
+  if (beta && newer(beta, release)) {
+    try {
+      result.beta = await load(beta);
+    } catch (error) {
+      // Never substitute an older candidate or weaken stable validation.
+      console.warn(
+        `Omitting unverified beta ${beta.tag_name}: ${error.message}`,
+      );
+    }
+  }
   // The optional guide is maintained separately. Only reuse an older upload
   // with a GitHub SHA-256 digest and its own canonical, versioned URL.
   if (!result.sample && guide)
