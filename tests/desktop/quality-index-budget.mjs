@@ -15,6 +15,7 @@ export async function qualityIndexBudget({
   record,
   restart,
 }) {
+  const failures = [];
   const scenes = lane === 'scenes';
   for (const variant of ['off', 'english', 'english-distinct']) {
     const english = variant !== 'off';
@@ -186,9 +187,10 @@ export async function qualityIndexBudget({
       samples,
       p95Ms,
     });
-    assert.ok(
-      p95Ms <= budgetMs,
-      `${lane} (${variant}) commit to index p95 ${p95Ms} ms exceeds ${budgetMs} ms`,
-    );
+    if (!(p95Ms <= budgetMs))
+      failures.push(
+        `${lane} (${variant}) commit to index p95 ${p95Ms} ms exceeds ${budgetMs} ms`,
+      );
   }
+  assert.equal(failures.length, 0, failures.join('\n'));
 }

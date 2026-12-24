@@ -34,7 +34,7 @@ import { workspaceLayouts } from './layouts.mjs';
 import { textEditing } from './text.mjs';
 import { textPerformance } from './text-performance.mjs';
 import { qualityIndexBudget } from './quality-index-budget.mjs';
-import { qualityPerformance } from './performance.mjs';
+import { prepareQualityFixture, qualityPerformance } from './performance.mjs';
 import {
   prepareSceneFixtures,
   sceneQuality,
@@ -76,6 +76,7 @@ const { values } = parseArgs({
   options: {
     binary: { type: 'string' },
     cli: { type: 'string' },
+    'index-only': { type: 'boolean', default: false },
     performance: { type: 'boolean', default: false },
     extraction: { type: 'string' },
     'extraction-performance': { type: 'boolean', default: false },
@@ -461,7 +462,43 @@ async function quitNormally() {
   await record({ step: 'normal application shutdown', ...stopped });
 }
 
+async function runIndexBudgets() {
+  for (const lane of ['performance', 'scenes'].filter((name) => values[name])) {
+    await qualityIndexBudget({
+      lane,
+      root,
+      menu,
+      status,
+      invoke,
+      until,
+      record,
+      restart: async (choices, dataRoot) => {
+        await terminate();
+        await launch(choices, dataRoot);
+        return browser;
+      },
+    });
+  }
+}
+
 async function runWorkflows() {
+  if (values['index-only']) {
+    const lane = values.scenes ? 'scenes' : 'performance';
+    if (
+      !values[lane] ||
+      Object.entries(values).some(
+        ([name, value]) =>
+          value && ![lane, 'index-only', 'binary', 'cli'].includes(name),
+      )
+    )
+      throw new Error(
+        'Use --index-only with exactly one of --performance or --scenes.',
+      );
+    if (values.performance) await prepareQualityFixture(root);
+    await runIndexBudgets();
+    await quitNormally();
+    return;
+  }
   if (values['status-updates']) {
     const { statusUpdates } = await import('./readers/status-updates.mjs');
     await statusUpdates({
@@ -1357,22 +1394,7 @@ async function runWorkflows() {
         return browser;
       },
     });
-  for (const lane of ['performance', 'scenes'].filter((name) => values[name])) {
-    await qualityIndexBudget({
-      lane,
-      root,
-      menu,
-      status,
-      invoke,
-      until,
-      record,
-      restart: async (choices, dataRoot) => {
-        await terminate();
-        await launch(choices, dataRoot);
-        return browser;
-      },
-    });
-  }
+  await runIndexBudgets();
   await quitNormally();
   assert.ok(pausedMetricsStale, 'Paused cues displayed old metrics as current');
 }
