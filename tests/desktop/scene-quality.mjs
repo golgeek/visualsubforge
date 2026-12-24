@@ -118,7 +118,7 @@ export async function rescanBeforeQuit({ browser, menu, invoke, until, path }) {
   return completed.cuts;
 }
 
-async function scanReplacedMedia(root, invoke, until) {
+export async function scanReplacedMedia(root, invoke, until) {
   const path = join(root, 'open-video.mkv');
   const replacement = join(root, 'replacement.mkv');
   await copyFile(join(root, 'scene-large.mkv'), path);
@@ -182,7 +182,6 @@ export async function sceneQuality({
 }) {
   const context = (await invoke('quality_settings')).current;
   const source = await prepareSceneFixtures(root, context);
-  await scanReplacedMedia(root, invoke, until);
   const ready = () =>
     until('scene workspace ready', () =>
       browser
@@ -244,6 +243,7 @@ export async function sceneQuality({
     });
     return view;
   };
+  await ready();
   await menu('openProject');
   await until('small scene project', async () => {
     const d = await status();

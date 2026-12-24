@@ -68,6 +68,12 @@ jobs:
             if (!dir.startsWith('desktop-')) continue;
             const receipt=JSON.parse(fs.readFileSync('test-results/'+dir+'/receipt.json'));
             console.log(dir, receipt.status, JSON.stringify(receipt.steps.filter(s=>s.variant)));
+            console.log(dir, receipt.steps.length, receipt.steps.at(-1)?.step);
+            const scene='test-results/'+dir+'/scene-performance.json';
+            if (fs.existsSync(scene)) {
+              const {cues,cuts,previewMs,acceptanceMs,budgetMs,status}=JSON.parse(fs.readFileSync(scene));
+              console.log(dir, {cues,cuts,previewMs,acceptanceMs,budgetMs,status});
+            }
           }
           JS
           }

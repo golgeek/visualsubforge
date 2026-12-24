@@ -264,7 +264,10 @@ export async function projectRuleIsolation({
   await menu('saveProject');
   await until(
     'saved project rules',
-    async () => !(await status()).projectRulesDirty,
+    // Rust can acknowledge the save before the UI accepts menu commands.
+    async () =>
+      !(await status()).projectRulesDirty &&
+      (await browser.$('main').getAttribute('aria-busy')) === 'false',
   );
   const projectBytes = await readFile(subtitleProject);
   const projectOptions = JSON.parse(projectBytes).options;

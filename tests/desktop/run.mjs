@@ -38,6 +38,7 @@ import { prepareQualityFixture, qualityPerformance } from './performance.mjs';
 import {
   prepareSceneFixtures,
   sceneQuality,
+  scanReplacedMedia,
   rescanBeforeQuit,
 } from './scene-quality.mjs';
 import { durationQuality } from './duration-quality.mjs';
@@ -1394,6 +1395,14 @@ async function runWorkflows() {
         return browser;
       },
     });
+  if (values.scenes) {
+    // Direct replacement IPC advances the media session outside the UI.
+    // Keep that test in a separate process from project-open commands.
+    await terminate();
+    await launch([]);
+    await scanReplacedMedia(root, invoke, until);
+    await record({ step: 'scene replacement rejected until media reopened' });
+  }
   await runIndexBudgets();
   await quitNormally();
   assert.ok(pausedMetricsStale, 'Paused cues displayed old metrics as current');
