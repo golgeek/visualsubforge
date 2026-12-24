@@ -1,6 +1,8 @@
 //! Small versioned user preferences; blocking IO stays off the UI thread.
 //! Projects retain their own timing policy and never write these defaults.
 pub mod appearance;
+#[cfg(test)]
+mod beta_tests;
 pub mod layout;
 mod merge;
 pub mod shortcuts;
@@ -161,9 +163,31 @@ impl Preferences {
         crate::quality_profile::Policy::new(self.quality.clone(), self.timing.clone())
     }
 }
+const STABLE_SETTINGS: &str = "settings-v1.json";
+
+// build/identity.rs supplies a validated X.Y.Z-beta.N for packaged betas.
+// Keep the same profile across beta iterations, never across release series.
+fn settings_file(dir: &Path, identity: &str) -> PathBuf {
+    match identity.split_once("-beta.") {
+        Some((base, _)) => dir.join(format!("settings-v1-{base}-beta.json")),
+        None => dir.join(STABLE_SETTINGS),
+    }
+}
+
+fn is_beta_file(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with("settings-v1-") && name.ends_with("-beta.json"))
+}
+
 pub(crate) fn read(path: &Path) -> Result<Preferences> {
     let file = match fs::File::open(path) {
         Ok(file) => file,
+        // Seed in memory only. The first write (including update consent) goes
+        // through the normal beta lease. Never hide a malformed beta profile.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && is_beta_file(path) => {
+            return read(&path.with_file_name(STABLE_SETTINGS));
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Preferences::default()),
         Err(e) => return Err(format!("Cannot read settings: {e}")),
     };
@@ -292,6 +316,11 @@ pub(crate) fn with_writer<T, E: From<String>>(
     )
     .map_err(|e| e.to_string())?;
     let target = vsf_application::document_save::resolve_path(path)?;
+    if is_beta_file(path) && target.file_name() != path.file_name() {
+        return Err("Cannot save beta settings through a redirected filename"
+            .to_owned()
+            .into());
+    }
     let _lease = vsf_application::save_lease::acquire_with_wait(&target, SETTINGS_WAIT)?;
     change(&target, read(&target)?)
 }
@@ -400,15 +429,13 @@ pub(crate) async fn preferences_save(
 
 pub(crate) fn settings_path(app: &tauri::AppHandle) -> Result<PathBuf> {
     #[cfg(feature = "desktop-e2e")]
-    return Ok(app
+    let dir = app
         .state::<crate::desktop_test::Driver>()
         .root()
-        .join("settings-v1.json"));
+        .to_path_buf();
     #[cfg(not(feature = "desktop-e2e"))]
-    app.path()
-        .app_config_dir()
-        .map(|path| path.join("settings-v1.json"))
-        .map_err(|e| e.to_string())
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    Ok(settings_file(&dir, crate::desktop::build_identity()))
 }
 #[tauri::command]
 #[specta::specta]

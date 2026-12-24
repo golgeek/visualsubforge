@@ -23,6 +23,18 @@ By default the HTML report is readable on its own. Embedding the package include
 
 ## Options
 
+**Preview in development and 0.3.2 beta builds.** VSF 0.3.1 lacks the four options below.
+
+- `--strict` detects a one-tick timing change or an extra space. Use it on its own without tolerance or ignore flags.
+- `--scene-changes episode.scenechange` overlays scene cuts on the timing diagram.
+- `--original-encoding` and `--revised-encoding` set the code page independently for each input. WebVTT requires UTF-8.
+
+For example, compare two older SRT files with different code pages.
+
+```sh
+vsf compare original.srt revised.srt --original-encoding iso-8859-15 --revised-encoding windows-1252 --strict --json
+```
+
 <CliHelp command="compare" part="options" />
 
 ## Exit codes

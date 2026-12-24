@@ -19,9 +19,21 @@ import { sitePath } from '../../../lib/paths.ts';
 <Callout kind="need" title="What you'll need">
   <ul>
     <li>A computer VSF supports. See the <a href={sitePath('/download/')}>Download page</a>.</li>
-    <li>The guide samples. <SamplePack /></li>
+    <li>Your own video and matching subtitles, or the guide samples. <SamplePack /></li>
   </ul>
 </Callout>
+
+## Testing a beta
+
+Quit VSF before installing. Back up your projects and copy `settings-v1.json`, if present, to a safe place. Find it in your account’s settings folder.
+
+- Windows — `%APPDATA%\com.golgeek.visualsubforge`
+- macOS — `~/Library/Application Support/com.golgeek.visualsubforge`
+- Linux — `~/.config/com.golgeek.visualsubforge` or your custom `$XDG_CONFIG_HOME/com.golgeek.visualsubforge`
+
+A beta can replace your installed app. Work on copies. The 0.3.2 betas start with your stable preferences and save changes to `settings-v1-0.3.2-beta.json`. To switch back, quit and reinstall the stable app. It uses its own settings again. Reapply any beta changes you want to keep.
+
+Development builds share the stable settings file. If 0.3.1 reports invalid settings, quit VSF, move the incompatible file aside and restore your backup as `settings-v1.json`. Without a backup, reopen VSF with defaults.
 
 ## Install
 

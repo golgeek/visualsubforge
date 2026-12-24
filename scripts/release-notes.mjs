@@ -101,7 +101,7 @@ ${facts.signedMac ? 'Both Mac images are signed and notarized.' : 'These rehears
 
 Linux installation and runtime checks covered ${linux}.
 
-Download \`VisualSubForge-${tag.slice(1)}-test-media.zip\` for the [tester guide](${repository}/blob/${tag}/docs/testing-v0.1.md). The optional [guide samples](https://visualsubforge.app/about/media/#guide-samples) are distributed separately.
+Download \`VisualSubForge-${tag.slice(1)}-test-media.zip\` for the [tester guide](${repository}/blob/${tag}/docs/testing-v0.1.md).
 
 Application and native source archives accompany each platform. For split archives, verify each part and concatenate them in numeric order before extracting.`;
 }
@@ -130,7 +130,7 @@ async function complete(options, notes) {
   const heading = [`# VisualSubForge ${tag.slice(1)}`];
   if (tag.includes('-beta.'))
     heading.push(
-      'Beta for testing. Back up your projects before installing. [Report feedback](https://github.com/golgeek/visualsubforge/issues/new/choose).',
+      `Beta for testing. Back up your projects and [settings](${repository}/blob/${tag}/docs/settings-shortcuts.md#testing-a-beta) before installing. Beta preference changes stay in the beta. [Report feedback](https://github.com/golgeek/visualsubforge/issues/new/choose).`,
     );
   const body = [...heading, notes, install(tag, facts)]
     .filter(Boolean)

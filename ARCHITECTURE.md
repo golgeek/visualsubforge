@@ -1380,8 +1380,14 @@ removals apply per language to the latest list, including Remember and Forget.
 Ignored words remain session-local. Layout, timing-repair options and update
 consent have dedicated writers.
 
+Packaged betas use `settings-v1-X.Y.Z-beta.json` based on build identity.
+Until the first save, a missing beta file reads from `settings-v1.json`
+without rewriting it. Stable and development builds use the latter directly.
+Beta iterations share a file for the same base version. An invalid profile
+fails closed. Recent work, update timestamps and plugin choices remain shared.
+
 Every writer resolves the destination and holds the persistent sibling
-`.settings-v1.json.vsf-lock` across read, validation and atomic replacement.
+lock (e.g. `.settings-v1.json.vsf-lock`) across read, validation and atomic replacement.
 Independently opened handles contend within and across processes. The OS
 lease releases on drop. Writers poll contended acquisition at 10 ms intervals
 for up to two seconds so short, overlapping writes can finish. Blocking workers

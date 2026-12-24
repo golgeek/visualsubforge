@@ -51,7 +51,10 @@ Mac signing results, Windows installer checks, Linux matrix and generated notes.
    Verify the stable downloads and the separate [beta section](https://visualsubforge.app/download/#beta).
    Share that link and the exact tag with testers. Collect their platform,
    VSF version, steps, expected and actual results through the feedback form.
-   For playback tests follow [the station checklist](https://github.com/golgeek/visualsubforge/issues/453).
+   Use the beta to collect [platform checks](https://github.com/golgeek/visualsubforge/issues/439)
+   and [native playback evidence](https://github.com/golgeek/visualsubforge/issues/453).
+   Before promotion, review any outstanding results, including the
+   [Linux lyric loop timing check](https://github.com/golgeek/visualsubforge/issues/470).
 3. If there are fixes or main advances, publish a higher candidate such as
    `v0.3.2-beta.2` and test that revision before promotion.
 4. When testing passes, set `BETA` to the latest published candidate. Check
@@ -74,8 +77,13 @@ Both releases include changes since the prior stable release. The beta remains
 in GitHub history and disappears from the download page. Direct stable releases
 without a beta are still supported.
 
-Beta and stable share an application identifier and preferences. Back up
-projects and work on copies. Installers may replace the installed app. Mac
+Beta and stable share an application identifier. Follow the
+[backup and rollback instructions](settings-shortcuts.md#testing-a-beta).
+As an installer check, save a preference in 0.3.1, install the beta and
+confirm it inherits that preference. Change the interface language and
+reset shortcuts in the beta. Verify that only the beta settings file changed,
+then reinstall 0.3.1 and confirm the original preferences load and save.
+Work on project copies. Installers may replace the installed app. Mac
 images are signed and notarized, Windows builds currently ship unsigned.
 The Mac numeric bundle fields use the base version. The app, CLI, runtime
 receipt and asset names carry the full version. Debian metadata uses

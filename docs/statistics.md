@@ -61,7 +61,7 @@ speech synchronization. Completed visual scene detection is still heuristic.
 ## CLI
 
 SRT, ASS and SSA use the [shared file reader](episode-release.md#check-the-encoding)
-in development builds. Pass an explicit code page with `--encoding` when needed.
+in development and 0.3.2 beta builds. Pass an explicit code page with `--encoding` when needed.
 The profile selects historical source counts or visible text. Neither measures
 glyph widths or font fallback. See the
 [ASS/SSA integration guide](ass-ssa-documents.md) for the current acceptance scope.

@@ -236,8 +236,9 @@ function asset(name, id, data, version = tag) {
   };
 }
 
-test('the verified Markdown and GitHub assets pass the production website parser before publication', async (t) => {
-  const { cwd, write, commit, render, reject } = checkout(t);
+function releaseFixture(t, version) {
+  const fixture = checkout(t);
+  const { cwd, write, commit } = fixture;
   commit('New feature', { note: 'Review: Keep unsent comments.' });
   mkdirSync(join(cwd, 'tests/release'), { recursive: true });
   write('tests/release/linux-images.json', matrix);
@@ -245,22 +246,45 @@ test('the verified Markdown and GitHub assets pass the production website parser
   mkdirSync(join(cwd, 'downloads'));
   const opts = [
     '--tag',
-    tag,
+    'v' + version,
     '--downloads',
     'downloads',
     '--evidence',
     'evidence.json',
   ];
-  const actual = [...opts, '--release', 'draft.json'];
   const files = [
-    ...Object.values(packageNames('0.2.0')),
-    'VisualSubForge-0.2.0-test-media.zip',
-    'VisualSubForge_0.2.0_macos-aarch64_native-sources.tar.gz.part001',
+    ...Object.values(packageNames(version)),
+    `VisualSubForge-${version}-test-media.zip`,
+    `VisualSubForge_${version}_macos-aarch64_native-sources.tar.gz.part001`,
   ];
   const checksums = files.map((name) => `${sha(name)}  ${name}\n`).join('');
   for (const name of files) write('downloads/' + name, name);
   write('downloads/SHA256SUMS', checksums);
+  return { ...fixture, opts, files, checksums };
+}
+
+test('beta notes link to rollback instructions at the tested tag', (t) => {
+  const version = '0.3.2-beta.1';
+  const { render, opts } = releaseFixture(t, version);
   const body = render(...opts);
+  assert.ok(
+    body.includes(
+      `/blob/v${version}/docs/settings-shortcuts.md#testing-a-beta`,
+    ),
+  );
+  assert.ok(body.includes(`VisualSubForge-${version}-test-media.zip`));
+  assert.doesNotMatch(body, /guide.samples/i);
+});
+
+test('the verified Markdown and GitHub assets pass the production website parser before publication', async (t) => {
+  const { write, render, reject, opts, files, checksums } = releaseFixture(
+    t,
+    tag.slice(1),
+  );
+  const actual = [...opts, '--release', 'draft.json'];
+  const body = render(...opts);
+  assert.match(body, /VisualSubForge-0\.2\.0-test-media\.zip/);
+  assert.doesNotMatch(body, /guide.samples/i);
   for (const name of files.slice(0, 9)) assert.ok(body.includes(name), name);
   const assets = files.map((name, index) => asset(name, index + 1, name));
   assets.push(asset('SHA256SUMS', 99, checksums));

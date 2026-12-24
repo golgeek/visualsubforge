@@ -69,15 +69,15 @@ Check a subtitle file against the default quality profile with the `vsf` CLI.
 vsf check --subtitles bluray.en.srt --profile vsf-default
 ```
 
-For older SRT, ASS or SSA files, `vsf check` and `vsf stats` report encoding
+**Preview in development and 0.3.2 beta builds.** For older SRT, ASS or SSA files, `vsf check` and `vsf stats` report encoding
 guesses on standard error. Use `--encoding windows-1250`, `windows-1251`,
-`windows-1252` or `cp932` for a known code page. WebVTT requires UTF-8.
+`windows-1252`, `iso-8859-15` or `cp932` for a known code page. WebVTT requires UTF-8.
 
 See the [command line guide](https://visualsubforge.app/cli/) for more commands and examples.
 
 ## Try it and send feedback
 
-The [download page](https://visualsubforge.app/download/) keeps stable packages first. When a newer beta is available, expand **Test the next release** for separate downloads and checksums. Back up projects and work on copies. Beta installers can replace the stable app.
+The [download page](https://visualsubforge.app/download/) keeps stable packages first. When a newer beta is available, expand **Test the next release** for separate downloads and checksums. Beta installers can replace the stable app. [Back up settings](docs/settings-shortcuts.md#testing-a-beta), back up projects and work on copies. Changes to beta preferences stay in the beta.
 
 [Download VisualSubForge](https://visualsubforge.app/download/) and follow the [15-minute guide](docs/testing-v0.1.md) with the **VisualSubForge-…-test-media.zip** asset for your version on [GitHub Releases](https://github.com/golgeek/visualsubforge/releases).
 Found a problem? [Send a test report](https://github.com/golgeek/visualsubforge/issues/new?template=test-report.yml).

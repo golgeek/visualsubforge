@@ -156,16 +156,34 @@ Shift+Tab in cue text versus other controls, N/S/M/Backspace in list and wavefor
 Escape focus return, bracket edge edits and Undo. Test a rebind, a conflict,
 restart persistence and both menu and keyboard invocation on your platform.
 
+## Testing a beta
+
+Quit VSF and back up your projects and `settings-v1.json` before installing.
+Look in the application configuration folder for your account.
+
+- Windows — `%APPDATA%\com.golgeek.visualsubforge`
+- macOS — `~/Library/Application Support/com.golgeek.visualsubforge`
+- Linux — `$XDG_CONFIG_HOME/com.golgeek.visualsubforge`, usually `~/.config/com.golgeek.visualsubforge`
+
+The packaged 0.3.2 beta starts with your stable preferences, or defaults if
+you have never saved any. Its first save creates `settings-v1-0.3.2-beta.json`.
+Later 0.3.2 betas use that file. Returning to 0.3.1 or installing the final
+0.3.2 uses `settings-v1.json` again. Reapply any beta changes you want to keep.
+Recent files and plugin choices remain shared. Work on copies of your files.
+
+Development builds still use the stable file. VSF 0.3.1 can reject newer
+review preferences and shortcut actions even with the language set to
+**Automatic**. If it reports invalid settings, quit all instances, move the
+incompatible file aside and restore your 0.3.1 backup as `settings-v1.json`.
+Without a backup, keep the newer file somewhere safe and reopen 0.3.1 with
+defaults.
+
 ## Appearance
 
 ### Interface language
 
 **Preview.** Development and 0.3.2 beta builds include English and French for offline
 use. VSF 0.3.1 predates this setting.
-
-If you plan to return to VSF 0.3.1, select **Automatic** and wait for
-**Settings saved** before switching back. Version 0.3.1 cannot read a saved
-interface language override.
 
 1. Open **Settings → Appearance → Interface language**.
 2. Choose **English**, **Français** or **Automatic**.

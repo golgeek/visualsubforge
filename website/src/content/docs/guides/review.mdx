@@ -1,7 +1,6 @@
 ---
 title: Comparing versions and reviewing changes
 description: Review a split cue, send a comment in a review package and return a resolved thread in the next round. About 15 minutes.
-checkedWith: "0.1.0"
 prev:
   label: Translation
   link: ../translation/
@@ -12,21 +11,33 @@ next:
 
 import Action from '../../../components/Action.astro';
 import Callout from '../../../components/Callout.astro';
-import SamplePack from '../../../components/SamplePack.astro';
 import Screenshot from '../../../components/Screenshot.astro';
 import { sitePath } from '../../../lib/paths.ts';
 
 <Callout kind="need" title="What you'll need">
   <ul>
     <li>VisualSubForge and a writable working folder.</li>
-    <li><code>tos-review-original.en.srt</code> and <code>tos-review-revised.en.srt</code> from the guide samples. <SamplePack /></li>
+    <li>Download <a download href={sitePath('/examples/review-original.srt')}>review-original.srt</a> and <a download href={sitePath('/examples/review-revised.srt')}>review-revised.srt</a>. These examples work without a video.</li>
     <li>Two people, or take both roles yourself. Use <code>Sam (QC)</code> for the reviewer and <code>Alex (Author)</code> for the author.</li>
   </ul>
 </Callout>
 
 ## Reviewer — compare the two versions
 
-Choose <Action id="compareFiles" mode="menu" /> and select `tos-review-original.en.srt` first and `tos-review-revised.en.srt` second. If VSF asks about file dates, keep this direction. The **Changes** tab lists two text changes and a split. Select the split to see cue 4 in the original and the two parts in the revision.
+Choose <Action id="compareFiles" mode="menu" /> and select `review-original.srt` first and `review-revised.srt` second. If VSF asks about file dates, keep this direction. The **Changes** tab lists two text changes and a split. Select the split to see cue 4 in the original and the two parts in the revision.
+
+## Inspect the split in the beta
+
+**Preview in development and 0.3.2 beta builds.** If you use 0.3.1, skip ahead to the comment step.
+
+1. Expand **Timing diagram** on the split. Compare original cue 4 with revised cues 4 and 5. The pause lasts 400 ms. To see whether a cut falls in the pause, save `00:00:12.000` as a single line in a UTF-8 file named `example.scenechange`. Choose **Comparison options → Load scene cuts…** and select the file. The cut falls inside the original cue and between the revised cues. Review cuts stay in this session and appear in HTML reports. Send the cut file separately if another reviewer needs it.
+2. Open **Review display** and try **Inline changes**. Check the SRT numbers, line lengths and reading speeds. Wait for **Display settings saved** to keep your choices.
+3. For a final timing and spacing pass, choose **Comparison options → Use strict comparison**. This detects a one-tick shift or an extra space. With older files, check the text preview for each version separately before choosing **Use this encoding**.
+4. For a long episode, choose **Combine filters** and **Select range on graph**. Select two buckets to narrow the results. **Keep discussed rows** and **Keep local edits** can show additional rows marked **Context only**. Batch revert leaves those rows alone. Choose **Reset filters** to see the split again.
+
+If the revision adds cues, compare the original-only percentages with the figures including additions. A short rewrite and a timing adjustment can appear together in one change.
+
+For a translation check, use **View → Translation Reference** to attach the source. **Copy change** omits discussion and reference text. Choose **Copy with discussion** or **Copy with reference** to share that context. HTML reports omit reference text unless you opt in for that export.
 
 ## Reviewer — comment and send the first round
 
@@ -38,7 +49,7 @@ Write a specific question such as “Does the pause feel long enough between the
 
 If you leave the panel before posting, return to **Changes** and look for **Unsent**. Reopen **Comment** on the same change to finish the message in this session.
 
-Choose <Action id="exportReviewPackage" mode="menu" /> and confirm **Export anyway** after reviewing what the package includes. Save `tos-round-1.vsfreview` in the working folder. Give that file to the author.
+Choose <Action id="exportReviewPackage" mode="menu" /> and confirm **Export anyway** after reviewing what the package includes. Save `review-round-1.vsfreview` in the working folder. Give that file to the author.
 
 <Screenshot scene="g8" caption="The reviewer’s comment stays attached to the split cue." />
 
@@ -48,7 +59,7 @@ Choose <Action id="exportReviewPackage" mode="menu" /> and confirm **Export anyw
 
 ## Author — open and respond
 
-Choose <Action id="openReviewPackage" mode="menu" /> and select `tos-round-1.vsfreview`. With the same versions already open, the app merges the discussion into the current review. From an empty workspace, it opens the two versions from the package. To practice both roles in one app, set the author name under **Editing** in <Action id="settings" mode="label" /> before posting.
+Choose <Action id="openReviewPackage" mode="menu" /> and select `review-round-1.vsfreview`. With the same versions already open, the app merges the discussion into the current review. From an empty workspace, it opens the two versions from the package. To practice both roles in one app, set the author name under **Editing** in <Action id="settings" mode="label" /> before posting.
 
 Select the split cue in **Changes**, then choose **Reply**. Write “I checked the pause and kept the split” and choose **Post**. Choose **Resolve** to close the thread. To keep the review for another session, choose <Action id="save" mode="menu" />. If prompted, check the project name and destination and choose **Create Project**.
 
@@ -56,6 +67,6 @@ Select the split cue in **Changes**, then choose **Reply**. Write “I checked t
 
 ## Author — return the next round
 
-Choose <Action id="exportReviewPackage" mode="menu" /> again and save `tos-round-2.vsfreview`. The reviewer can open it through <Action id="openReviewPackage" mode="menu" /> and use **Commented** to read the reply and see that the thread is resolved. The original remains the base for the next round.
+Choose <Action id="exportReviewPackage" mode="menu" /> again and save `review-round-2.vsfreview`. The reviewer can open it through <Action id="openReviewPackage" mode="menu" /> and use **Commented** to read the reply and see that the thread is resolved. The original remains the base for the next round.
 
 See <a href={sitePath('/features/review/')}>Review and comparison</a> for what happens when the working version differs and how to share an HTML report.
