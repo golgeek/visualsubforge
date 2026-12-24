@@ -597,6 +597,9 @@ impl Loaded {
 
 impl Store {
     fn snapshot(&self) -> Snapshot {
+        self.project_snapshot(None)
+    }
+    fn project_snapshot(&self, only: Option<CueId>) -> Snapshot {
         let loaded = self.loaded.as_ref();
         let extracted_from = loaded
             .filter(|d| d.path.is_none())
@@ -655,6 +658,7 @@ impl Store {
                     .document()
                     .cues()
                     .iter()
+                    .filter(|c| only.is_none_or(|id| id == c.id()))
                     .map(|c| CueView {
                         assignment: c.assignment().map(Into::into),
                         actor: c.metadata().and_then(|m| m.actor()).map(str::to_owned),
@@ -709,6 +713,16 @@ impl Store {
         generation: u64,
         revision: u64,
         text_session: Option<String>,
+    ) -> std::result::Result<Snapshot, CommandError> {
+        self.apply_projected(action, generation, revision, text_session, None)
+    }
+    fn apply_projected(
+        &mut self,
+        action: Action,
+        generation: u64,
+        revision: u64,
+        text_session: Option<String>,
+        only: Option<CueId>,
     ) -> std::result::Result<Snapshot, CommandError> {
         if let Some(session) = &text_session
             && (session.is_empty()
@@ -773,7 +787,8 @@ impl Store {
             self.generation += 1;
             return Ok(self.snapshot());
         }
-        self.apply_current(action, revision, text_session)
+        self.apply_current(action, revision, text_session)?;
+        Ok(self.project_snapshot(only))
     }
     // Called only after the version check, under the same document lock.
     fn apply_current(
@@ -781,7 +796,7 @@ impl Store {
         action: Action,
         revision: u64,
         text_session: Option<String>,
-    ) -> std::result::Result<Snapshot, CommandError> {
+    ) -> std::result::Result<(), CommandError> {
         match action {
             Action::ChangeEncoding { change } => self.encoding_change(change, revision)?,
             Action::PlaceCue { cue_id, placement } => {
@@ -985,7 +1000,7 @@ impl Store {
                 self.step_subtitles(true, revision)?;
             }
         }
-        Ok(self.snapshot())
+        Ok(())
     }
     fn loaded_mut(&mut self) -> Result<&mut Loaded> {
         self.loaded
@@ -1308,6 +1323,16 @@ pub async fn recovery_discard(
     .map_err(|e| e.to_string())?
 }
 
+// A single-cue edit cannot insert, remove or reorder cues. Return all
+// authoritative metadata but only the changed cue to a versioned caller.
+// Status, history and callers without a complete base retain full snapshots.
+#[derive(Serialize, specta::Type)]
+#[serde(untagged)]
+pub enum DocumentReply {
+    Full(Snapshot),
+    Edited { edited: Snapshot },
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn document_action(
@@ -1317,11 +1342,35 @@ pub async fn document_action(
     generation: crate::ipc_number::SafeU64,
     revision: crate::ipc_number::SafeU64,
     text_session: Option<String>,
-) -> std::result::Result<Snapshot, CommandError> {
+    compact_edit: Option<bool>,
+) -> std::result::Result<DocumentReply, CommandError> {
     let documents = documents.inner().clone();
     use tauri::Manager;
     let session = app.state::<crate::media::Media>().current_session();
+    let target = match &action {
+        Action::Edit { cue_id, .. } | Action::EditStyled { cue_id, .. }
+            if compact_edit == Some(true) =>
+        {
+            Some(CueId(*cue_id))
+        }
+        _ => None,
+    };
     tauri::async_runtime::spawn_blocking(move || {
+        if let Some(id) = target {
+            let mut store = documents
+                .0
+                .lock()
+                .map_err(|_| CommandError::unavailable())?;
+            let result = store.apply_projected(
+                action,
+                generation.get(),
+                revision.get(),
+                text_session,
+                Some(id),
+            );
+            store.invalidate_checks();
+            return result.map(|edited| DocumentReply::Edited { edited });
+        }
         if matches!(action, Action::Undo | Action::Redo) && text_session.is_none() {
             let redo = matches!(action, Action::Redo);
             // Media selection -> scene job -> document. Keep the media-free
@@ -1340,9 +1389,12 @@ pub async fn document_action(
                             ))
                         })
                 })
-                .map_err(CommandError::rejected)?;
+                .map_err(CommandError::rejected)?
+                .map(DocumentReply::Full);
         }
-        documents.apply_command_with_session(action, generation.get(), revision.get(), text_session)
+        documents
+            .apply_command_with_session(action, generation.get(), revision.get(), text_session)
+            .map(DocumentReply::Full)
     })
     .await
     .map_err(|e| CommandError::OutcomeUnknown {

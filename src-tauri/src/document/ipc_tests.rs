@@ -524,3 +524,65 @@ fn text_session_commits_keep_version_guards_and_saved_history_boundaries() {
     assert_eq!(restored.cues[0].text, "Second");
     assert!(!restored.dirty);
 }
+
+#[test]
+fn compact_edit_plus_base_matches_status_and_undo_restores_both_cues() {
+    let mut store = Store::default();
+    for start_ms in [0, 2000] {
+        store
+            .apply(
+                Action::Create {
+                    after_id: None,
+                    start_ms,
+                    end_ms: start_ms + 1000,
+                    text: format!("Cue {start_ms}"),
+                },
+                store.generation,
+                store.revision(),
+            )
+            .unwrap();
+    }
+    let before = store.snapshot();
+    let id = before.cues[1].id;
+    let edit = || Action::Edit {
+        cue_id: id,
+        start_ms: 2200,
+        end_ms: 3100,
+        text: "Revised".into(),
+    };
+    let edited = store
+        .apply_projected(
+            edit(),
+            before.generation,
+            before.revision,
+            None,
+            Some(CueId(id)),
+        )
+        .unwrap();
+    assert_eq!(edited.cues.len(), 1);
+    let mut wire = serde_json::to_value(DocumentReply::Edited { edited }).unwrap();
+    let mut cues = serde_json::to_value(&before.cues).unwrap();
+    cues[1] = wire["edited"]["cues"][0].take();
+    wire["edited"]["cues"] = cues;
+    assert_eq!(
+        wire["edited"],
+        serde_json::to_value(store.snapshot()).unwrap()
+    );
+    assert!(matches!(
+        store.apply_projected(
+            edit(),
+            before.generation,
+            before.revision,
+            None,
+            Some(CueId(id))
+        ),
+        Err(CommandError::StaleRevision { .. })
+    ));
+    let restored = store
+        .apply(Action::Undo, before.generation, store.revision())
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(restored.cues).unwrap(),
+        serde_json::to_value(before.cues).unwrap()
+    );
+}

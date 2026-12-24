@@ -27,10 +27,11 @@ export const commands = {
     generation: number,
     revision: number,
     textSession: string | null,
+    compactEdit: boolean | null,
   ) =>
-    __TAURI_INVOKE<visualsubforge_document_Snapshot_Serialize>(
+    __TAURI_INVOKE<visualsubforge_document_DocumentReply_Serialize>(
       'document_action',
-      { action, generation, revision, textSession },
+      { action, generation, revision, textSession, compactEdit },
     ),
   encodingSamples: (generation: number, revision: number) =>
     __TAURI_INVOKE<vsf_application_encoding_EncodingSample[]>(
@@ -2587,6 +2588,18 @@ export type visualsubforge_document_review_discussion_Discussion_Serialize = {
   exported: string[];
   round: number;
 };
+
+export type visualsubforge_document_DocumentReply =
+  | visualsubforge_document_DocumentReply_Serialize
+  | visualsubforge_document_DocumentReply_Deserialize;
+
+export type visualsubforge_document_DocumentReply_Deserialize =
+  | visualsubforge_document_Snapshot_Deserialize
+  | { edited: visualsubforge_document_Snapshot_Deserialize };
+
+export type visualsubforge_document_DocumentReply_Serialize =
+  | visualsubforge_document_Snapshot_Serialize
+  | { edited: visualsubforge_document_Snapshot_Serialize };
 
 export type visualsubforge_quality_check_Draft = {
   cueId: number;
