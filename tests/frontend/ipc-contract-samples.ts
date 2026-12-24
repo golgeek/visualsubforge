@@ -3708,6 +3708,14 @@ export const preferences = {
     },
     version: 2,
   },
+  reviewDisplay: {
+    characters: true,
+    highlight: true,
+    identifiers: true,
+    inline: false,
+    reference: true,
+    speed: true,
+  },
   reviewName: '',
   sceneDetail: 'standard',
   shortcuts: {

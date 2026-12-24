@@ -60,7 +60,9 @@ for (const language of layoutLocales) {
         if (large)
           await enlarge('main > footer,main > footer span,button.comparison');
         await fonts();
-        await changes.locator('summary').click();
+        await changes
+          .getByText(text.t('changes:options'), { exact: true })
+          .click();
         await host.evaluate((el) =>
           el.setAttribute('data-stale-review', 'true'),
         );

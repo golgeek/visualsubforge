@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { defaultQualityProfile } from '../generated/quality-defaults';
   import { interfaceText } from '../i18n/interface.svelte';
-  import type { ReviewChange } from '../client';
+  import { defaultPreferences, type ReviewChange } from '../client';
   import type { ReviewSession } from './review-session.svelte';
   import { checkKey, signedDelta, cueWords } from './presentation';
   import KindChip from './KindChip.svelte';
@@ -17,10 +18,17 @@
   } = $props();
   const text = $derived(interfaceText());
   const t = $derived(text.getFixedT(null, 'changes'));
+  const limit = $derived(
+    review?.lineLimit() ?? defaultQualityProfile.rules.lines.maximumCharacters,
+  );
+  const number = $derived(
+    new Intl.NumberFormat(text.language, { maximumFractionDigits: 1 }),
+  );
+  const display = $derived(review?.display ?? defaultPreferences.reviewDisplay);
   const row = $derived(review?.rowSummary(change));
   const band = $derived.by(() => {
     const change = row?.bandChange;
-    if (!change) return null;
+    if (!change || !display.speed) return null;
     const describe = (ratings: typeof change.original) =>
       ratings
         .map((r) => (r ? text.t(`measurements:${r}`) : t('unrated')))
@@ -68,37 +76,101 @@
       >
     </header>
   {/if}
-  <div class:columns={editor} class:lines={!editor}>
-    {#each ['original', 'revised'] as const as side (side)}
-      <div class:orig={side === 'original'}>
-        {#if editor}<span class="label">{t(side)}</span>{:else}<span
-            class="sign"
-            role="img"
-            aria-label={t(side === 'original' ? 'originalText' : 'revisedText')}
-            >{side === 'original' ? '−' : '+'}</span
-          >{/if}
-        <div>
-          {#each change[side] as cue, i (cue.source_index)}
-            <div>
-              {#if change.original.length > 1 || change.revised.length > 1}<small
-                  >#{cue.source_index + 1}
-                </small>{/if}<DiffText
-                words={cueWords(change, side, i)}
-                {side}
-              />
-            </div>
-            {#if editor && change.timing_changed}<small
-                >{formatTime(cue.start_ms)} → {formatTime(cue.end_ms)}</small
-              >{/if}
-            {#if change.style_changed}<small
-                >{cue.style ?? ''} {cue.actor ?? ''}</small
-              >{/if}
-          {:else}<small>{t(side === 'original' ? 'missing' : 'removed')}</small
-            >{/each}
+  {#if display.inline}
+    <div class="inline-diff">
+      <DiffText
+        words={change.words}
+        side="inline"
+        highlight={display.highlight}
+      />
+    </div>
+  {/if}
+  {#if !display.inline || display.identifiers || display.characters || display.speed || change.style_changed || (editor && change.timing_changed)}
+    <div class:columns={editor} class:lines={!editor}>
+      {#each ['original', 'revised'] as const as side (side)}
+        <div class:orig={side === 'original'}>
+          {#if editor}<span class="label">{t(side)}</span>{:else}<span
+              class="sign"
+              role="img"
+              aria-label={t(
+                side === 'original' ? 'originalText' : 'revisedText',
+              )}>{side === 'original' ? '−' : '+'}</span
+            >{/if}
+          <div>
+            {#each change[side] as cue, i (cue.source_index)}
+              <div>
+                {#if display.identifiers}<small class="identifier"
+                    >{cue.srt_label != null
+                      ? '#' + cue.srt_label
+                      : t('cuePosition', {
+                          position: cue.source_index + 1,
+                        })}</small
+                  >
+                {/if}
+                {#if !display.inline}<DiffText
+                    words={cueWords(change, side, i)}
+                    {side}
+                    highlight={display.highlight}
+                  />{/if}
+              </div>
+              {#if display.characters || display.speed}<small
+                  class="readability"
+                >
+                  {#if display.characters}
+                    <span>{t('characterTotal', { total: cue.characters })}</span
+                    >
+                    {#if cue.line_lengths.length}
+                      <span
+                        >{t('lineLengths')}
+                        {#each cue.line_lengths as length, line (line)}
+                          {#if line > 0}
+                            /
+                          {/if}
+                          {#if length > limit}<strong
+                              >{t('overLimit', { length, limit })}</strong
+                            >{:else}{length}{/if}
+                        {/each}</span
+                      >
+                    {/if}
+                  {/if}
+                  {#if display.speed}
+                    {#if cue.reading_speed.status === 'finite'}
+                      <span
+                        >{text.t('measurements:ratedSpeed', {
+                          rate:
+                            cue.reading_speed.value == null
+                              ? t('unrated')
+                              : number.format(cue.reading_speed.value),
+                          rating: cue.speed_band
+                            ? text.t(`measurements:${cue.speed_band}`)
+                            : t('unrated'),
+                        })}</span
+                      >
+                    {:else if cue.reading_speed.reason === 'reading_allowance'}
+                      <strong>{t('insufficientTime')}</strong>
+                    {:else}
+                      <span
+                        >{text.t(
+                          `measurements:${cue.reading_speed.reason}`,
+                        )}</span
+                      >
+                    {/if}
+                  {/if}
+                </small>{/if}
+              {#if editor && change.timing_changed}<small
+                  >{formatTime(cue.start_ms)} → {formatTime(cue.end_ms)}</small
+                >{/if}
+              {#if change.style_changed}<small
+                  >{cue.style ?? ''} {cue.actor ?? ''}</small
+                >{/if}
+            {:else}<small
+                >{t(side === 'original' ? 'missing' : 'removed')}</small
+              >{/each}
+          </div>
         </div>
-      </div>
-    {/each}
-  </div>
+      {/each}
+    </div>
+  {/if}
   {#if deltas.length || band}
     <footer>
       {#each deltas as delta (delta)}<span>{delta}</span>{/each}{#if band}<span
@@ -109,6 +181,11 @@
 </div>
 
 <style>
+  .inline-diff {
+    padding: 4px 8px;
+    overflow-wrap: anywhere;
+    font-size: 12.5px;
+  }
   .compare,
   .lines,
   footer {
@@ -154,6 +231,19 @@
     display: block;
     color: var(--text-muted);
     font-size: 10.5px;
+  }
+  .identifier {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+  small.readability {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.8em;
+    font-size: 11px;
+  }
+  .readability strong {
+    color: var(--err);
   }
   .label {
     text-transform: uppercase;

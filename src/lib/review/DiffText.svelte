@@ -5,16 +5,21 @@
     words,
     side,
     singleLine = false,
+    highlight = true,
   }: {
     words: ReviewChange['words'];
-    side: Side;
+    side: Side | 'inline';
+    highlight?: boolean;
     singleLine?: boolean;
   } = $props();
   const parts = $derived(diffParts(words, side, singleLine));
 </script>
 
 <span class="diff" class:single={singleLine} lang=""
-  >{#each parts as part, i (i)}{#if part.kind === 'removed'}<del
+  >{#each parts as part, i (i)}{#if !highlight}{#if side === 'inline' && part.kind !== 'equal'}{part.kind ===
+        'removed'
+          ? '[−'
+          : '[+'}{part.text}]{:else}{part.text}{/if}{:else if part.kind === 'removed'}<del
         >{part.text}</del
       >{:else if part.kind === 'added'}<ins>{part.text}</ins
       >{:else}{part.text}{/if}{/each}</span

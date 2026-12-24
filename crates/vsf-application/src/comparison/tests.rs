@@ -1059,3 +1059,281 @@ fn identical_files_show_requested_unchanged_rows() {
         }
     }
 }
+
+#[test]
+fn short_rewrite_preserves_one_pair_in_both_directions() {
+    let before = [cue(42, 1000, 1400, "Hello")];
+    let after = [cue(42, 1150, 1550, "Bye")];
+    for (a, b) in [(&before, &after), (&after, &before)] {
+        let result = run(a, b, Options::default());
+        assert_eq!(kinds(&result), [Kind::TextAndTiming]);
+        let change = &result.changes[0];
+        assert!(change.text_changed && change.timing_changed);
+        assert_eq!(result.statistics.changed_cues, 1);
+        assert_eq!(result.statistics.added_cues, 0);
+    }
+}
+
+#[test]
+fn short_rewrite_requires_mutual_isolation_and_majority_overlap() {
+    let a = [cue(1, 1000, 1400, "Hello")];
+    for b in [
+        vec![cue(2, 1150, 1550, "Bye"), cue(3, 1170, 1570, "Bye")],
+        vec![cue(2, 1150, 1550, "Bye"), cue(3, 1150, 1550, "Other")],
+        vec![cue(2, 1199, 1599, "Bye"), cue(3, 820, 1220, "Other")],
+        vec![cue(2, 1200, 1600, "Bye")],
+        vec![cue(2, 1190, 1390, "Bye")],
+        vec![cue(2, 6000, 6400, "Bye")],
+    ] {
+        for (original, revised) in [(&a[..], b.as_slice()), (b.as_slice(), &a[..])] {
+            let result = run(original, revised, Options::default());
+            assert_eq!(result.changes.len(), original.len() + revised.len());
+            assert!(
+                result
+                    .changes
+                    .iter()
+                    .all(|c| matches!(c.kind, Kind::Added | Kind::Removed))
+            );
+        }
+    }
+}
+
+#[test]
+fn additions_extend_each_denominator_once_without_changing_original_metrics() {
+    let a = [cue(1, 0, 1000, "One"), cue(2, 2000, 3000, "Two")];
+    let b = [
+        cue(3, 0, 1000, "New"),
+        cue(4, 2000, 3100, "Two"),
+        cue(5, 4000, 5000, "Three"),
+    ];
+    let stats = run(&a, &b, Options::default()).statistics;
+    assert_eq!(
+        (
+            stats.text_percent,
+            stats.timing_percent,
+            stats.total_percent
+        ),
+        (50.0, 50.0, 100.0)
+    );
+    let inc = stats.including_additions.as_ref().unwrap();
+    assert_eq!(
+        (
+            inc.denominator,
+            inc.text_cues,
+            inc.timing_cues,
+            inc.changed_cues
+        ),
+        (3, 2, 2, 3)
+    );
+    assert_eq!(inc.text_percent, 200.0 / 3.0);
+    assert_eq!(inc.timing_percent, 200.0 / 3.0);
+    assert_eq!(inc.total_percent, 100.0);
+    let mut legacy = serde_json::to_value(&stats).unwrap();
+    legacy
+        .as_object_mut()
+        .unwrap()
+        .remove("including_additions");
+    let old: Statistics = serde_json::from_value(legacy).unwrap();
+    assert_eq!(old.text_percent, 50.0);
+    assert!(old.including_additions.is_none());
+    let empty = run(&[], &[], Options::default()).statistics;
+    assert_eq!(empty, Statistics::default());
+}
+
+#[test]
+fn inclusive_counts_follow_originals_even_when_rows_are_grouped() {
+    let single = [cue(1, 1000, 4000, "one two three")];
+    let parts = [cue(1, 1000, 2500, "one"), cue(2, 2500, 4000, "two three")];
+    let added = cue(99, 90000, 91000, "Unrelated");
+    let check = |a: &[Cue], b: &[Cue], expected: (u32, u32, u32, u32)| {
+        let mut b = b.to_vec();
+        b.push(added.clone());
+        let stats = run(a, &b, Options::default()).statistics;
+        assert_eq!(stats.added_cues, 1);
+        let inc = stats.including_additions.unwrap();
+        assert_eq!(
+            (
+                inc.denominator,
+                inc.text_cues,
+                inc.timing_cues,
+                inc.changed_cues
+            ),
+            expected
+        );
+        assert_eq!(inc.total_percent, 100.0);
+    };
+    check(&[], &[], (1, 1, 1, 1));
+    check(&single, &[], (2, 2, 2, 2));
+    check(&single, &parts, (2, 2, 2, 2));
+    check(&parts, &single, (3, 3, 3, 3));
+    check(
+        &single,
+        &[cue(1, 1010, 4010, "one new three")],
+        (2, 2, 2, 2),
+    );
+    let styled = single[0].clone().with_metadata(
+        subtitle_core::CueMetadata::new(vec![("Style".into(), "Title".into())]).unwrap(),
+    );
+    check(&single, &[styled], (2, 1, 1, 2));
+    let side = |delta| {
+        (1..=6)
+            .map(|i| {
+                cue(
+                    i,
+                    i * 2000 + delta,
+                    i * 2000 + delta + 1000,
+                    &format!("word {i}"),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let (a, b) = (side(0), side(400));
+    assert_eq!(run(&a, &b, Options::default()).blocks.len(), 1);
+    check(&a, &b, (7, 1, 7, 7));
+}
+
+#[test]
+fn translation_context_uses_only_overlapping_parts_and_all_source_pages() {
+    use crate::translation::{Offset, Reference};
+    let mut source = String::new();
+    for (i, (start, end)) in [
+        (0, 900),
+        (900, 1900),
+        (1900, 2400),
+        (2400, 3900),
+        (900, 3900),
+        (3900, 4900),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        use subtitle_formats::srt::format_time;
+        source.push_str(&format!(
+            "{}\n{} --> {}\nSource {i}\n\n",
+            i + 1,
+            format_time(Milliseconds::new(start).unwrap()),
+            format_time(Milliseconds::new(end).unwrap())
+        ));
+    }
+    let reference = Reference::parse(source.into_bytes(), Some("srt"), || Ok(())).unwrap();
+    let mut context = ReferenceContext::new(&reference, Offset::new(100).unwrap());
+    let single = [cue(1, 1000, 4000, "one two three")];
+    let parts = [cue(1, 1000, 2000, "one"), cue(2, 2500, 4000, "two three")];
+    let mut check = |a: &[Cue], b: &[Cue], kind, expected: &[u32]| {
+        let c = run(a, b, Options::default());
+        assert_eq!(kinds(&c), [kind]);
+        let lines = context.lines(&c.changes[0]).unwrap();
+        assert_eq!(
+            lines.iter().map(|line| line.number).collect::<Vec<_>>(),
+            expected
+        );
+    };
+    check(&single, &parts, Kind::Split, &[2, 5, 4]);
+    check(&parts, &single, Kind::Merged, &[2, 5, 3, 4]);
+    check(&[], &single, Kind::Added, &[2, 5, 3, 4]);
+    check(&single, &[], Kind::Removed, &[2, 5, 3, 4]);
+    check(
+        &single,
+        &[cue(1, 4000, 5000, "one two three")],
+        Kind::Timing,
+        &[6],
+    );
+    check(&[], &[cue(1, 5100, 6000, "unrelated")], Kind::Added, &[]);
+    let dense = (1..=201)
+        .map(|i| format!("{i}\n00:00:01,000 --> 00:00:02,000\nline {i}\n\n"))
+        .collect::<String>();
+    let reference = Reference::parse(dense.into_bytes(), Some("srt"), || Ok(())).unwrap();
+    let c = run(&[], &single, Options::default());
+    let lines = ReferenceContext::new(&reference, Offset::default())
+        .lines(&c.changes[0])
+        .unwrap();
+    assert_eq!(lines.len(), 201);
+    assert_eq!(lines[200].text, "line 201");
+}
+
+#[test]
+fn scene_changes_are_bounded_unicode_sorted_and_half_open() {
+    use crate::encoding::Codec;
+    let input = "\u{feff}00:00:02.150\r\n00:00:01.100\n00:00:01.000\n \n00:00:01.100\n00:00:02.000\n00:00:01.150\n";
+    for codec in [Codec::Utf8, Codec::Utf16Le, Codec::Utf16Be] {
+        let cuts = SceneCuts::parse(&codec.encode(input).unwrap()).unwrap();
+        assert_eq!(cuts.times(), [1000, 1100, 1150, 2000, 2150]);
+        let a = [cue(1, 1000, 2000, "one two three")];
+        let b = [cue(1, 1150, 2150, "one two three")];
+        let window = |a: &[Cue], b: &[Cue]| cuts.window(&run(a, b, Options::default()).changes[0]);
+        let row = window(&a, &b);
+        assert_eq!(
+            row.markers
+                .iter()
+                .map(|m| (m.original, m.revised))
+                .collect::<Vec<_>>(),
+            [
+                (true, false),
+                (true, false),
+                (true, true),
+                (false, true),
+                (false, false)
+            ]
+        );
+        assert!(window(&[], &b).markers.iter().all(|m| !m.original));
+        assert!(window(&a, &[]).markers.iter().all(|m| !m.revised));
+        let parts = [cue(1, 1000, 1080, "one"), cue(2, 1150, 2000, "two three")];
+        let split = window(&a, &parts);
+        assert!(split.markers[1].original && !split.markers[1].revised);
+        assert!(
+            window(&[], &[cue(1, 3000, 4000, "no cuts")])
+                .markers
+                .is_empty()
+        );
+    }
+    for invalid in [
+        "",
+        "\n ",
+        "00:60:00.000",
+        "00:00:60.000",
+        "00:00.123",
+        "00:00:01,001",
+        "10000:00:00.000",
+        "00:00:01.000\nBAD",
+    ] {
+        assert!(SceneCuts::parse(invalid.as_bytes()).is_err(), "{invalid}");
+    }
+    assert!(SceneCuts::parse(&[0xff, 0xfe, 0]).is_err());
+    assert!(SceneCuts::parse(&vec![0; MAX_SCENE_BYTES + 1]).is_err());
+    assert!(SceneCuts::parse("00:00:01.000\n".repeat(100_001).as_bytes()).is_err());
+}
+
+#[test]
+fn snapshot_speed_bands_use_exact_duration_and_utf16_counts() {
+    use metrics::Rating::*;
+    for (ms, band) in [
+        (499, None),
+        (500, None),
+        (501, Some(TooFast)),
+        (1500, Some(Perfect)),
+        (1501, Some(GoodSlow)),
+    ] {
+        let c = run(&[cue(1, 0, ms, "1234567890123😀")], &[], Options::default());
+        let q = &c.changes[0].original[0];
+        assert_eq!(q.characters, 15);
+        assert_eq!(q.speed_band, band);
+        assert_eq!(q.duration_rating(), band);
+        let page = html(
+            &c,
+            &ReportOptions {
+                original_name: "a",
+                revised_name: "b",
+                original_format: Format::Srt,
+                revised_format: Format::Srt,
+                date: "",
+                include_unchanged: false,
+            },
+            &ExtraSections::default(),
+        );
+        assert_eq!(page.contains("Insufficient reading time"), ms <= 500);
+        if ms == 1501 {
+            assert_eq!(format!("{:.1}", q.reading_speed.value().unwrap()), "15.0");
+            assert!(page.contains("Good (slow side)"));
+        }
+    }
+}

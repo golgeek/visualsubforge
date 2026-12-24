@@ -340,3 +340,26 @@ fn dedicated_writers_wait_for_replacement_and_preserve_the_other_writer() {
         .unwrap();
     assert_eq!(read(&path).unwrap(), saved);
 }
+
+#[test]
+fn review_display_roundtrips_independently_of_review_name_and_old_settings() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("settings.json");
+    let base = Preferences::default();
+    let mut json = serde_json::to_value(&base).unwrap();
+    json.as_object_mut().unwrap().remove("reviewDisplay");
+    fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
+    assert_eq!(read(&path).unwrap(), base);
+    let mut parallel = base.clone();
+    parallel.review_name = "Ana".into();
+    save(&path, &base, &parallel).unwrap();
+    let mut draft = base.clone();
+    draft.review_display.inline = true;
+    draft.review_display.highlight = false;
+    draft.review_display.reference = false;
+    save(&path, &base, &draft).unwrap();
+    let reopened = read(&path).unwrap();
+    assert_eq!(reopened.review_display, draft.review_display);
+    assert_eq!(reopened.review_name, "Ana");
+    assert_eq!(reopened.quality, base.quality);
+}

@@ -1,10 +1,12 @@
 //! Independent review slot. Workers retain immutable captures, never Store.
 use super::translation::context::ReferenceFile;
 use super::*;
+pub(crate) mod copy;
 mod discussion;
 mod exchange;
 use exchange::{ImportChoice, Inspection, OutputKind, PackageLink};
 mod operations;
+use operations::ReviewFilter;
 mod presentation;
 use crate::ipc_number::SafeU64;
 use discussion::{CommentEdit, CommentFailure, Discussion, DiscussionPage, ThreadIndex};
@@ -13,7 +15,36 @@ use std::{
     thread::JoinHandle,
 };
 use vsf_application::comparison as engine;
+use vsf_application::encoding::{self, Codec, EncodingSample};
 use vsf_application::review_package;
+
+#[derive(Serialize, specta::Type)]
+struct EncodingPreview {
+    confirmed: bool,
+    sha256: String,
+    codec: Codec,
+    samples: Vec<EncodingSample>,
+}
+
+impl EncodingPreview {
+    fn for_file(file: &ReferenceFile) -> Option<Self> {
+        let reference = &file.reference;
+        let decoding = reference.decoding();
+        let confirmed = decoding.evidence == encoding::Evidence::Confirmed;
+        // Opening the other file can replace the document which owns this
+        // confirmation. Carry its exact byte identity through role swaps.
+        (confirmed || decoding.guessed()).then(|| Self {
+            confirmed,
+            sha256: reference.fingerprint().to_owned(),
+            codec: decoding.codec,
+            samples: if confirmed {
+                Vec::new()
+            } else {
+                encoding::samples(reference.original_bytes())
+            },
+        })
+    }
+}
 
 #[derive(Debug, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -48,6 +79,9 @@ impl From<String> for ReviewFailure {
 
 #[derive(Clone, Default, Debug)]
 pub(crate) struct Context {
+    // Session only. Never serialized into projects, recovery or review packages.
+    scenes: engine::SceneCuts,
+    baseline: Option<Arc<[subtitle_core::Cue]>>,
     pub(crate) reference: translation::Context,
     pub(crate) options: engine::Options,
     discussion: Discussion,
@@ -64,6 +98,10 @@ pub(crate) struct Stored {
     package: Option<PackageLink>,
 }
 impl Context {
+    pub(super) fn reset_baseline(&mut self, cues: &[subtitle_core::Cue]) {
+        self.baseline = self.reference.reference.as_ref().map(|_| cues.into());
+    }
+
     fn same_original(&self, incoming: &ReferenceFile) -> bool {
         self.reference.reference.as_ref().is_some_and(|current| {
             current.origin.path == incoming.origin.path
@@ -106,6 +144,8 @@ impl Stored {
             }
         }
         let context = Context {
+            scenes: Default::default(),
+            baseline: None,
             reference: self
                 .reference
                 .as_ref()
@@ -143,6 +183,8 @@ pub struct NavigationStop {
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewSummary {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scene_count: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub revert_mismatch: Option<ReviewFormatMismatch>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -187,7 +229,7 @@ pub enum ReviewAction {
         key: ReviewKey,
         change_key: Option<String>,
         source_index: Option<u32>,
-        filter: Option<engine::Kind>,
+        filter: Option<ReviewFilter>,
     },
     InspectPackage {
         key: ReviewKey,
@@ -200,7 +242,18 @@ pub enum ReviewAction {
         choice: ImportChoice,
         discard: bool,
     },
+    SceneChanges {
+        key: ReviewKey,
+        path: Option<String>,
+    },
+    ReferenceRows {
+        key: ReviewKey,
+        epoch: SafeU64,
+        indices: Vec<u32>,
+    },
     Export {
+        #[serde(default)]
+        reference_epoch: Option<SafeU64>,
         #[serde(default)]
         output: Option<OutputKind>,
         #[serde(default)]
@@ -228,13 +281,15 @@ pub enum ReviewAction {
         from: Option<NavigationStop>,
         cue_id: Option<SafeU64>,
         forward: bool,
-        filter: Option<engine::Kind>,
+        filter: Option<ReviewFilter>,
     },
     Inspect {
         original: String,
         revised: Option<String>,
     },
     Attach {
+        #[serde(default)]
+        encoding: Option<codecs::SourceEncoding>,
         #[serde(default)]
         discard: bool,
         key: ReviewKey,
@@ -262,7 +317,7 @@ pub enum ReviewAction {
         key: ReviewKey,
         offset: u32,
         limit: u32,
-        filter: Option<engine::Kind>,
+        filter: Option<ReviewFilter>,
     },
 }
 #[derive(Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
@@ -274,6 +329,12 @@ pub struct ReviewImportCounts {
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewReply {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    visible_indices: Option<Vec<u32>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    context_rows: Vec<u32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    scene_windows: Vec<engine::SceneWindow>,
     #[serde(skip_serializing_if = "Option::is_none")]
     presentation: Option<presentation::Presentation>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -294,11 +355,17 @@ pub struct ReviewReply {
     statistics: Option<engine::Statistics>,
     #[serde(skip_serializing_if = "Option::is_none")]
     rendering_notice: Option<engine::RenderingNotice>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reference_rows: Option<Vec<Vec<engine::ReferenceLine>>>,
     rows: Vec<engine::Change>,
     total: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     position: Option<u32>,
     error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    original_encoding: Option<EncodingPreview>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    revised_encoding: Option<EncodingPreview>,
     #[serde(skip_serializing_if = "Option::is_none")]
     same_original: Option<bool>,
     newer_original: Option<bool>,
@@ -313,7 +380,7 @@ struct BlockRow {
 }
 enum ComparisonInput {
     Retained(engine::Comparison),
-    Cues(Vec<subtitle_core::Cue>, subtitle_formats::Source),
+    Cues(subtitle_formats::Source),
 }
 struct Job {
     key: ReviewKey,
@@ -424,6 +491,15 @@ impl Store {
                 .try_into()?,
         })
     }
+    fn review_reference(&self, epoch: SafeU64) -> Result<ReferenceFile> {
+        if self.translation.epoch != epoch.get() {
+            return Err("Translation reference changed".into());
+        }
+        self.loaded
+            .as_ref()
+            .and_then(|l| l.translation.reference.clone())
+            .ok_or("Attach a translation reference".into())
+    }
     fn check_review_key(&self, key: ReviewKey) -> Result<()> {
         if self.review.closed || key != self.review_key()? {
             Err("Review changed; refresh before continuing".into())
@@ -438,6 +514,8 @@ impl Store {
             return None;
         }
         Some(ReviewSummary {
+            scene_count: (!context.scenes.times().is_empty())
+                .then_some(context.scenes.times().len() as u32),
             revert_mismatch: loaded.revert_mismatch(),
             has_discussion: context.has_discussion(),
             round: (context.discussion.round > 0).then_some(context.discussion.round),
@@ -458,9 +536,9 @@ impl Store {
             .filter(|v| *v <= crate::ipc_number::MAX_SAFE_INTEGER)
             .ok_or_else(|| "Review epoch exhausted".into())
     }
-    // A discussion update cannot invalidate cue matching. An index addresses threads
+    // Discussion and scene updates preserve cue matching. An index addresses threads
     // by their canonical positions, so only a change of thread IDs invalidates it.
-    fn advance_discussion(&mut self, key: ReviewKey, anchors_changed: bool) -> Result<()> {
+    fn advance_review_context(&mut self, key: ReviewKey, anchors_changed: bool) -> Result<()> {
         self.review.epoch = self.prospective_review_epoch()?;
         if let Some(job) = self.review.job.as_mut().filter(|j| j.key == key) {
             job.key.epoch = self.review.epoch.try_into()?;
@@ -484,7 +562,7 @@ impl Store {
         document: Option<Snapshot>,
         offset: u32,
         limit: u32,
-        filter: Option<engine::Kind>,
+        filter: Option<&ReviewFilter>,
     ) -> Result<ReviewReply> {
         self.review_page(document, offset, limit, filter, &[])
     }
@@ -493,12 +571,15 @@ impl Store {
         document: Option<Snapshot>,
         offset: u32,
         limit: u32,
-        filter: Option<engine::Kind>,
+        filter: Option<&ReviewFilter>,
         expanded: &[u32],
     ) -> Result<ReviewReply> {
         let key = self.review_key()?;
         let context = self.review_summary();
         let mut reply = ReviewReply {
+            visible_indices: None,
+            context_rows: Vec::new(),
+            scene_windows: Vec::new(),
             presentation: None,
             blocks: Vec::new(),
             discussion: None,
@@ -516,6 +597,9 @@ impl Store {
             total: 0,
             position: None,
             error: None,
+            reference_rows: None,
+            original_encoding: None,
+            revised_encoding: None,
             same_original: None,
             newer_original: None,
         };
@@ -541,7 +625,12 @@ impl Store {
                         open: discussion.threads.iter().filter(|t| !t.resolved()).count() as u32,
                         ..Default::default()
                     };
-                    let stops = operations::stops(result, filter, expanded);
+                    operations::validate(filter)?;
+                    let stops = operations::stops(result, filter, expanded, index);
+                    if matches!(filter, Some(ReviewFilter::Selection(_))) {
+                        reply.visible_indices =
+                            Some(stops.iter().map(|stop| stop.first as u32).collect());
+                    }
                     reply.matched = result
                         .changes
                         .iter()
@@ -568,6 +657,9 @@ impl Store {
                                     .cue_id
                                     .try_into()?,
                             });
+                        }
+                        if !operations::matches(&result.changes[stop.first], filter) {
+                            reply.context_rows.push(reply.rows.len() as u32);
                         }
                         reply.rows.push(result.changes[stop.first].clone());
                     }
@@ -614,6 +706,7 @@ impl Documents {
     fn load_review_original(
         &self,
         path: &Path,
+        encoding: Option<&codecs::SourceEncoding>,
     ) -> std::result::Result<ReferenceFile, ReviewFailure> {
         let canonical = path
             .canonicalize()
@@ -634,16 +727,59 @@ impl Documents {
             }
             return exchange::reference(path, &package.original).map_err(ReviewFailure::Detail);
         }
-        let choice = self
-            .0
-            .lock()
-            .map_err(|_| "Document unavailable")?
-            .loaded
-            .as_ref()
-            .and_then(Loaded::project_encoding);
-        ReferenceFile::load_with(path, choice.as_ref(), || Ok(())).map_err(ReviewFailure::Detail)
+        let choice = self.confirmed_source(&canonical);
+        let file = ReferenceFile::load_with(path, encoding.or(choice.as_ref()), || Ok(()))?;
+        if encoding.is_some_and(|choice| !choice.matches(file.reference.original_bytes())) {
+            return Err(ReviewFailure::File(ReviewFileFailure::OriginalChanged));
+        }
+        Ok(file)
     }
     pub(crate) fn review_action(
+        &self,
+        action: ReviewAction,
+    ) -> std::result::Result<ReviewReply, ReviewFailure> {
+        if let ReviewAction::SceneChanges { key, path } = &action {
+            self.0
+                .lock()
+                .map_err(|_| "Document unavailable")?
+                .check_review_key(*key)?;
+            let cuts = path
+                .as_deref()
+                .map(|path| vsf_application::subtitle_file::read_scene_changes(Path::new(path)))
+                .transpose()
+                .map_err(|e| ReviewFailure::Detail(e.to_string()))?
+                .unwrap_or_default();
+            let mut store = self.0.lock().map_err(|_| "Document unavailable")?;
+            store.check_review_key(*key)?;
+            if store.loaded_mut()?.review.reference.reference.is_none() {
+                return Err("Attach an original first".into());
+            }
+            store.advance_review_context(*key, false)?;
+            store.loaded_mut()?.review.scenes = cuts;
+            return Ok(store.review_reply(None, 0, 0, None)?);
+        }
+        let page = matches!(
+            &action,
+            ReviewAction::Query { .. } | ReviewAction::Threads { .. }
+        );
+        let mut reply = self.perform_review_action(action)?;
+        if page && !reply.rows.is_empty() {
+            let cuts = {
+                let store = self.0.lock().map_err(|_| "Document unavailable")?;
+                store.check_review_key(reply.key)?;
+                store
+                    .loaded
+                    .as_ref()
+                    .map(|l| l.review.scenes.clone())
+                    .unwrap_or_default()
+            };
+            if !cuts.times().is_empty() {
+                reply.scene_windows = reply.rows.iter().map(|row| cuts.window(row)).collect();
+            }
+        }
+        Ok(reply)
+    }
+    fn perform_review_action(
         &self,
         action: ReviewAction,
     ) -> std::result::Result<ReviewReply, ReviewFailure> {
@@ -664,7 +800,46 @@ impl Documents {
                 .import_review(*key, Path::new(path), Some((digest, *choice, *discard)))
                 .map_err(ReviewFailure::Detail);
         }
+        if let ReviewAction::ReferenceRows {
+            key,
+            epoch,
+            indices,
+        } = &action
+        {
+            if indices.len() > 200 {
+                return Err("Too many reference rows".into());
+            }
+            let (mut reply, file, rows) = {
+                let mut store = self.0.lock().map_err(|_| "Document unavailable")?;
+                store.check_review_key(*key)?;
+                let file = store.review_reference(*epoch)?;
+                let reply = store.review_reply(None, 0, 0, None)?;
+                let comparison = store.comparison(*key)?;
+                let rows = indices
+                    .iter()
+                    .map(|&index| {
+                        comparison
+                            .changes
+                            .get(index as usize)
+                            .ok_or("Unknown comparison row")?
+                            .reference_intervals()
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                (reply, file, rows)
+            };
+            let mut context = engine::ReferenceContext::new(&file.reference, file.offset);
+            reply.reference_rows = Some(
+                rows.into_iter()
+                    .map(|intervals| context.lines_for(intervals))
+                    .collect::<Result<_>>()?,
+            );
+            let store = self.0.lock().map_err(|_| "Document unavailable")?;
+            store.check_review_key(*key)?;
+            store.review_reference(*epoch)?;
+            return Ok(reply);
+        }
         if let ReviewAction::Export {
+            reference_epoch,
             output,
             author,
             key,
@@ -680,7 +855,10 @@ impl Documents {
                     output.unwrap_or(OutputKind::Readable),
                     author,
                     *utc_offset_minutes,
-                    *include_unchanged,
+                    exchange::ReportContent {
+                        include_unchanged: *include_unchanged,
+                        reference_epoch: *reference_epoch,
+                    },
                 )
                 .map_err(ReviewFailure::Detail);
         }
@@ -691,11 +869,22 @@ impl Documents {
             {
                 return Err(ReviewFailure::File(ReviewFileFailure::SameFile));
             }
-            let original = self.load_review_original(Path::new(original))?;
+            let original = self.load_review_original(Path::new(original), None)?;
             let revised = revised
                 .as_ref()
-                .map(|path| ReferenceFile::load(Path::new(path), || Ok(())))
+                .map(|path| {
+                    let path = Path::new(path);
+                    let choice = path
+                        .canonicalize()
+                        .ok()
+                        .and_then(|p| self.confirmed_source(&p));
+                    ReferenceFile::load_with(path, choice.as_ref(), || Ok(()))
+                })
                 .transpose()?;
+            // Sample before locking the document. The selected codec is bound to
+            // these exact bytes when the user confirms the preview.
+            let original_encoding = EncodingPreview::for_file(&original);
+            let revised_encoding = revised.as_ref().and_then(EncodingPreview::for_file);
             let modified =
                 |file: &ReferenceFile| std::fs::metadata(&file.origin.path).ok()?.modified().ok();
             let newer = revised
@@ -709,6 +898,8 @@ impl Documents {
                     .as_ref()
                     .is_some_and(|l| l.review.same_original(&original)),
             );
+            reply.original_encoding = original_encoding;
+            reply.revised_encoding = revised_encoding;
             reply.newer_original = newer;
             return Ok(reply);
         }
@@ -776,6 +967,7 @@ impl Documents {
                 loaded.review.options = engine::Options::for_format(original.reference.format());
                 loaded.review.reference.reference = Some(original.clone());
             }
+            loaded.review.baseline = Some(loaded.editor.document().cues().into());
             loaded.review.reference.copied_from = Some(original.origin);
             loaded.review.reference.dirty = true;
             loaded.path = Some(output);
@@ -788,14 +980,20 @@ impl Documents {
                 .map_err(ReviewFailure::Detail);
         }
         // File preparation runs outside Store. Adoption rechecks all identities.
-        if let ReviewAction::Attach { key, path, discard } = action {
+        if let ReviewAction::Attach {
+            key,
+            path,
+            discard,
+            encoding,
+        } = action
+        {
             {
                 self.0
                     .lock()
                     .map_err(|_| "Document unavailable")?
                     .check_review_key(key)?;
             }
-            let original = self.load_review_original(Path::new(&path))?;
+            let original = self.load_review_original(Path::new(&path), encoding.as_ref())?;
             let mut store = self.0.lock().map_err(|_| "Document unavailable")?;
             store.check_review_key(key)?;
             let loaded = store.loaded_mut()?;
@@ -811,6 +1009,8 @@ impl Documents {
             loaded.review.check_discard(discard)?;
             let options = engine::Options::for_format(original.reference.format());
             loaded.review = Context {
+                scenes: Default::default(),
+                baseline: Some(loaded.editor.document().cues().into()),
                 reference: translation::Context {
                     reference: Some(original),
                     copied_from: loaded.review.reference.copied_from.clone(),
@@ -853,7 +1053,9 @@ impl Documents {
                     .map_err(ReviewFailure::Detail);
             }
             ReviewAction::Start { .. } => unreachable!(),
-            ReviewAction::Export { .. }
+            ReviewAction::SceneChanges { .. }
+            | ReviewAction::ReferenceRows { .. }
+            | ReviewAction::Export { .. }
             | ReviewAction::InspectPackage { .. }
             | ReviewAction::ImportPackage { .. } => unreachable!(),
             ReviewAction::RevertBlock { key, first } => {
@@ -867,7 +1069,13 @@ impl Documents {
                 source_index,
                 filter,
             } => {
-                store.revert_review(key, change_key.as_deref(), source_index, filter, None)?;
+                store.revert_review(
+                    key,
+                    change_key.as_deref(),
+                    source_index,
+                    filter.as_ref(),
+                    None,
+                )?;
                 document = Some(store.snapshot());
                 store.invalidate_checks();
             }
@@ -911,7 +1119,7 @@ impl Documents {
                         from.as_ref(),
                         cue_id.map(|id| id.get()),
                         forward,
-                        filter,
+                        filter.as_ref(),
                         &expanded,
                     )
                     .map_err(ReviewFailure::Detail);
@@ -923,6 +1131,8 @@ impl Documents {
                 c.reference.reference = None;
                 c.discussion = Discussion::default();
                 c.package = None;
+                c.scenes = Default::default();
+                c.baseline = None;
                 c.reference.dirty = true;
                 store.next_review_epoch()?;
                 document = Some(store.snapshot());
@@ -965,7 +1175,13 @@ impl Documents {
                         .as_mut()
                         .filter(|j| j.key == key)
                         .and_then(|j| j.result.take());
-                    let loaded = store.loaded.as_ref().ok_or("Open subtitles first")?;
+                    let loaded = store.loaded_mut()?;
+                    let baseline = loaded
+                        .review
+                        .baseline
+                        .get_or_insert_with(|| loaded.editor.document().cues().into())
+                        .clone();
+                    let current = loaded.editor.document().cues().to_vec();
                     let original = loaded
                         .review
                         .reference
@@ -976,10 +1192,7 @@ impl Documents {
                         .clone();
                     let input = match retained {
                         Some(c) => ComparisonInput::Retained(c),
-                        None => ComparisonInput::Cues(
-                            loaded.editor.document().cues().to_vec(),
-                            loaded.source().clone(),
-                        ),
+                        None => ComparisonInput::Cues(loaded.source().clone()),
                     };
                     let format = loaded.source().format();
                     let options = loaded.review.options.clone();
@@ -1002,10 +1215,10 @@ impl Documents {
                             };
                             let c = match input {
                                 ComparisonInput::Retained(c) => c,
-                                ComparisonInput::Cues(cues, source) => engine::compare_sources(
+                                ComparisonInput::Cues(source) => engine::compare_sources(
                                     original.cues(),
                                     original.source(),
-                                    &cues,
+                                    &current,
                                     &source,
                                     options,
                                     checkpoint,
@@ -1018,7 +1231,23 @@ impl Documents {
                                 format,
                                 checkpoint,
                             )?;
-                            Ok((c, ThreadIndex::new(positions)))
+                            let mut index = ThreadIndex::new(positions);
+                            let initial = baseline
+                                .iter()
+                                .map(|q| (q.id(), q))
+                                .collect::<std::collections::HashMap<_, _>>();
+                            for (i, change) in c.changes.iter().enumerate() {
+                                if i % 256 == 0 {
+                                    checkpoint()?;
+                                }
+                                if change.revised.iter().any(|q| {
+                                    let cue = &current[q.source_index as usize];
+                                    initial.get(&cue.id()).copied() != Some(cue)
+                                }) {
+                                    index.local.insert(i);
+                                }
+                            }
+                            Ok((c, index))
                         })
                         .map_err(|e| e.to_string())?;
                     store.review.job = Some(Job {
@@ -1033,7 +1262,7 @@ impl Documents {
                 }
             }
         }
-        let mut reply = store.review_page(document, offset, limit, filter, &expanded)?;
+        let mut reply = store.review_page(document, offset, limit, filter.as_ref(), &expanded)?;
         if include_presentation
             && reply.statistics.is_some()
             && let Some(job) = &store.review.job
@@ -1141,6 +1370,8 @@ impl ReviewProjectContext {
             l
         });
         Ok(Context {
+            scenes: Default::default(),
+            baseline: None,
             reference,
             options: self.options.clone(),
             discussion: self.discussion.clone(),

@@ -48,6 +48,7 @@ function transferFailure(error: unknown): never {
   if (failure instanceof DocumentFailure) throw failure;
   throw new DocumentFailure({ kind: 'outcomeUnknown', message: String(error) });
 }
+export const copyReviewChange = commands.copyReviewChange;
 export function copyCues(
   doc: Pick<DocumentSnapshot, 'generation' | 'revision'>,
   ids: number[],
@@ -922,6 +923,14 @@ export async function exportTimingPreset(
 
 export const defaultPreferences: Preferences = {
   reviewName: '',
+  reviewDisplay: {
+    inline: false,
+    highlight: true,
+    identifiers: true,
+    characters: true,
+    speed: true,
+    reference: true,
+  },
   automaticUpdates: null,
   version: 6,
   appearance: {
@@ -1171,6 +1180,8 @@ function reviewFailureText(action: ReviewAction['kind'], cause: unknown) {
     }
   }
   switch (action) {
+    case 'sceneChanges':
+      return t('sceneFailed');
     case 'inspect':
     case 'attach':
       return t('openFailed');

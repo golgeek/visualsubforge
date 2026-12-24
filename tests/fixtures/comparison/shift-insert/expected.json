@@ -16,7 +16,16 @@
     "changed_cues": 2,
     "text_percent": 0.0,
     "timing_percent": 100.0,
-    "total_percent": 100.0
+    "total_percent": 100.0,
+    "including_additions": {
+      "denominator": 3,
+      "text_cues": 1,
+      "timing_cues": 3,
+      "changed_cues": 3,
+      "text_percent": 33.333333333333336,
+      "timing_percent": 100.0,
+      "total_percent": 100.0
+    }
   },
   "changes": [
     {
@@ -25,6 +34,7 @@
       "original": [
         {
           "source_index": 0,
+          "srt_label": "1",
           "cue_id": 1,
           "start_ms": 1000,
           "end_ms": 3000,
@@ -33,6 +43,8 @@
           "style": null,
           "actor": null,
           "characters": 42,
+          "line_lengths": [42],
+          "speed_band": "a_bit_fast",
           "cps": {
             "status": "finite",
             "value": 21.0
@@ -46,6 +58,7 @@
       "revised": [
         {
           "source_index": 0,
+          "srt_label": "1",
           "cue_id": 1,
           "start_ms": 1300,
           "end_ms": 3300,
@@ -54,6 +67,8 @@
           "style": null,
           "actor": null,
           "characters": 42,
+          "line_lengths": [42],
+          "speed_band": "a_bit_fast",
           "cps": {
             "status": "finite",
             "value": 21.0
@@ -81,6 +96,7 @@
       "revised": [
         {
           "source_index": 1,
+          "srt_label": "2",
           "cue_id": 2,
           "start_ms": 3400,
           "end_ms": 3900,
@@ -89,6 +105,7 @@
           "style": null,
           "actor": null,
           "characters": 12,
+          "line_lengths": [12],
           "cps": {
             "status": "finite",
             "value": 24.0
@@ -115,6 +132,7 @@
       "original": [
         {
           "source_index": 1,
+          "srt_label": "2",
           "cue_id": 2,
           "start_ms": 4000,
           "end_ms": 5000,
@@ -123,6 +141,8 @@
           "style": null,
           "actor": null,
           "characters": 21,
+          "line_lengths": [21],
+          "speed_band": "too_fast",
           "cps": {
             "status": "finite",
             "value": 21.0
@@ -136,6 +156,7 @@
       "revised": [
         {
           "source_index": 2,
+          "srt_label": "3",
           "cue_id": 3,
           "start_ms": 4300,
           "end_ms": 5300,
@@ -144,6 +165,8 @@
           "style": null,
           "actor": null,
           "characters": 21,
+          "line_lengths": [21],
+          "speed_band": "too_fast",
           "cps": {
             "status": "finite",
             "value": 21.0

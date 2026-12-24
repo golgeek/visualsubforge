@@ -17,7 +17,11 @@ pub struct ReportOptions<'a> {
 /// them has already passed through escape_html.
 #[derive(Default)]
 pub struct ExtraSections {
+    /// Desktop exports capture the active profile. CLI uses the authoring default.
+    pub line_limit: Option<u32>,
+    pub scene_cuts: SceneCuts,
     pub head_html: String,
+    pub(super) reference: BTreeMap<String, Vec<ReferenceLine>>,
     pub change_html: BTreeMap<String, String>,
     pub end_html: String,
     pub open_rows: BTreeMap<String, usize>,
@@ -78,6 +82,10 @@ fn filters(out: &mut String, c: &Comparison, unchanged: bool) {
             "<input type=\"checkbox\" class=\"vh\" id=\"f-{k}\" checked><label class=\"toggle\" for=\"f-{k}\"><span class=\"sw k-{k}\"></span>{label}<span class=\"count\">{count}</span></label>"
         );
     }
+    if c.changes.iter().any(|row| row.kind == Kind::TextAndTiming) {
+        out.push_str(r#"<input type="checkbox" class="vh" id="f-both"><label class="toggle" for="f-both">Only text and timing together</label>"#);
+    }
+    out.push_str(r#"<input type="checkbox" class="vh" id="f-keep"><label class="toggle" for="f-keep">Keep discussed rows</label>"#);
     if unchanged {
         let checked = if c.statistics.changes == 0 {
             " checked"
@@ -89,6 +97,7 @@ fn filters(out: &mut String, c: &Comparison, unchanged: bool) {
             "<input type=\"checkbox\" class=\"vh\" id=\"f-unchanged\"{checked}><label class=\"toggle\" for=\"f-unchanged\">Unchanged</label>"
         );
     }
+    out.push_str(r#"<input type="checkbox" class="vh" id="f-plain"><label class="toggle" for="f-plain">Hide highlighting</label>"#);
     out.push_str("<input type=\"checkbox\" class=\"vh\" id=\"f-open\"><label class=\"toggle\" for=\"f-open\">Only with open threads</label><input type=\"checkbox\" class=\"vh\" id=\"f-expand\"><label class=\"toggle\" for=\"f-expand\"><span class=\"when-off\">Expand all comments</span><span class=\"when-on\">Collapse all comments</span></label></nav>");
 }
 pub fn html(c: &Comparison, opts: &ReportOptions<'_>, extra: &ExtraSections) -> String {
@@ -136,15 +145,49 @@ pub fn html(c: &Comparison, opts: &ReportOptions<'_>, extra: &ExtraSections) -> 
     }
     out.push_str("</ul></header><dl class=\"tiles\" aria-label=\"Summary\">");
     let removed = c.changes.iter().filter(|q| q.kind == Kind::Removed).count();
-    for (label, value) in [
-        (
-            format!("changed cues of {}", s.original_cues),
-            s.changed_cues.to_string(),
-        ),
-        ("text changed".into(), format!("{:.1}%", s.text_percent)),
-        ("timing changed".into(), format!("{:.1}%", s.timing_percent)),
-    ] {
-        let _ = write!(out, "<div><dt>{label}</dt><dd>{value}</dd></div>");
+    let mut tile = |label: &str, count: u32, total: u32, percent: f64| {
+        let _ = write!(
+            out,
+            "<div><dt>{label} · {count} of {total}</dt><dd>{percent:.1}%</dd></div>"
+        );
+    };
+    tile(
+        "Originals changed",
+        s.changed_cues,
+        s.original_cues,
+        s.total_percent,
+    );
+    tile(
+        "Originals with text changes",
+        s.text_cues,
+        s.original_cues,
+        s.text_percent,
+    );
+    tile(
+        "Originals with timing changes",
+        s.timing_cues,
+        s.original_cues,
+        s.timing_percent,
+    );
+    if let Some(i) = &s.including_additions {
+        tile(
+            "Total including additions",
+            i.changed_cues,
+            i.denominator,
+            i.total_percent,
+        );
+        tile(
+            "Text including additions",
+            i.text_cues,
+            i.denominator,
+            i.text_percent,
+        );
+        tile(
+            "Timing including additions",
+            i.timing_cues,
+            i.denominator,
+            i.timing_percent,
+        );
     }
     if s.added_cues != 0 || removed != 0 {
         let _ = write!(
@@ -184,6 +227,12 @@ pub fn html(c: &Comparison, opts: &ReportOptions<'_>, extra: &ExtraSections) -> 
     }
     // Preserve all visible discussion, including comments on unchanged cues.
     if s.changes > 0 || extra.total > 0 || (opts.include_unchanged && !c.changes.is_empty()) {
+        let limit = extra.line_limit.unwrap_or_else(|| {
+            crate::quality::Profile::default()
+                .rules
+                .lines
+                .maximum_characters
+        });
         let ids = change_ids(&c.changes);
         if s.changes > 0 {
             chart::render(&mut out, c, &ids, extra, opts.include_unchanged);
@@ -228,7 +277,7 @@ pub fn html(c: &Comparison, opts: &ReportOptions<'_>, extra: &ExtraSections) -> 
                     rows::timecode(b.revised_end_ms, opts.revised_format)
                 );
             }
-            rows::row(&mut out, row, id, opts, extra);
+            rows::row(&mut out, row, id, opts, extra, limit);
             if blocks.peek().is_some_and(|(_, b)| b.end as usize == i + 1) {
                 out.push_str("</div></div>");
                 blocks.next();

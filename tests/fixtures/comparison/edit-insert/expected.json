@@ -16,7 +16,16 @@
     "changed_cues": 1,
     "text_percent": 100.0,
     "timing_percent": 0.0,
-    "total_percent": 100.0
+    "total_percent": 100.0,
+    "including_additions": {
+      "denominator": 2,
+      "text_cues": 2,
+      "timing_cues": 1,
+      "changed_cues": 2,
+      "text_percent": 100.0,
+      "timing_percent": 50.0,
+      "total_percent": 100.0
+    }
   },
   "changes": [
     {
@@ -25,6 +34,7 @@
       "original": [
         {
           "source_index": 0,
+          "srt_label": "1",
           "cue_id": 1,
           "start_ms": 1000,
           "end_ms": 3000,
@@ -33,6 +43,8 @@
           "style": null,
           "actor": null,
           "characters": 39,
+          "line_lengths": [39],
+          "speed_band": "good_fast",
           "cps": {
             "status": "finite",
             "value": 19.5
@@ -46,6 +58,7 @@
       "revised": [
         {
           "source_index": 0,
+          "srt_label": "1",
           "cue_id": 1,
           "start_ms": 1000,
           "end_ms": 3000,
@@ -54,6 +67,8 @@
           "style": null,
           "actor": null,
           "characters": 42,
+          "line_lengths": [42],
+          "speed_band": "a_bit_fast",
           "cps": {
             "status": "finite",
             "value": 21.0
@@ -101,6 +116,7 @@
       "revised": [
         {
           "source_index": 1,
+          "srt_label": "2",
           "cue_id": 2,
           "start_ms": 3100,
           "end_ms": 3400,
@@ -109,6 +125,7 @@
           "style": null,
           "actor": null,
           "characters": 4,
+          "line_lengths": [4],
           "cps": {
             "status": "finite",
             "value": 13.333333333333334

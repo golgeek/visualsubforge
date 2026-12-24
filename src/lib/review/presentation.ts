@@ -6,11 +6,15 @@ export type TableFilter = 'all' | 'changed' | 'threads';
 
 export function diffParts(
   words: ReviewChange['words'],
-  side: Side,
+  side: Side | 'inline',
   singleLine = false,
 ) {
   return words
-    .filter((w) => w.kind !== (side === 'original' ? 'added' : 'removed'))
+    .filter(
+      (w) =>
+        side === 'inline' ||
+        w.kind !== (side === 'original' ? 'added' : 'removed'),
+    )
     .flatMap((w) =>
       w.text
         .split(/(\n)/u)

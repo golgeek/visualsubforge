@@ -32,6 +32,7 @@ pub(crate) enum SettingsSection {
     WaveformZoom,
     SceneScan,
     ReviewName,
+    ReviewDisplay,
 }
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -49,6 +50,30 @@ impl From<String> for SettingsFailure {
     }
 }
 
+/// Presentation only. Copying optional context always requires a separate action.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReviewDisplay {
+    inline: bool,
+    highlight: bool,
+    identifiers: bool,
+    characters: bool,
+    speed: bool,
+    reference: bool,
+}
+impl Default for ReviewDisplay {
+    fn default() -> Self {
+        Self {
+            inline: false,
+            highlight: true,
+            identifiers: true,
+            characters: true,
+            speed: true,
+            reference: true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Preferences {
@@ -58,6 +83,8 @@ pub struct Preferences {
     pub(crate) shortcuts: shortcuts::Shortcuts,
     #[serde(default)]
     review_name: String,
+    #[serde(default)]
+    review_display: ReviewDisplay,
     #[serde(default)]
     pub(crate) automatic_updates: Option<bool>,
     auto_scan_scenes: bool,
@@ -80,6 +107,7 @@ impl Default for Preferences {
         Self {
             version: 6,
             review_name: String::new(),
+            review_display: Default::default(),
             automatic_updates: None,
             appearance: Default::default(),
             layout: Default::default(),

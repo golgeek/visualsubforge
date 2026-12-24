@@ -38,6 +38,7 @@ const sections = [
   ['zoomWaveformToCue'],
   ['autoScanScenes', 'sceneDetail'],
   ['reviewName'],
+  ['reviewDisplay'],
 ] as const;
 function carryEdits(
   from: Preferences,

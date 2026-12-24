@@ -150,6 +150,18 @@
       "commands": [],
       "options": [
         {
+          "name": "--scene-changes <FILE>",
+          "description": "Overlay timestamps from a VisualSubSync .scenechange file"
+        },
+        {
+          "name": "--original-encoding <CODEC>",
+          "description": "Decode the original using this codec (for example windows-1252 or iso-8859-15)"
+        },
+        {
+          "name": "--revised-encoding <CODEC>",
+          "description": "Decode the revised file independently from the original"
+        },
+        {
           "name": "--utc-offset <UTC_OFFSET>",
           "description": "UTC offset in minutes for report dates (default UTC) [default: 0]"
         },
@@ -172,6 +184,10 @@
         {
           "name": "--tolerance-ms <TOLERANCE_MS>",
           "description": ""
+        },
+        {
+          "name": "--strict",
+          "description": "Compare exact endpoints, whitespace, tags and line breaks"
         },
         {
           "name": "--ignore-tags",
@@ -666,7 +682,7 @@
       "options": [
         {
           "name": "--encoding <CODEC>",
-          "description": "Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252 or cp932"
+          "description": "Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252, iso-8859-15 or cp932"
         },
         {
           "name": "--subtitles <FILE>",
@@ -720,7 +736,7 @@
       "options": [
         {
           "name": "--encoding <CODEC>",
-          "description": "Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252 or cp932"
+          "description": "Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252, iso-8859-15 or cp932"
         },
         {
           "name": "--subtitles <FILE>",

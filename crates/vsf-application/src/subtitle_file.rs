@@ -112,3 +112,19 @@ pub fn validate_document(
 ) -> Result<(), String> {
     srt_limits::validate_size(source.serialized_len(document)?)
 }
+
+/// Bounded, regular-file-only input for optional review timing context.
+pub fn read_scene_changes(path: &Path) -> io::Result<crate::comparison::SceneCuts> {
+    use crate::comparison::{MAX_SCENE_BYTES, SceneCuts};
+    let (file, _) = open_regular_file(path).map_err(|error| match error {
+        OpenError::NotRegular => io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Scene changes must be a regular file",
+        ),
+        OpenError::Open(error) | OpenError::Metadata(error) => error,
+    })?;
+    let mut bytes = Vec::new();
+    file.take(MAX_SCENE_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    SceneCuts::parse(&bytes).map_err(|detail| io::Error::new(io::ErrorKind::InvalidData, detail))
+}

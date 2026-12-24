@@ -329,6 +329,30 @@ fn candidate_score(a: &[CueSnapshot], b: &[CueSnapshot], offset: i64) -> Option<
     }
     Some(score)
 }
+// Only recover pairs left over after stronger matches are fixed. Comparing
+// adjacent starts in sorted order also catches a rival already emitted as
+// unmatched, without rescanning a dense run of simultaneous dialogue.
+fn isolated_rewrite(a: &[CueSnapshot], i: usize, b: &[CueSnapshot], j: usize) -> bool {
+    const WINDOW_MS: u64 = 200;
+    let (x, y) = (&a[i], &b[j]);
+    if x.start_ms.abs_diff(y.start_ms) >= WINDOW_MS || x.end_ms.abs_diff(y.end_ms) >= WINDOW_MS {
+        return false;
+    }
+    let overlap = x
+        .end_ms
+        .min(y.end_ms)
+        .saturating_sub(x.start_ms.max(y.start_ms));
+    let longest = (x.end_ms - x.start_ms).max(y.end_ms - y.start_ms);
+    let unique = |side: &[CueSnapshot], index: usize, start: u64| {
+        [index.checked_sub(1), Some(index + 1)]
+            .into_iter()
+            .flatten()
+            .filter_map(|k| side.get(k))
+            .all(|other| other.start_ms.abs_diff(start) >= WINDOW_MS)
+    };
+    overlap > longest / 2 && unique(a, i, y.start_ms) && unique(b, j, x.start_ms)
+}
+
 fn unmatched(
     a: &[CueSnapshot],
     b: &[CueSnapshot],
@@ -338,7 +362,11 @@ fn unmatched(
 ) {
     let (mut i, mut j) = (ar.start, br.start);
     while i < ar.end || j < br.end {
-        if i < ar.end && (j == br.end || a[i].start_ms <= b[j].start_ms) {
+        if i < ar.end && j < br.end && isolated_rewrite(a, i, b, j) {
+            out.push((i..i + 1, j..j + 1));
+            i += 1;
+            j += 1;
+        } else if i < ar.end && (j == br.end || a[i].start_ms <= b[j].start_ms) {
             out.push((i..i + 1, j..j));
             i += 1;
         } else {

@@ -101,6 +101,12 @@ impl Loaded {
         }
     }
 }
+#[derive(Default)]
+pub(super) struct ReportContent {
+    pub include_unchanged: bool,
+    pub reference_epoch: Option<SafeU64>,
+}
+
 impl Documents {
     fn inspect_revision(
         &self,
@@ -338,6 +344,8 @@ impl Documents {
                 translation: Default::default(),
                 extracted_from: None,
                 review: Context {
+                    scenes: Default::default(),
+                    baseline: None,
                     reference: translation::Context {
                         reference: Some(original),
                         dirty: true,
@@ -388,7 +396,7 @@ impl Documents {
             store.next_review_epoch()?;
             store.invalidate_checks()
         } else {
-            store.advance_discussion(key, anchors_changed)?
+            store.advance_review_context(key, anchors_changed)?
         }
         let snapshot = store.snapshot();
         let mut r = store.review_reply(Some(snapshot), 0, 0, None)?;
@@ -406,10 +414,17 @@ impl Documents {
         kind: OutputKind,
         author: &str,
         offset_minutes: i16,
-        include_unchanged: bool,
+        content: ReportContent,
     ) -> Result<ReviewReply> {
+        let ReportContent {
+            include_unchanged,
+            reference_epoch,
+        } = content;
+        if matches!(kind, OutputKind::Package) && reference_epoch.is_some() {
+            return Err("Translation context is available only in HTML".into());
+        }
         let importable = !matches!(kind, OutputKind::Readable);
-        let (checkpoint, comparison, p) = {
+        let (checkpoint, comparison, p, scenes, line_limit, reference) = {
             let mut store = self.0.lock().map_err(|_| "Document unavailable")?;
             store.check_review_key(key)?;
             let c = if matches!(kind, OutputKind::Package) {
@@ -457,15 +472,39 @@ impl Documents {
                 options: r.options.clone(),
                 threads: r.discussion.threads.clone(),
             };
-            (store.checkpoint_key(), c, p)
+            (
+                store.checkpoint_key(),
+                c,
+                p,
+                r.scenes.clone(),
+                store
+                    .quality
+                    .context()
+                    .profile
+                    .rules
+                    .lines
+                    .maximum_characters,
+                reference_epoch
+                    .map(|epoch| store.review_reference(epoch))
+                    .transpose()?,
+            )
         };
         let data = if let Some(c) = comparison {
-            let sections = review_package::sections(
+            let mut sections = review_package::sections(
                 &p,
                 &c,
                 matches!(kind, OutputKind::Report),
                 offset_minutes,
             )?;
+            sections.scene_cuts = scenes;
+            sections.line_limit = Some(line_limit);
+            if let Some(file) = reference {
+                engine::ReferenceContext::new(&file.reference, file.offset).include_in_report(
+                    &c,
+                    include_unchanged,
+                    &mut sections,
+                )?;
+            }
             engine::html(
                 &c,
                 &engine::ReportOptions {
@@ -508,7 +547,7 @@ impl Documents {
                 .flat_map(|t| t.messages.iter().map(|m| m.id.clone())),
         );
         r.reference.dirty = true;
-        store.advance_discussion(key, false)?;
+        store.advance_review_context(key, false)?;
         store.review_reply(None, 0, 0, None)
     }
 }

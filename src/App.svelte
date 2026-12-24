@@ -169,7 +169,10 @@
   import type {
     ExchangeAnswer,
     ExchangePrompt,
+    ReviewEncodingAnswer,
+    ReviewEncodingPrompt,
   } from './lib/review/review-session.svelte';
+  import ReviewEncodingDialog from './lib/review/ReviewEncodingDialog.svelte';
   import SwapDialog from './lib/review/SwapDialog.svelte';
   import SaveReviewDialog from './lib/review/SaveReviewDialog.svelte';
 
@@ -279,6 +282,7 @@
       projectReferenceDecision.occluding ||
       exchangeDecision.occluding ||
       reviewDecision.occluding ||
+      reviewEncodingDecision.occluding ||
       reviewProjectDecision.occluding
     );
   }
@@ -406,6 +410,13 @@
 
   // Timeline and cue interactions, then their mutual connections.
 
+  const reviewEncodingDecision = disposeWithComponent(
+    new WorkspaceDecision<ReviewEncodingAnswer, ReviewEncodingPrompt>(
+      null,
+      workspace,
+      decisionEffects(media, videoOccluded),
+    ),
+  );
   const reviewDecision = disposeWithComponent(
     new WorkspaceDecision<'swap' | 'keep' | 'cancel', string>(
       'cancel',
@@ -726,8 +737,17 @@
       [...tableView.visibleCues, ...timeline.waveCues].map((cue) => cue.id),
     ),
   ];
+  review.lineLimit = () => quality.view?.profile.rules.lines.maximumCharacters;
   review.name = () => preferences.preferences.reviewName ?? '';
-  review.saveName = async (name) => {
+  review.savedDisplay = () => preferences.preferences.reviewDisplay;
+  review.saveDisplay = (display) =>
+    saveReviewPreference({ reviewDisplay: display });
+  review.saveName = (name) => saveReviewPreference({ reviewName: name });
+  async function saveReviewPreference(
+    update:
+      | Pick<typeof preferences.preferences, 'reviewDisplay'>
+      | Pick<typeof preferences.preferences, 'reviewName'>,
+  ) {
     const session = new SettingsSession(
       preferences.preferences,
       (p, projectOwned) => preferences.accept(p, projectOwned),
@@ -735,17 +755,22 @@
     );
     try {
       await session.load();
-      if (session.ready) session.draft.reviewName = name;
+      if (session.ready) Object.assign(session.draft, update);
       if (!session.ready || !(await session.flush()))
         throw session.actionFailure(
-          interfaceText().t('comments:nameSaveFailed'),
+          interfaceText().t(
+            'reviewName' in update
+              ? 'comments:nameSaveFailed'
+              : 'changes:displayFailed',
+          ),
         );
     } finally {
       session.dispose();
     }
-  };
+  }
   review.goToTime = (startMs) =>
     timeline.frameCue({ id: 0, startMs, endMs: startMs + 1, text: '' });
+  review.decideEncoding = (prompt) => reviewEncodingDecision.request(prompt);
   review.decideExchange = (prompt) => exchangeDecision.request(prompt);
   review.replaceSubtitle = (action, path, protect) =>
     projects.replaceSubtitle(action, path, null, protect);
@@ -1499,6 +1524,7 @@
       projectReferenceDecision.active ||
       exchangeDecision.active ||
       reviewDecision.active ||
+      reviewEncodingDecision.active ||
       reviewProjectDecision.active ||
       workspaceModal.active,
     run,
@@ -2267,6 +2293,14 @@
     prompt={exchangeDecision.payload}
     onchoose={(answer) => void exchangeDecision.answer(answer)}
   />{/if}
+{#if reviewEncodingDecision.visible && reviewEncodingDecision.payload}
+  {#key reviewEncodingDecision.payload.path}
+    <ReviewEncodingDialog
+      prompt={reviewEncodingDecision.payload}
+      onchoose={(answer) => void reviewEncodingDecision.answer(answer)}
+    />
+  {/key}
+{/if}
 {#if reviewDecision.visible && reviewDecision.payload}<SwapDialog
     path={reviewDecision.payload}
     onchoose={(choice) => void reviewDecision.answer(choice)}

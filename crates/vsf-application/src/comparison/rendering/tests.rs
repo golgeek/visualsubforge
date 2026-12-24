@@ -148,6 +148,15 @@ fn cross_format_scope_and_old_comparison_json() {
     assert_eq!(json["rendering_notice"]["kind"], "across_formats");
     let prior = json.as_object_mut().unwrap().remove("rendering_notice");
     assert!(prior.is_some());
+    for row in json["changes"].as_array_mut().unwrap() {
+        for side in ["original", "revised"] {
+            for cue in row[side].as_array_mut().unwrap() {
+                for name in ["srt_label", "line_lengths", "speed_band"] {
+                    cue.as_object_mut().unwrap().remove(name);
+                }
+            }
+        }
+    }
     let old: Comparison = serde_json::from_value(json).unwrap();
     assert!(old.rendering_notice.is_none());
     assert_eq!(
@@ -200,6 +209,114 @@ fn aligned_parts_use_source_indices_and_unmatched_cues_have_no_counterpart() {
         assert_eq!(
             c.rendering_notice.unwrap().to_string(),
             "Rendering changed: cue layout"
+        );
+    }
+}
+
+fn measured_report(c: &Comparison, limit: u32) -> String {
+    let extra = ExtraSections {
+        line_limit: Some(limit),
+        ..Default::default()
+    };
+    html(
+        c,
+        &ReportOptions {
+            original_name: "a.srt",
+            revised_name: "b.srt",
+            original_format: Format::Srt,
+            revised_format: Format::Srt,
+            date: "",
+            include_unchanged: true,
+        },
+        &extra,
+    )
+}
+
+#[test]
+fn srt_labels_follow_each_side_without_affecting_alignment_or_keys() {
+    use crate::comparison::Kind;
+    let a = "42\n00:00:01,000 --> 00:00:04,000\none two three\n";
+    let b = a.replacen("42", "87", 1);
+    let unchanged = compared(a, &b);
+    assert_eq!(unchanged.statistics.changes, 0);
+    assert_eq!(unchanged.changes[0].key, compared(a, a).changes[0].key);
+    let row = &unchanged.changes[0];
+    assert_eq!(row.original[0].srt_label.as_deref(), Some("42"));
+    assert_eq!(row.revised[0].srt_label.as_deref(), Some("87"));
+    let html = measured_report(&unchanged, 10);
+    assert!(html.contains(">#42</span>") && html.contains(">#87</span>"));
+    let parts = "007\n00:00:01,000 --> 00:00:02,500\none\n\n007\n00:00:02,500 --> 00:00:04,000\ntwo three\n";
+    for (c, kind) in [
+        (compared(a, parts), Kind::Split),
+        (compared(parts, a), Kind::Merged),
+    ] {
+        let row = &c.changes[0];
+        assert_eq!(row.kind, kind);
+        let group = if kind == Kind::Split {
+            &row.revised
+        } else {
+            &row.original
+        };
+        assert_eq!(group.len(), 2);
+        for (i, cue) in group.iter().enumerate() {
+            assert_eq!(cue.source_index, i as u32);
+            assert_eq!(cue.srt_label.as_deref(), Some("007"));
+        }
+        assert_eq!(measured_report(&c, 42).matches(">#007</span>").count(), 2);
+    }
+    let missing = compared(VTT, &VTT.replace("Hello", "New"));
+    assert!(missing.changes[0].original[0].srt_label.is_none());
+    assert!(measured_report(&missing, 10).contains(">Position 1</span>"));
+}
+
+#[test]
+fn line_lengths_count_visible_utf16_units_and_check_both_sides_against_the_limit() {
+    let a = SRT.replace("Hello", "<i>e\u{301}😀</i>\n12345");
+    let b = SRT.replace("Hello", "12345\n1234");
+    let result = compared(&a, &b);
+    let row = &result.changes[0];
+    assert_eq!(row.original[0].line_lengths, [4, 5]);
+    assert_eq!(row.original[0].characters, 11);
+    assert_eq!(row.revised[0].line_lengths, [5, 4]);
+    let html = measured_report(&result, 4);
+    assert_eq!(html.matches("5 (over 4)").count(), 2);
+    assert!(!html.contains("4 (over 4)"));
+    assert!(!measured_report(&result, 5).contains("(over 5)"));
+}
+
+#[test]
+fn quote_is_plain_text_and_preserves_groups_labels_and_punctuation() {
+    use crate::comparison::quote;
+    let a = "42\n00:00:01,000 --> 00:00:04,000\none two three\n";
+    let parts = "007\n00:00:01,000 --> 00:00:02,500\none\n\n007\n00:00:02,500 --> 00:00:04,000\ntwo three\n";
+    let single = "#42  00:00:01.000 → 00:00:04.000\none two three";
+    let split =
+        "#007  00:00:01.000 → 00:00:02.500\none\n#007  00:00:02.500 → 00:00:04.000\ntwo three";
+    for (before, after, left, right) in [(a, parts, single, split), (parts, a, split, single)] {
+        assert_eq!(
+            quote(&compared(before, after).changes[0], &[], &[]),
+            format!("Original\n{left}\n\nRevised\n{right}\n\nIn +0 ms · Out +0 ms")
+        );
+    }
+    let b = "87\n00:00:00,950 --> 00:00:04,005\n<i>Voilà…</i>\n東京! 😀\n";
+    assert_eq!(
+        quote(&compared(a, b).changes[0], &[], &[]),
+        format!(
+            "Original\n{single}\n\nRevised\n#87  00:00:00.950 → 00:00:04.005\n<i>Voilà…</i>\n東京! 😀\n\nIn -50 ms · Out +5 ms"
+        )
+    );
+    let repeated = format!("{a}\n{}", a.replacen("42", "43", 1));
+    let later = "9\n00:00:10,000 --> 00:00:11,000\nTail\n";
+    for (index, number) in ["42", "43"].into_iter().enumerate() {
+        let text = single.replacen("42", number, 1);
+        let all = format!("{repeated}\n{later}");
+        assert_eq!(
+            quote(&compared(&all, later).changes[index], &[], &[]),
+            format!("Original\n{text}\n\nRevised —")
+        );
+        assert_eq!(
+            quote(&compared(later, &all).changes[index], &[], &[]),
+            format!("Original —\n\nRevised\n{text}")
         );
     }
 }

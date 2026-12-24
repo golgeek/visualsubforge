@@ -20,6 +20,7 @@ pub fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             document::group_actions::cue_split_midpoint,
             document::translation::translation_action,
             document::review::review_action,
+            document::review::copy::copy_review_change,
             document::recovery_status,
             document::recovery_discard,
             crate::launch::take_launch_files,

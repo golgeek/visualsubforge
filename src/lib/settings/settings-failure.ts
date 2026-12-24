@@ -13,6 +13,7 @@ function sectionName(section: Section, text: i18n) {
     case 'waveformZoom':
     case 'sceneScan':
     case 'reviewName':
+    case 'reviewDisplay':
       return text.getFixedT(null, 'settings')(section);
     case 'shortcuts':
       return text.t('shortcuts:title');

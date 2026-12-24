@@ -40,6 +40,8 @@ let starts = 0;
 let queryCount = 0;
 let discussion: ReviewThread | null = null;
 let secondThread: ReviewThread | null = null;
+const inclusive = new URLSearchParams(location.search).has('inclusive');
+const reviewMetrics = new URLSearchParams(location.search).has('metrics');
 const reviewDrafts = new URLSearchParams(location.search).has('reviewDrafts');
 let commentedKey = '';
 function discussionPage() {
@@ -90,6 +92,8 @@ function cue(id: number, text: string, start = 1000) {
     style: null,
     actor: null,
     characters: text.length,
+    line_lengths: [text.length],
+    speed_band: 'a_bit_slow' as const,
     cps: { status: 'finite' as const, value: 5 },
     reading_speed: { status: 'finite' as const, value: 10 },
   };
@@ -132,11 +136,35 @@ const blockRow = {
   firstCue: 1,
   lastCue: 3,
 };
-function displayed(expanded: readonly number[], filter: string | null) {
-  const filtered = rows.filter(
-    (c) => c.kind !== 'unchanged' && (!filter || c.kind === filter),
+type Filter = Extract<ReviewAction, { kind: 'query' }>['filter'];
+function filterKey(filter: Filter) {
+  return typeof filter === 'object' && filter
+    ? JSON.stringify(filter)
+    : (filter ?? 'all');
+}
+function matches(c: ReviewChange, filter: Filter) {
+  if (c.kind === 'unchanged') return false;
+  if (!filter) return true;
+  const kinds = typeof filter === 'string' ? [filter] : filter.kinds;
+  const cues = c.revised.length ? c.revised : c.original;
+  return (
+    (typeof filter === 'string' ||
+      cues.some(
+        (q) =>
+          q.end_ms > (filter.startMs ?? -1) &&
+          q.start_ms < (filter.endMs ?? Infinity),
+      )) &&
+    (!kinds.length ||
+      kinds.includes(c.kind) ||
+      (c.kind === 'text_and_timing' &&
+        (kinds.includes('text') || kinds.includes('timing'))))
   );
-  return blockMode && !expanded.includes(0)
+}
+function displayed(expanded: readonly number[], filter: Filter) {
+  const filtered = rows.filter((c) => matches(c, filter));
+  return (!filter || typeof filter === 'string') &&
+    blockMode &&
+    !expanded.includes(0)
     ? filtered.filter((c) => c !== rows[1] && c !== rows[2])
     : filtered;
 }
@@ -160,6 +188,25 @@ function reply(): ReviewReply {
       text_percent: reviewLayout ? (rows.length ? 80.5 : 0) : 99.5,
       timing_percent: reviewLayout ? (rows.length ? 19.5 : 0) : 0.5,
       total_percent: rows.length ? 100 : 0,
+      ...(inclusive && {
+        original_cues: 201,
+        added_cues: 1,
+        text_cues: 100,
+        timing_cues: 0,
+        changed_cues: 100,
+        text_percent: 10000 / 201,
+        timing_percent: 0,
+        total_percent: 10000 / 201,
+        including_additions: {
+          denominator: 202,
+          text_cues: 101,
+          timing_cues: 1,
+          changed_cues: 101,
+          text_percent: 50,
+          timing_percent: 100 / 202,
+          total_percent: 50,
+        },
+      }),
     },
     rows: structuredClone(rows),
     total: rows.length,
@@ -276,9 +323,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'layout_save':
           storedLayout = structuredClone(args.layout as typeof storedLayout);
           return;
+        case 'copy_review_change':
+          host.dataset.copyRequest = JSON.stringify(args);
+          if (host.dataset.failCopy) throw new Error('Clipboard busy');
+          return null;
         case 'preferences_save':
           if (host.dataset.rejectPreference)
             throw { kind: 'detail', detail: 'EIO • Élodie 東京' };
+          host.dataset.display = JSON.stringify(
+            (args.draft as typeof defaultPreferences).reviewDisplay,
+          );
           return { epoch: 2, preferences: args.draft, previous: args.baseline };
         case 'preferences_get':
           return structuredClone({
@@ -292,8 +346,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             }),
             layout: storedLayout,
           });
-        case 'quality_read':
-          return emptyQuality(args);
+        case 'quality_read': {
+          const result = emptyQuality(args);
+          if (reviewMetrics) result.profile.rules.lines.maximumCharacters = 4;
+          return result;
+        }
         case 'quality_cancel':
           return null;
         case 'quality_settings':
@@ -329,6 +386,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'media_action': {
           const a = args.action as MediaAction;
           modelPlayback(media, a);
+          if (a.kind === 'seek') host.dataset.lastSeek = String(a.seconds);
           if (safety && a.kind === 'seek')
             media = { ...media, positionSeconds: a.seconds };
           if (a.kind === 'open')
@@ -378,6 +436,38 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           const a = args.action as ReviewAction;
           if (a.kind === host.dataset.rejectReview)
             throw JSON.parse(host.dataset.reviewFailure!);
+          if (a.kind === 'sceneChanges') {
+            doc.review = {
+              ...doc.review!,
+              epoch: ++epoch,
+              sceneCount: a.path ? 1 : 0,
+            };
+            return reply();
+          }
+          if (a.kind === 'referenceRows') {
+            const held = host.dataset.holdReference;
+            if (held) {
+              host.dataset.waitingReference = 'yes';
+              await new Promise<void>((resolve) =>
+                host.addEventListener('release-reference', () => resolve(), {
+                  once: true,
+                }),
+              );
+            }
+            return {
+              ...reply(),
+              referenceRows: a.indices.map((i) =>
+                i === 1
+                  ? []
+                  : [
+                      {
+                        number: i + 1,
+                        text: held ? 'Old result' : '<b>Source ' + i + '</b>',
+                      },
+                    ],
+              ),
+            };
+          }
           if (a.kind === 'inspectPackage')
             return {
               ...reply(),
@@ -465,6 +555,31 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             r.total = r.rows.length + (r.discussion?.detached.length ?? 0);
             r.position = 1;
             r.threadId = discussion?.id ?? null;
+            if (
+              a.kind === 'navigateThread' &&
+              host.dataset.delayThread &&
+              discussion &&
+              r.discussion
+            ) {
+              const delayed = host.dataset.delayThread;
+              delete host.dataset.delayThread;
+              host.dataset.waitingThread = delayed;
+              await new Promise<void>((resolve) =>
+                host.addEventListener('release-thread', () => resolve(), {
+                  once: true,
+                }),
+              );
+              host.dataset.finishedThread = delayed;
+              if (delayed === 'error')
+                throw new Error('Old thread lookup failed');
+              r.position = 201;
+              r.rows = [];
+              r.threadId = 'older';
+              const detached = structuredClone(discussion);
+              detached.id = 'older';
+              detached.anchor.revised[0]!.start_ms = 17000;
+              r.discussion.detached = [detached];
+            }
             return r;
           }
           if (a.kind === 'inspect') return { ...reply(), newerOriginal: newer };
@@ -514,8 +629,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             return { ...reply(), document: structuredClone(doc) };
           }
           if (a.kind === 'query') {
-            if (host.dataset.holdFilter === (a.filter ?? 'all')) {
-              const filter = a.filter ?? 'all';
+            const captured = reply();
+            const filter = filterKey(a.filter);
+            if (host.dataset.holdFilter === filter) {
               host.dataset.waitingFilter = filter;
               await new Promise<void>((resolve) =>
                 host.addEventListener('release-' + filter, () => resolve(), {
@@ -523,13 +639,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 }),
               );
             }
-            if (host.dataset.rejectFilter === (a.filter ?? 'all')) {
-              host.dataset.rejectedFilter = a.filter ?? 'all';
+            if (host.dataset.rejectFilter === filter) {
+              host.dataset.rejectedFilter = filter;
               throw new Error('Comparison page read failed');
             }
             queryCount++;
             starts++;
-            const captured = reply();
             if (held) await held;
             if (
               new URLSearchParams(location.search).get('mode') === 'heldPage' &&
@@ -547,14 +662,24 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             const filtered = displayed(a.expanded ?? [], a.filter);
             return {
               ...captured,
+              ...(doc.review?.sceneCount && {
+                sceneWindows: filtered.map(() => ({
+                  total: 1,
+                  markers: [{ ms: 1100, original: true, revised: false }],
+                })),
+              }),
               presentation: a.presentation ? presentation() : undefined,
               blocks:
-                blockMode && a.offset === 0 && filtered[0] === rows[0]
+                (!a.filter || typeof a.filter === 'string') &&
+                blockMode &&
+                a.offset === 0 &&
+                filtered[0] === rows[0]
                   ? [blockRow]
                   : [],
               rows: filtered.slice(a.offset, a.offset + a.limit),
               total: filtered.length,
               matched: filtered.length,
+              visibleIndices: filtered.map((c) => rows.indexOf(c)),
             };
           }
           if (a.kind === 'projectRemovals') {
@@ -599,12 +724,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             };
           }
           if (a.kind === 'revert') {
-            host.dataset.revertedFilter = a.filter ?? 'all';
+            host.dataset.revertedFilter = filterKey(a.filter);
             const before = rows.length;
             history.push(structuredClone(rows));
             rows = a.changeKey
               ? rows.filter((c) => c.key !== a.changeKey)
-              : rows.filter((c) => a.filter && c.kind !== a.filter);
+              : rows.filter((c) => !matches(c, a.filter));
             host.dataset.reverted = String(before - rows.length);
             doc.revision++;
             doc.dirty = true;
@@ -613,6 +738,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           if (a.kind === 'export') {
             exported = true;
+            host.dataset.referenceEpoch = String(a.referenceEpoch ?? 'omitted');
             host.dataset.export = a.output ?? 'report';
             return reply();
           }
@@ -1597,8 +1723,48 @@ if (safety) {
     blockMode = false;
   }
   if (reviewDrafts) {
+    if (new URLSearchParams(location.search).has('context'))
+      doc.translation = {
+        epoch: 42,
+        dirty: false,
+        reference: {
+          path: '/third.srt',
+          format: 'srt',
+          sha256: 'abcd',
+          offsetMs: 450,
+          cues: 5,
+          decoding: { codec: 'utf-8', evidence: 'utf8' },
+        },
+      };
     blockMode = false;
     rows = [change(1), change(2), { ...change(3), key: 'change2' }];
+    if (reviewMetrics) {
+      const c = rows[0]!;
+      c.original = [
+        {
+          ...c.original[0]!,
+          srt_label: '42',
+          line_lengths: [4, 5],
+          characters: 11,
+          reading_speed: { status: 'unavailable', reason: 'reading_allowance' },
+          speed_band: null,
+        },
+      ];
+      c.revised = [
+        {
+          ...c.revised[0]!,
+          srt_label: '87',
+          line_lengths: [5, 4],
+          characters: 11,
+          reading_speed: { status: 'finite', value: 14.985 },
+          speed_band: 'good_slow',
+        },
+      ];
+    }
+    if (inclusive) {
+      rows = Array.from({ length: 100 }, (_, i) => change(i + 2));
+      rows.push({ ...change(102), kind: 'added', original: [] });
+    }
     if (new URLSearchParams(location.search).has('threads')) {
       const c = rows[0]!;
       commentedKey = c.key;

@@ -89,6 +89,17 @@ impl Rectangle {
     }
 }
 impl Source {
+    /// File labels only apply while cue identity and order still match the
+    /// imported document. Structural edits use one-based positions instead.
+    pub fn preserved_labels(&self, cues: &[Cue]) -> Option<&[(CueId, String)]> {
+        (cues.len() == self.labels.len()
+            && cues
+                .iter()
+                .zip(&self.labels)
+                .all(|(cue, (id, _))| cue.id() == *id))
+        .then_some(&self.labels)
+    }
+
     pub fn rectangle(&self, id: CueId) -> Option<&Rectangle> {
         self.rectangles.get(&id)
     }
@@ -224,12 +235,7 @@ pub fn serialized_len(document: &Document, source: &Source) -> Result<usize> {
 
 fn write_srt(document: &Document, source: &Source, mut write: impl FnMut(&str)) -> Result<()> {
     // Structural edits renumber labels; Undo restores imported identity/order.
-    let original_order = document.cues().len() == source.labels.len()
-        && document
-            .cues()
-            .iter()
-            .zip(&source.labels)
-            .all(|(cue, (id, _))| cue.id() == *id);
+    let labels = source.preserved_labels(document.cues());
     let newline = if source.crlf { "\r\n" } else { "\n" };
     if source.bom {
         write("\u{feff}");
@@ -239,8 +245,8 @@ fn write_srt(document: &Document, source: &Source, mut write: impl FnMut(&str)) 
             return Err(Error::SrtEventMetadata);
         }
         validate_text(cue.text())?;
-        if original_order {
-            write(&source.labels[index].1);
+        if let Some(labels) = labels {
+            write(&labels[index].1);
         } else {
             write(&(index + 1).to_string());
         }

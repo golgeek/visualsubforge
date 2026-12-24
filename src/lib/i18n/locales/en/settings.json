@@ -110,5 +110,6 @@
   "presetExtension": "Save the preset with the {{extension}} extension.",
   "presetQuality": "Check the quality profile. {{detail}}",
   "presetImportFailed": "Import failed. Check the file and try again. {{detail}}",
-  "presetExportFailed": "Export failed. Check the destination and try again. {{detail}}"
+  "presetExportFailed": "Export failed. Check the destination and try again. {{detail}}",
+  "reviewDisplay": "Review display"
 }

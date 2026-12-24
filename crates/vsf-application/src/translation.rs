@@ -218,6 +218,51 @@ impl Reference {
             rows,
         })
     }
+    fn candidates(&self, start: Milliseconds, end: Milliseconds, offset: Offset) -> &[IndexedCue] {
+        let lower = start.get() as i64 - offset.get();
+        let upper = end.get() as i64 - offset.get();
+        let timeline = &self.0.timeline;
+        let from = timeline.partition_point(|entry| entry.prefix_end_ms as i64 <= lower);
+        let to = timeline.partition_point(|entry| {
+            (self.cues()[entry.source_index].start().get() as i64) < upper
+        });
+        &timeline[from.min(to)..to]
+    }
+
+    /// The union of the actual target intervals, without filling gaps between
+    /// parts of a split. Walk source rows only once, including long crossings.
+    pub(crate) fn visit_overlaps(
+        &self,
+        mut intervals: Vec<(Milliseconds, Milliseconds)>,
+        offset: Offset,
+        mut visit: impl FnMut(usize, Option<&Cue>) -> Result<()>,
+    ) -> Result<()> {
+        intervals.sort_unstable();
+        let Some(&(start, _)) = intervals.first() else {
+            return Ok(());
+        };
+        let end = intervals.iter().map(|pair| pair.1).max().unwrap_or(start);
+        let mut targets = intervals.into_iter().peekable();
+        for entry in self.candidates(start, end, offset) {
+            let cue = &self.cues()[entry.source_index];
+            let mapped_start = offset.map(cue.start());
+            while targets
+                .peek()
+                .is_some_and(|(_, finish)| finish.get() as i64 <= mapped_start)
+            {
+                targets.next();
+            }
+            let Some(&(next, _)) = targets.peek() else {
+                break;
+            };
+            visit(
+                entry.source_index,
+                (offset.map(cue.end()) > next.get() as i64).then_some(cue),
+            )?;
+        }
+        Ok(())
+    }
+
     /// Positive half-open overlap only. Results follow start time then source
     /// order; no heuristic nearest-row fallback changes the relationship.
     pub fn matches(
@@ -233,22 +278,16 @@ impl Reference {
             return Err("Target interval must have a positive duration".into());
         }
         checkpoint()?;
-        let lower = start.get() as i64 - offset.get();
-        let upper = end.get() as i64 - offset.get();
-        let timeline = &self.0.timeline;
-        let from = timeline.partition_point(|entry| entry.prefix_end_ms as i64 <= lower);
-        let to = timeline.partition_point(|entry| {
-            (self.cues()[entry.source_index].start().get() as i64) < upper
-        });
         let mut total = 0;
-        let mut rows = Vec::with_capacity(page.limit.min(to.saturating_sub(from)));
-        for (index, entry) in timeline[from.min(to)..to].iter().enumerate() {
+        let candidates = self.candidates(start, end, offset);
+        let mut rows = Vec::with_capacity(page.limit.min(candidates.len()));
+        for (index, entry) in candidates.iter().enumerate() {
             if index % 128 == 0 {
                 checkpoint()?;
             }
             let cue = &self.cues()[entry.source_index];
-            let overlap =
-                (cue.end().get() as i64).min(upper) - (cue.start().get() as i64).max(lower);
+            let overlap = offset.map(cue.end()).min(end.get() as i64)
+                - offset.map(cue.start()).max(start.get() as i64);
             if overlap > 0 {
                 if total >= page.offset && rows.len() < page.limit {
                     rows.push(self.row(entry.source_index, offset, Some(overlap as u64)));

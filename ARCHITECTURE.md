@@ -1550,6 +1550,34 @@ results. Discussion-only epochs retain the comparison. A change in the ordered t
 replies. Shutdown cancels and joins outside Store. Start Review invalidates document workers when it installs the reviewed copy and advances the generation. Rust checks format equality before reverting cues or adopting a package revision into the existing editor. The review summary and package inspection return the two format labels and whether conversion is available when the formats differ. The webview localizes the restriction, rendering categories and comparisons of the original and revised reading speed ratings. Rust supplies ratings in cue order, including null for unrated cues. Rust checks the formats again on import. Start Review preserves the
 translation slot and any existing comparison base while publishing a new copy.
 
+Review inspection generates bounded decoding samples for guessed legacy files
+outside Store. The WebView keeps each choice with its file when swapping sides.
+Rust checks the selected codec against the previewed byte digest on open or
+attachment. Comparing against an open document retains its accepted decoding.
+
+Review scene cuts live in the current Rust review context. The desktop
+reads and validates the bounded sidecar outside Store, checks the review key
+again and advances the review epoch without recomputing alignment. Query and
+thread pages receive bounded markers from the same interval logic as HTML.
+The optional sidecar never enters the media scene store or persisted context.
+
+The Changes panel stores personal display choices in the version-6
+`reviewDisplay` preference section. Older preferences receive defaults. The
+frontend applies choices immediately and serializes saves through the settings
+merger. A failed save restores the last accepted display. Copy consent stays
+local to a single button activation. The typed command captures one row by
+review key and comparison index, plus any explicitly requested attached
+discussion or reference epoch. A blocking worker aligns reference text,
+formats the quote through the application crate and rechecks the capture.
+Only the clipboard owner writes the result, outside the document lock.
+Unposted drafts stay in the webview.
+
+The Changes panel requests translation context by comparison index. Store
+checks both the review key and translation epoch, captures only the intervals
+and immutable reference, then rechecks both identities after alignment outside
+the lock. Panel visibility is transient. HTML export takes a fresh opt-in with
+the expected translation epoch and keeps reference text out of package data.
+
 Project v4 captures the review struct and validates expected original identity
 before replacement, with explicit relocation/end handling. Publication captures
 both contexts under the existing document-to-project lock order; attachment checks
