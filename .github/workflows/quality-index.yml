@@ -71,25 +71,25 @@ jobs:
           }
           JS
           }
-          if [[ -n "$BASE" ]]; then
-            echo "Baseline $BASE"
-            mkdir "$RUNNER_TEMP/base"
-            git archive "$BASE" | tar -x -C "$RUNNER_TEMP/base"
-            (cd "$RUNNER_TEMP/base" && npm ci && build)
-            for lane in --performance --scenes; do
-              desktop "$lane" --index-only || echo "Baseline failed $lane"
-            done
-            summarize
-            mv test-results "$RUNNER_TEMP/baseline-results"
-            # Ensure Cargo rechecks every workspace crate in the second checkout.
-            find src-tauri/src crates -name '*.rs' -exec touch {} +
-          fi
           git log -1 --format='%H %P'
           build
           failed=0
+          desktop || failed=1
           for lane in --performance --scenes; do
             desktop "$lane" || failed=1
             desktop "$lane" --index-only || failed=1
           done
           summarize
+          if [[ -n "$BASE" ]]; then
+            mv test-results "$RUNNER_TEMP/candidate-results"
+            echo "Baseline $BASE"
+            mkdir "$RUNNER_TEMP/base"
+            git archive "$BASE" | tar -x -C "$RUNNER_TEMP/base"
+            # Ensure Cargo rechecks every workspace crate in the second checkout.
+            (cd "$RUNNER_TEMP/base" && find src-tauri/src crates -name '*.rs' -exec touch {} + && npm ci && build)
+            for lane in --performance --scenes; do
+              desktop "$lane" --index-only || echo "Baseline failed $lane"
+            done
+            summarize
+          fi
           exit "$failed"
