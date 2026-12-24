@@ -345,7 +345,10 @@ export async function nativeAudioWorkflow({
     },
     { start: 2.5 },
   );
-  await seek(1.013);
+  // EOF cancels the cursor run and clears its A/B points. Seeking alone
+  // must not resurrect the range. Explicitly arm it again for the PCM check.
+  assert.equal((await seek(1.013)).loopActive, false);
+  await act({ kind: 'loop', start: 1.013, end: 1.336 });
   await loopCapture('audio-loop-reentered');
   await seek(0.5);
   await act({ kind: 'pause', paused: false });

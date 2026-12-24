@@ -1,4 +1,4 @@
-"""Measure the synthetic station syllable spacing in the editor's Pulse stream."""
+"""Compare editor PCM with the synthetic station flashes observed in Xvfb."""
 
 import json
 from pathlib import Path
@@ -19,8 +19,46 @@ def pulses(samples):
         hz = int(np.argmax(np.abs(np.fft.rfft(chunk, 48000))))
         if abs(hz - 880) > 5:
             raise ValueError(f"Unexpected lyric frequency {hz} Hz")
-        events.append(int(group[0] + np.argmax(np.abs(chunk))))
+        peak = int(np.argmax(np.abs(chunk)))
+        # A complete attack and decay each span about 590 samples above
+        # threshold. Measure both halves, including short attacks after wrap.
+        events.append((int(group[0]) + peak, peak, len(chunk) - 1 - peak))
     return events
+
+
+def peak_time(blocks, frame):
+    # Both observers use time.monotonic() on the same host. Count back
+    # from receipt of this block, not from an assumed stream start time.
+    for block in blocks:
+        start = block["byte_offset"] / 8
+        end = start + block["bytes"] / 8
+        if start <= frame < end:
+            return block["received_monotonic_seconds"] - (end - frame) / 48000
+    raise ValueError("No receive timestamp for peak")
+
+
+def compare(events, blocks, flashes):
+    if len(events) != 4 or len(flashes) != 4:
+        raise ValueError(f"Expected four pulses and flashes, got {events}, {flashes}")
+    peaks, attacks, decays = zip(*events)
+    # The source envelope peaks 15 ms after the corresponding frame.
+    offsets = [(peak_time(blocks, p) - t) * 1000 - 15 for p, t in zip(peaks, flashes)]
+    return dict(peaks=peaks, attackSamples=attacks, decaySamples=decays,
+                spacingMs=(np.diff(peaks) / 48).tolist(), audioMinusPictureMs=offsets)
+
+
+def validate(result):
+    # Fail on a missing third or more of either half. Preserve the measured
+    # spans for investigating smaller losses, especially on loop re-entry.
+    if min(*result["attackSamples"], *result["decaySamples"]) < 390:
+        raise ValueError("Truncated station pulse")
+    if np.max(np.abs(np.array(result["spacingMs"]) - [500, 1500, 500])) > 1000 / 60:
+        raise ValueError("Mistimed station syllable")
+    offsets = np.array(result["audioMinusPictureMs"])
+    # Coarse guard for sustained skew. X11 polling and Pulse delivery are
+    # asynchronous, so an isolated scheduling stall is not a sync estimate.
+    if not np.isfinite(offsets).all() or abs(np.median(offsets)) > 100:
+        raise ValueError("Sustained station audio/picture offset")
 
 
 def verify(path):
@@ -35,21 +73,16 @@ def verify(path):
     audio = np.fromfile(path, dtype="<f4").reshape((meta["frames"], 2))
     if not np.isfinite(audio).all():
         raise ValueError("Non-finite PCM")
+    flashes = json.loads(path.with_suffix(".flashes.json").read_text())
     report = {
-        "scope": "Editor stream only. No physical or presentation latency measurement."
+        "scope": "Pulse receive time vs Xvfb. No physical latency measurement."
     }
     for index, channel in enumerate(("left", "right")):
-        events = pulses(audio[:, index])
-        gaps = np.diff(events) / 48
-        report[channel] = {"peaks": events, "spacingMs": gaps.tolist()}
+        report[channel] = compare(pulses(audio[:, index]), meta["blocks"], flashes)
         print(channel, report[channel], flush=True)
-        # 50 cs Next, 150 cs train, then the 50 cs syllable again. Allow one
-        # video frame of peak jitter on this software-rendered diagnostic sink.
-        if len(events) != 4 or np.max(np.abs(gaps - [500, 1500, 500])) > 1000 / 60:
-            raise ValueError(
-                f"Missing, extra or mistimed station syllable on {channel}"
-            )
     path.with_suffix(".audio.json").write_text(json.dumps(report, indent=2) + "\n")
+    for channel in ("left", "right"):
+        validate(report[channel])
 
 
 if __name__ == "__main__":

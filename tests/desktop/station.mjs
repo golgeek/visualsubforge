@@ -13,11 +13,32 @@ const run = promisify(execFile);
 async function monitor(pid, evidence, until, playback) {
   const helper = process.env.VSF_PROCESS_AUDIO_CAPTURE;
   if (!helper || process.platform !== 'linux') return playback();
-  const child = spawn(
-    helper,
-    [String(pid), '25', join(evidence, 'station.f32')],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
+  const captureAudio = () =>
+    observe(
+      helper,
+      [String(pid), '25', join(evidence, 'station.f32')],
+      'audio',
+      evidence,
+      until,
+      playback,
+    );
+  if (
+    process.env.GITHUB_ACTIONS !== 'true' ||
+    process.env.VSF_STATION_XVFB !== '1'
+  )
+    return captureAudio();
+  return observe(
+    '/usr/bin/python3',
+    ['tests/native/station/watch_picture.py', evidence],
+    'picture',
+    evidence,
+    until,
+    captureAudio,
   );
+}
+
+async function observe(helper, args, name, evidence, until, playback) {
+  const child = spawn(helper, args, { stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   for (const stream of [child.stdout, child.stderr])
     stream.on('data', (data) => {
@@ -30,10 +51,10 @@ async function monitor(pid, evidence, until, playback) {
   void exit.catch(() => {});
   try {
     await until(
-      'station audio monitor',
+      'station ' + name + ' monitor',
       () => {
         assert.equal(child.exitCode, null, log);
-        return log.includes('READY pulse-single-stream');
+        return log.includes('READY ');
       },
       8000,
     );
@@ -41,7 +62,7 @@ async function monitor(pid, evidence, until, playback) {
   } finally {
     child.kill('SIGTERM');
     const code = await exit;
-    await writeFile(join(evidence, 'station-audio.log'), log);
+    await writeFile(join(evidence, 'station-' + name + '.log'), log);
     assert.equal(code, 0, log);
   }
 }
@@ -316,17 +337,16 @@ export async function stationWorkflow({
     segments.map((s) => s.cs),
     [50, 150],
   );
-  // Start the monitor during silence so the first attack is not clipped
-  // by opening the output stream directly on the syllable boundary.
-  const leadIn = 12.5;
-  await act({ kind: 'seek', seconds: leadIn });
-  await until('lyric lead-in', async () => {
-    const m = await state();
-    return !m.seeking && Math.abs(m.positionSeconds - leadIn) < 0.02;
-  });
-  await act({ kind: 'loop', start: 13, end: 15 });
+  // Match LyricsDialog.playback, including the seek to the first attack.
+  const cue = doc.cues[5];
   await monitor(pid, evidence, until, async () => {
-    await act({ kind: 'pause', paused: false });
+    await act({
+      kind: 'startRun',
+      start: cue.startMs / 1000,
+      end: cue.endMs / 1000,
+      looping: true,
+      audition: 'whole',
+    });
     let late = false,
       wrapped = false;
     try {
@@ -347,8 +367,7 @@ export async function stationWorkflow({
         12000,
       );
     } finally {
-      await act({ kind: 'pause', paused: true });
-      await act({ kind: 'clearLoop' });
+      await act({ kind: 'stopRun' });
       await save();
     }
   });

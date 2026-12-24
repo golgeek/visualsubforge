@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image
 
 
-def picture(path):
+def surface(path):
     # Find the station background rather than depending on window decorations
     # or the size of the waveform and cue list. Ignore sparse matches in UI text.
     with Image.open(path) as image:
@@ -22,7 +22,27 @@ def picture(path):
     height, width = crop.shape[:2]
     if abs(width / height - 16 / 9) > 0.05:
         raise ValueError(f"Unexpected aspect ratio in {path.name}")
-    return crop.copy()
+    return crop.copy(), int(cols[0]), int(rows[0])
+
+
+def picture(path):
+    return surface(path)[0]
+
+
+def white(image):
+    return image[image.shape[0] * 3 // 4 :].min(axis=2) > 160
+
+
+def check_text(images):
+    # Two distinct lines overlap for six frames. Ignore isolated bright pixels.
+    rows = np.flatnonzero(white(images["frame-177"]).sum(axis=1) > 1)
+    lines = np.split(rows, np.flatnonzero(np.diff(rows) > 2) + 1)
+    assert len(lines) == 2 and all(len(line) >= 3 for line in lines), "Dialogue"
+    counts = [int(white(images[f"frame-{n}"]).sum())
+              for n in (779, 780, 809, 810, 855, 899, 900)]
+    before, first, held, boundary, mid, last, after = counts
+    assert before == after == 0 < first == held == boundary < mid < last, counts
+    return counts
 
 
 def red(picture, *, bottom=False):
@@ -76,6 +96,7 @@ def verify(path):
     assert lyrics[0] == lyrics[1] == lyrics[2] > lyrics[3] > lyrics[4] == lyrics[5] == 0
     result = dict(
         width=width,
+        lyricWhitePixels=check_text(images),
         changedWordPixels=int(change.sum()),
         motionLeft=[start, early, mid, late, end],
         lyricRedPixels=lyrics,

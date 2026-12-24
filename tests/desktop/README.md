@@ -686,7 +686,7 @@ process. Ubuntu 24.04's libmpv development package supplies the headers.
 The workflow selects the private library only for this test executable.
 
 To generate the same controls locally, install FFmpeg with libx264, libass
-and drawtext, NumPy and a Japanese font. Use a fresh output directory.
+and drawtext, Pillow, NumPy and a Japanese font. Use a fresh output directory.
 These commands do not need a display.
 
 ```sh
@@ -717,18 +717,26 @@ Inspect the `station-linux-<commit>-<attempt>` artifact within 14 days.
   measured seek offsets and observed playback across the 13–15 second loop.
 - `station.frames.json` compares the native video region in X11 captures.
   It checks the word-only change, relative position, unchanged surrounding
-  picture after Cancel and Undo, mask, motion, cuts and lyric color progression.
+  picture after Cancel and Undo, mask, motion, cuts, two white dialogue lines
+  at frame 177 and both the white and red portions of the lyrics.
   To replay it install Pillow and NumPy, then run
   `python3 tests/native/station/verify_frames.py <evidence>/station.json`.
-- `station.audio.json` measures both channels of the isolated editor stream
-  on a PulseAudio null sink after a half-second silent lead-in. The 880 Hz pulses should be 500, 1500 and
-  500 ms apart across one loop and the start of the next. The diagnostic
-  allows a frame of peak jitter. This does not measure speaker latency.
-  For this check on Linux, set `VSF_PROCESS_AUDIO_CAPTURE` to the absolute
-  path of `tests/native/pulse-stream-capture.py` before the station run and
-  run `python3 tests/native/station/verify_audio.py <evidence>/station.f32`.
-  The separate `--native-audio` EOF and replacement test is tracked in
-  [#458](https://github.com/golgeek/visualsubforge/issues/458).
+- The station uses the Lyrics dialog’s `startRun` and `stopRun` commands on the
+  actual cue bounds. It does not simulate tapping syllables. On the isolated CI
+  display, `watch_picture.py` samples the white square left of the counter.
+  `station.flashes.json` records the four rising edges across a wrap.
+- `station.audio.json` pairs those edges with peaks from the editor’s isolated
+  Pulse stream, compensating for the source’s 15 ms attack. Both observers use
+  the host monotonic clock. A median offset over 100 ms in either direction
+  indicates gross skew. This diagnostic includes polling and buffer delivery,
+  so it cannot establish physical synchronization. Check both channels for
+  shortened attacks or decays and 500, 1500 and 500 ms spacing within one frame.
+  Replay the CI evidence with NumPy and
+  `python3 tests/native/station/verify_audio.py <evidence>/station.f32`.
+  See [#470](https://github.com/golgeek/visualsubforge/issues/470) for hardware checks.
+- The separate `--native-audio` check exercises legacy A/B behavior. At EOF,
+  seeking alone must leave the range cleared. The test explicitly arms it
+  again before measuring re-entry and media replacement.
 
 Record results and link evidence on [#453](https://github.com/golgeek/visualsubforge/issues/453).
 Review screenshots before claiming correct rendering. Physical scaling, human

@@ -28,6 +28,9 @@ with tempfile.TemporaryDirectory() as d:
         [
             "drawgrid=w=80:h=45:t=1:c=0x465775@0.52",
             "drawbox=x=0:y=0:w=iw:h=ih:c=0x78b5c5:t=2",
+            # Hold each lyric flash for 250 ms so live sampling can see its
+            # leading edge even if the single-frame amber border is dropped.
+            "drawbox=x=115:y=165:w=30:h=30:c=white:t=fill:enable='between(n,780,794)+between(n,810,824)'",
             "drawbox=x=189:y=139:w=262:h=82:color=0x101723:t=fill",
             f"drawtext={font}:text='VSF    640 x 360    60 fps':x=(w-tw)/2:y=153:fontsize=13:fontcolor=0x9ecfd7",
             f"drawtext={font}:text='FRAME  %{{n}}':x=(w-tw)/2:y=181:fontsize=22:fontcolor=white",

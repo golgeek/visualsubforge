@@ -1,9 +1,12 @@
-"""Independently check the synthetic signal and FFmpeg/libass reference frames. Requires NumPy and FFmpeg."""
+"""Independently check the synthetic signal and FFmpeg/libass reference frames. Requires Pillow, NumPy and FFmpeg."""
 
 from pathlib import Path
 import numpy as np
 import subprocess as sp
 import json, os, sys
+from unittest import TestCase
+import verify_audio
+from verify_frames import check_text
 
 os.chdir(sys.argv[1])
 
@@ -123,6 +126,27 @@ assert (
     == Path("station.ass").read_text()
 )
 assert "Příští vlak" in Path("E02.ansi.srt").read_text(encoding="cp1250")
+# Exercise the evidence checks on the independent decode and negative controls.
+test = TestCase()
+pictures = {f"frame-{n}": image for n, image in a.items()}
+check_text(pictures)
+for n in (177, 810):
+    with test.assertRaises(AssertionError):
+        check_text({**pictures, f"frame-{n}": base[n]})
+
+phrase = samples[780:900].flatten() / 32768
+audio = np.tile(phrase, 2)
+blocks = [dict(byte_offset=0, bytes=8 * len(audio), received_monotonic_seconds=4)]
+edges = np.array([0, 0.5, 2, 2.5])
+events = verify_audio.pulses(audio)
+verify_audio.validate(verify_audio.compare(events, blocks, edges))
+for shift in (-0.2, 0.2):
+    with test.assertRaisesRegex(ValueError, "offset"):
+        verify_audio.validate(verify_audio.compare(events, blocks, edges + shift))
+audio[len(phrase) : len(phrase) + 576] = 0  # Remove 40% of the wrapped pulse.
+with test.assertRaisesRegex(ValueError, "Truncated"):
+    verify_audio.validate(verify_audio.compare(verify_audio.pulses(audio), blocks, edges))
+
 result = {
     "scope": "FFmpeg/libass control only. Native VSF playback and physical audio/display are unverified.",
     "videoFrames": 960,

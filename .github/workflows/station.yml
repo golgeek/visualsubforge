@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/station.yml'
       - 'tests/desktop/station.mjs'
+      - 'tests/desktop/native-audio.mjs'
       - 'tests/native/station/**'
 permissions:
   contents: read
@@ -77,6 +78,11 @@ jobs:
       - name: Verify captured syllable pulses in the editor stream
         if: ${{ !cancelled() && steps.playback.outcome == 'success' }}
         run: /usr/bin/python3 tests/native/station/verify_audio.py test-results/desktop-*/station.f32
+      - name: Check legacy A/B re-entry, EOF and media replacement
+        if: ${{ !cancelled() && steps.playback.outcome == 'success' }}
+        env:
+          VSF_AUDIO_ANALYSIS_PYTHON: /usr/bin/python3
+        run: xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --native-audio
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
