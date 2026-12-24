@@ -20,6 +20,7 @@ pub(super) fn merge(
         auto_scan_scenes: _,
         scene_detail: _,
         review_name: _,
+        review_display: _,
         // Settings applies a delta to the latest personal word lists.
         personal_words: _,
         // Dedicated writers own these fields. Preserve their latest values.
@@ -54,6 +55,7 @@ pub(super) fn merge(
     section!(WaveformZoom, zoom_waveform_to_cue);
     section!(SceneScan, auto_scan_scenes, scene_detail);
     section!(ReviewName, review_name);
+    section!(ReviewDisplay, review_display);
     if !conflicts.is_empty() {
         return Err(SettingsFailure::Conflict {
             sections: conflicts,

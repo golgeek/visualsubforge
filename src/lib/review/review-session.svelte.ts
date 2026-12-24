@@ -13,9 +13,14 @@ import {
 } from './presentation';
 import {
   type CommentEdit,
+  type Preferences,
+  defaultPreferences,
+  copyReviewChange,
+  type Codec,
   type ReviewThread,
   chooseFile,
   reviewAction,
+  type ReviewAction,
   type ReviewChange,
   type ReviewReply,
 } from '../client';
@@ -24,6 +29,7 @@ import { confirmReviewChange } from '../document/review-change';
 import type { UnsavedChanges } from '../document/unsaved-changes';
 import type { Workspace } from '../workspace/workspace.svelte';
 import type { WorkspaceView } from '../workspace/workspace-view.svelte';
+type Display = Preferences['reviewDisplay'];
 type PackageInspection = NonNullable<ReviewReply['inspection']>;
 function sameRestriction(a: PackageInspection, b: PackageInspection) {
   const left = a.formatMismatch,
@@ -34,9 +40,16 @@ function sameRestriction(a: PackageInspection, b: PackageInspection) {
     left?.canConvert === right?.canConvert
   );
 }
+export type ReviewEncodingPrompt = {
+  path: string;
+  side: 'original' | 'revised';
+  preview: NonNullable<ReviewReply['originalEncoding']>;
+};
+export type ReviewEncodingAnswer = { codec: Codec; sha256: string } | null;
 export type ExchangePrompt =
   | {
       kind: 'package' | 'report';
+      hasReference?: boolean;
       dirty: boolean;
       author: string;
       progress: ReturnType<typeof exportProgress>;
@@ -53,7 +66,7 @@ export type ExchangeAnswer =
   | 'review'
   | 'mine'
   | 'cancel'
-  | { kind: 'export' | 'readable'; author: string };
+  | { kind: 'export' | 'readable'; author: string; includeReference?: boolean };
 export type BlockRow = NonNullable<ReviewReply['blocks']>[number];
 // Only the text changes while typing. Other rows subscribe to map membership.
 class CommentDraft {
@@ -121,10 +134,12 @@ export class ReviewSession {
     }
     this.checked = next;
   }
+  private readonly visible = $derived(new Set(this.page?.visibleIndices));
   private readonly stops = $derived(
     (this.summary?.rows ?? []).filter((row) => {
       if (this.threadFilter)
         return this.threadFilter === 'open' ? row.open : row.hasThreads;
+      if (this.scope) return this.visible.has(row.index);
       if (row.kind === 'unchanged') return false;
       if (
         row.block != null &&
@@ -157,6 +172,7 @@ export class ReviewSession {
       if (!candidate) continue;
       const row =
         !this.threadFilter &&
+        !this.scope &&
         candidate.block != null &&
         !this.expanded.includes(candidate.block)
           ? this.index.blocks.get(candidate.block)?.[0]
@@ -233,13 +249,106 @@ export class ReviewSession {
   private documentCapture = '';
   private expandedCapture = '';
   offset = $state(0);
-  filter = $state<ReviewReply['rows'][number]['kind'] | null>(null);
+  filter = $state.raw<Extract<ReviewAction, { kind: 'query' }>['filter']>(null);
+  get scope() {
+    return typeof this.filter === 'object' ? this.filter : null;
+  }
+  setFilter(
+    filter: typeof this.filter,
+    threads: typeof this.threadFilter = null,
+  ) {
+    ++this.moveSequence;
+    this.offset = 0;
+    this.threadFilter = threads;
+    this.filter = filter;
+  }
   private selectedCue = $state<number | null>(null);
   // A failure without a readable diagnostic still needs a visible alert.
   failureDetail = $state<string | null>(null);
   projection = $state.raw<ReviewChange[]>([]);
   showOriginal = $state(true);
   includeUnchanged = $state(false);
+  savedDisplay: () => Display = () => defaultPreferences.reviewDisplay;
+  saveDisplay: (display: Display) => Promise<void> = async () => {};
+  private pendingDisplay = $state.raw<Display | null>(null);
+  displayStatus = $state<
+    'displaySaving' | 'displaySaved' | 'displayFailed' | null
+  >(null);
+  get display() {
+    return this.pendingDisplay ?? this.savedDisplay();
+  }
+  get showReference() {
+    return this.display.reference;
+  }
+  // Apply the latest local choice immediately. Serialize saves so a slower
+  // preference write cannot replace a newer click.
+  async setDisplay(name: keyof Display, value: boolean) {
+    this.pendingDisplay = { ...this.display, [name]: value };
+    if (this.displayStatus === 'displaySaving') return;
+    this.displayStatus = 'displaySaving';
+    while (this.pendingDisplay && this.alive) {
+      const capture: Display = this.pendingDisplay;
+      try {
+        await this.saveDisplay(capture);
+      } catch {
+        this.displayStatus = 'displayFailed';
+        this.pendingDisplay = null;
+        return;
+      }
+      if (this.pendingDisplay === capture) this.pendingDisplay = null;
+    }
+    this.displayStatus = 'displaySaved';
+  }
+  async copyChange(
+    change: ReviewChange,
+    context: 'plain' | 'discussion' | 'reference',
+  ) {
+    const page = this.page;
+    const row = this.rowSummary(change);
+    if (
+      !row ||
+      !page?.rows.includes(change) ||
+      this.loadingPage ||
+      JSON.stringify(page.key) !== JSON.stringify(this.key())
+    )
+      return false;
+    const epoch =
+      context === 'reference' && this.showReference
+        ? this.translation?.epoch
+        : null;
+    if (context === 'reference' && epoch == null) return false;
+    try {
+      await copyReviewChange(
+        page.key,
+        row.index,
+        context === 'discussion',
+        epoch ?? null,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  get translation() {
+    const current = this.subtitles.snapshot.translation;
+    return current?.reference ? current : null;
+  }
+  async referenceRows(page: ReviewReply, epoch: number) {
+    const indices = page.rows.map((change) => {
+      const row = this.rowSummary(change);
+      if (!row) throw new Error('Review row unavailable');
+      return row.index;
+    });
+    const reply = await reviewAction({
+      kind: 'referenceRows',
+      key: page.key,
+      indices,
+      epoch,
+    });
+    if (reply.referenceRows?.length !== indices.length)
+      throw new Error('Reference rows unavailable');
+    return reply.referenceRows;
+  }
   threadFilter = $state<'open' | 'commented' | null>(null);
   removalDetails = $state.raw<ReadonlyMap<string, ReviewChange>>(new Map());
   private readonly selectedRemovalGroup = $derived.by(() =>
@@ -275,6 +384,7 @@ export class ReviewSession {
   }
   visibleDiscussion = $state.raw<ReviewReply['discussion']>(undefined);
   currentThread = $state<string | null>(null);
+  lineLimit: () => number | undefined = () => undefined;
   name: () => string = () => '';
   saveName: (name: string) => Promise<void> = async () => {};
   goToTime: (ms: number) => void = () => {};
@@ -330,6 +440,7 @@ export class ReviewSession {
   async navigateThread(forward: boolean) {
     if (!this.workspace.canAct || !this.page?.statistics) return;
     const key = this.key();
+    const sequence = ++this.moveSequence;
     try {
       const r = await reviewAction({
         kind: 'navigateThread',
@@ -340,21 +451,28 @@ export class ReviewSession {
       if (
         !this.alive ||
         JSON.stringify(key) !== JSON.stringify(this.key()) ||
+        sequence !== this.moveSequence ||
         !r.threadId
       )
         return;
       this.view.openReview('changes');
       this.currentThread = r.threadId;
-      this.threadFilter = 'open';
+      this.setFilter(null, 'open');
       this.offset = Math.floor(((r.position ?? 1) - 1) / 100) * 100;
       if (r.rows[0]) await this.select(r.rows[0], undefined, r.key);
       else if (r.discussion?.detached[0])
         this.frameThread(r.discussion.detached[0]);
     } catch (error) {
-      if (this.alive) this.failureDetail = diagnosticDetail(error);
+      if (
+        this.alive &&
+        sequence === this.moveSequence &&
+        JSON.stringify(key) === JSON.stringify(this.key())
+      )
+        this.failureDetail = diagnosticDetail(error);
     }
   }
   frameThread(t: ReviewThread) {
+    ++this.moveSequence;
     const q =
       t.anchor.revised[0] ??
       (t.anchor.kind === 'change' ? t.anchor.original[0] : null);
@@ -446,12 +564,10 @@ export class ReviewSession {
         this.expanded = [];
       }
       const expanded = this.expanded;
-      const offset = this.offset;
-      const filter = this.filter;
-      const threadFilter = this.threadFilter;
-      const sequence = ++this.sequence;
       if (this.documentCapture !== documentCapture) {
         this.documentCapture = documentCapture;
+        this.setFilter(null);
+        this.currentThread = null;
         this.drafts.clear();
         this.checked = new Set();
         this.summary = null;
@@ -464,6 +580,10 @@ export class ReviewSession {
         this.removalDetails = new Map();
         this.visibleDiscussion = undefined;
       }
+      const offset = this.offset;
+      const filter = this.filter;
+      const threadFilter = this.threadFilter;
+      const sequence = ++this.sequence;
       if (!snapshot.review?.path) return;
       this.loadingPage = true;
       const timer = setTimeout(
@@ -555,7 +675,12 @@ export class ReviewSession {
       JSON.stringify(key) !== JSON.stringify(this.key())
     )
       return;
-    if (!(await this.navigateTo(change, block))) return;
+    const sequence = ++this.moveSequence;
+    if (
+      !(await this.navigateTo(change, block)) ||
+      sequence !== this.moveSequence
+    )
+      return;
     if (this.alive && JSON.stringify(key) === JSON.stringify(this.key())) {
       this.selectedCapture = JSON.stringify(key);
       this.selectedRow = this.rowId(change);
@@ -617,7 +742,12 @@ export class ReviewSession {
         );
       }
     } catch (error) {
-      if (this.alive) this.failureDetail = diagnosticDetail(error);
+      if (
+        this.alive &&
+        sequence === this.moveSequence &&
+        JSON.stringify(key) === JSON.stringify(this.key())
+      )
+        this.failureDetail = diagnosticDetail(error);
     }
   }
   async revert(change: ReviewChange | null) {
@@ -660,6 +790,24 @@ export class ReviewSession {
       ? this.expanded.filter((i) => i !== first)
       : [...this.expanded, first];
   }
+  get sceneCount() {
+    return this.subtitles.snapshot.review?.sceneCount ?? 0;
+  }
+  async sceneChanges(detach: boolean) {
+    if (!this.workspace.canAct) return;
+    await this.task(async () => {
+      const expected = this.subtitles.snapshot;
+      const key = this.key();
+      const path = detach
+        ? null
+        : await chooseFile('reviewScenes', expected.path);
+      if (!this.alive || (!detach && !path)) return;
+      await this.subtitles.changeReview(
+        { kind: 'sceneChanges', key, path },
+        expected,
+      );
+    });
+  }
   async setOptions(options: NonNullable<ReviewReply['context']>['options']) {
     if (!this.workspace.canAct) return;
     await this.task(() =>
@@ -669,6 +817,9 @@ export class ReviewSession {
       ),
     );
   }
+  decideEncoding: (
+    prompt: ReviewEncodingPrompt,
+  ) => Promise<ReviewEncodingAnswer> = async () => null;
   decideExchange: (prompt: ExchangePrompt) => Promise<ExchangeAnswer> =
     async () => 'cancel';
   async exportReport(kind: 'report' | 'package' = 'report') {
@@ -687,6 +838,7 @@ export class ReviewSession {
       const key = this.key();
       const answer = await this.decideExchange({
         kind,
+        hasReference: !!expected.translation?.reference,
         dirty: expected.dirty,
         progress: before,
         author: this.name(),
@@ -715,6 +867,11 @@ export class ReviewSession {
           author: answer.author,
           utcOffsetMinutes: -new Date().getTimezoneOffset(),
           includeUnchanged: this.includeUnchanged,
+          ...(kind === 'report' &&
+            answer.includeReference &&
+            expected.translation?.reference && {
+              referenceEpoch: expected.translation.epoch,
+            }),
         },
         expected,
       );
@@ -906,6 +1063,23 @@ export class ReviewSession {
         return;
       }
       if (presentation && !reply.working) {
+        // A refresh can change the epoch while leaving a selected removal
+        // intact. Several removals can share a key and the same successor.
+        if (this.selectedRow) {
+          const selected = this.selectedRow;
+          const previous = this.index.bySource.get(selected);
+          const retained =
+            previous &&
+            this.selectedCue === this.subtitles.selected &&
+            presentation.rows.some(
+              (row) =>
+                row.key + '/' + row.sourceIndex === selected &&
+                row.occurrence === previous.occurrence &&
+                row.nextCue === previous.nextCue,
+            );
+          if (retained) this.selectedCapture = JSON.stringify(reply.key);
+          else this.selectedRow = null;
+        }
         this.summary = presentation;
         this.summaryCapture = capture;
         this.checked = retainedChecks(presentation.rows, this.checked);
@@ -941,6 +1115,13 @@ export class ReviewSession {
       if (sequence === this.sequence && !pollScheduled)
         this.loadingPage = false;
     }
+  }
+  private async resolveEncoding(
+    prompt: ReviewEncodingPrompt,
+  ): Promise<ReviewEncodingAnswer> {
+    const { confirmed, codec, sha256 } = prompt.preview;
+    if (confirmed) return { codec, sha256 };
+    return this.decideEncoding(prompt);
   }
   private confirmReplacement(
     key: ReviewReply['key'],
@@ -1017,19 +1198,47 @@ export class ReviewSession {
           revised,
         });
         if (!this.alive) return;
+        let originalPreview = inspect.originalEncoding;
+        let revisedPreview = inspect.revisedEncoding;
         let replace = operation === 'compareFiles';
         if (inspect.newerOriginal && revised) {
           const choice = await this.decideSwap(original);
           if (!this.alive || choice === 'cancel') return;
           if (choice === 'swap') {
             [original, revised] = [revised, original];
+            [originalPreview, revisedPreview] = [
+              revisedPreview,
+              originalPreview,
+            ];
             replace = true;
           }
+        }
+        let originalEncoding: ReviewEncodingAnswer = null;
+        let revisedEncoding: ReviewEncodingAnswer = null;
+        if (originalPreview) {
+          originalEncoding = await this.resolveEncoding({
+            path: original,
+            side: 'original',
+            preview: originalPreview,
+          });
+          if (!this.alive || !originalEncoding) return;
+        }
+        // Compare with Original keeps the accepted working document, including
+        // unsaved edits and its existing decoding choice.
+        if (replace && revised && revisedPreview) {
+          revisedEncoding = await this.resolveEncoding({
+            path: revised,
+            side: 'revised',
+            preview: revisedPreview,
+          });
+          if (!this.alive || !revisedEncoding) return;
         }
         const consent = () =>
           this.confirmReplacement(
             inspect.key,
-            !replace && !!inspect.sameOriginal,
+            !replace &&
+              !!inspect.sameOriginal &&
+              originalEncoding?.codec === originalPreview?.codec,
             replace,
           );
         let attachConsent;
@@ -1044,11 +1253,23 @@ export class ReviewSession {
           )
             return;
           if (
-            !(await this.subtitles.command({
-              kind: 'open',
-              path: revised,
-              discard: true,
-            }))
+            !(await this.subtitles.command(
+              revisedEncoding
+                ? {
+                    kind: 'changeEncoding',
+                    change: {
+                      kind: 'review',
+                      path: revised,
+                      discard: true,
+                      encoding: revisedEncoding,
+                    },
+                  }
+                : {
+                    kind: 'open',
+                    path: revised,
+                    discard: true,
+                  },
+            ))
           )
             return;
           attachConsent = { key: this.key(), discard: false };
@@ -1058,7 +1279,12 @@ export class ReviewSession {
         }
         try {
           await this.subtitles.changeReview(
-            { kind: 'attach', path: original, ...attachConsent },
+            {
+              kind: 'attach',
+              path: original,
+              ...(originalEncoding && { encoding: originalEncoding }),
+              ...attachConsent,
+            },
             this.subtitles.snapshot,
           );
         } finally {

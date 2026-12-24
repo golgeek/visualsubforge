@@ -80,6 +80,28 @@ pub fn compare_sources(
         options,
         &mut checkpoint,
     )?;
+    // Attach display labels after alignment. Imported identifiers can repeat
+    // and may contain leading zeroes, so never parse them as navigation IDs.
+    for (cues, source, revised_side) in [
+        (original, original_source, false),
+        (revised, revised_source, true),
+    ] {
+        let Source::Srt(srt) = source else { continue };
+        let Some(labels) = srt.preserved_labels(cues) else {
+            continue;
+        };
+        for change in &mut result.changes {
+            checkpoint()?;
+            let group = if revised_side {
+                &mut change.revised
+            } else {
+                &mut change.original
+            };
+            for cue in group {
+                cue.srt_label = Some(labels[cue.source_index as usize].1.clone());
+            }
+        }
+    }
     result.rendering_notice = rendering_notice(
         original,
         original_source,

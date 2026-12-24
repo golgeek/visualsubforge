@@ -1,4 +1,6 @@
 {
+  "reviewScenes": "Choose Scene Changes",
+  "filterScenes": "VisualSubSync scene changes",
   "workspace": "Open video, subtitles or project",
   "extractSubtitles": "Open Subtitles from Video",
   "videoFonts": "Embed Fonts from Video",

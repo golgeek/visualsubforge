@@ -1,21 +1,77 @@
 use super::*;
 use std::collections::HashSet;
-pub(super) fn matches(change: &engine::Change, filter: Option<engine::Kind>) -> bool {
-    change.kind != engine::Kind::Unchanged
-        && filter.is_none_or(|f| match f {
-            engine::Kind::Text => matches!(
-                change.kind,
-                engine::Kind::Text | engine::Kind::TextAndTiming
-            ),
-            engine::Kind::Timing => matches!(
-                change.kind,
-                engine::Kind::Timing | engine::Kind::TextAndTiming
-            ),
-            engine::Kind::Split | engine::Kind::Merged => {
-                matches!(change.kind, engine::Kind::Split | engine::Kind::Merged)
-            }
-            _ => change.kind == f,
+/// A single quick filter keeps the original IPC representation. Combined
+/// filters display individual members, never an out-of-scope shift block.
+#[derive(Deserialize, specta::Type)]
+#[serde(untagged)]
+pub enum ReviewFilter {
+    Kind(engine::Kind),
+    Selection(Selection),
+}
+
+#[derive(Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Selection {
+    pub kinds: Vec<engine::Kind>,
+    pub start_ms: Option<SafeU64>,
+    pub end_ms: Option<SafeU64>,
+    pub keep_discussed: bool,
+    pub keep_local: bool,
+}
+impl Selection {
+    fn in_range(&self, change: &engine::Change) -> bool {
+        let cues = if change.revised.is_empty() {
+            &change.original
+        } else {
+            &change.revised
+        };
+        cues.iter().any(|cue| {
+            self.start_ms.is_none_or(|a| cue.end_ms > a.get())
+                && self.end_ms.is_none_or(|b| cue.start_ms < b.get())
         })
+    }
+}
+
+pub(super) fn validate(filter: Option<&ReviewFilter>) -> Result<()> {
+    let Some(ReviewFilter::Selection(s)) = filter else {
+        return Ok(());
+    };
+    if s.kinds.len() > 8
+        || s.kinds.contains(&engine::Kind::Unchanged)
+        || s.start_ms
+            .zip(s.end_ms)
+            .is_some_and(|(a, b)| a.get() >= b.get())
+        || [s.start_ms, s.end_ms]
+            .into_iter()
+            .flatten()
+            .any(|v| v.get() > subtitle_core::Milliseconds::MAX)
+    {
+        return Err("Invalid comparison filter".into());
+    }
+    Ok(())
+}
+
+fn kind_matches(change: &engine::Change, kind: engine::Kind) -> bool {
+    use engine::Kind::*;
+    match kind {
+        Text => matches!(change.kind, Text | TextAndTiming),
+        Timing => matches!(change.kind, Timing | TextAndTiming),
+        Split | Merged => matches!(change.kind, Split | Merged),
+        _ => change.kind == kind,
+    }
+}
+
+/// The only predicate used by bulk revert. Pinned rows never extend it.
+pub(super) fn matches(change: &engine::Change, filter: Option<&ReviewFilter>) -> bool {
+    change.kind != engine::Kind::Unchanged
+        && match filter {
+            None => true,
+            Some(ReviewFilter::Kind(k)) => kind_matches(change, *k),
+            Some(ReviewFilter::Selection(s)) => {
+                s.in_range(change)
+                    && (s.kinds.is_empty() || s.kinds.iter().any(|k| kind_matches(change, *k)))
+            }
+        }
 }
 pub(super) struct Stop<'a> {
     pub first: usize,
@@ -25,9 +81,28 @@ pub(super) struct Stop<'a> {
 // One sequence drives paging and navigation. Only its first visible row owns the block control.
 pub(super) fn stops<'a>(
     comparison: &'a engine::Comparison,
-    filter: Option<engine::Kind>,
+    filter: Option<&ReviewFilter>,
     expanded: &[u32],
+    index: &ThreadIndex,
 ) -> Vec<Stop<'a>> {
+    if let Some(ReviewFilter::Selection(s)) = filter {
+        return comparison
+            .changes
+            .iter()
+            .enumerate()
+            .filter(|(i, c)| {
+                matches(c, filter)
+                    || (s.in_range(c)
+                        && ((s.keep_discussed && !index.row(*i).is_empty())
+                            || (s.keep_local && index.local.contains(i))))
+            })
+            .map(|(i, _)| Stop {
+                first: i,
+                end: i + 1,
+                block: None,
+            })
+            .collect();
+    }
     let expanded: HashSet<_> = expanded.iter().copied().collect();
     let mut blocks = comparison.blocks.iter().peekable();
     let mut result = Vec::new();
@@ -97,10 +172,11 @@ impl Store {
         key: ReviewKey,
         selected: Option<&str>,
         source_index: Option<u32>,
-        filter: Option<engine::Kind>,
+        filter: Option<&ReviewFilter>,
         block: Option<u32>,
     ) -> Result<()> {
         self.check_review_key(key)?;
+        validate(filter)?;
         if let Some(mismatch) = self.loaded_mut()?.revert_mismatch() {
             return Err(ReviewSource::Original.reason(&mismatch));
         }
@@ -247,7 +323,7 @@ impl Store {
         from: Option<&NavigationStop>,
         cue_id: Option<u64>,
         forward: bool,
-        filter: Option<engine::Kind>,
+        filter: Option<&ReviewFilter>,
         expanded: &[u32],
     ) -> Result<ReviewReply> {
         let cue_time = self
@@ -261,8 +337,12 @@ impl Store {
                     .find(|c| Some(c.id().0) == cue_id)
             })
             .map(|c| c.start().get());
-        let result = self.comparison(key)?;
-        let stops = stops(result, filter, expanded);
+        validate(filter)?;
+        self.comparison(key)?;
+        let job = self.review.job.as_ref().ok_or("Wait for comparison")?;
+        let result = job.result.as_ref().ok_or("Wait for comparison")?;
+        let index = job.threads.as_ref().ok_or("Wait for thread index")?;
+        let stops = stops(result, filter, expanded, index);
         let rows: Vec<_> = stops.iter().map(|s| &result.changes[s.first]).collect();
         let removal = from.filter(|stop| stop.capture == key).and_then(|stop| {
             rows.iter().position(|c| {

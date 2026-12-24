@@ -12,10 +12,11 @@ async function command(page: Page, action: string) {
     action,
   );
 }
-async function setup(page: Page, threads = false) {
+async function setup(page: Page, threads = false, context = false) {
   await page.goto(
     '/tests/frontend/version-comparison/?draftSafety&reviewDrafts' +
-      (threads ? '&threads' : ''),
+      (threads ? '&threads' : '') +
+      (context ? '&context' : ''),
   );
   await page.getByRole('button', { name: /compared with/ }).click();
   const panel = page.getByRole('region', { name: 'Changes', exact: true });
@@ -327,4 +328,398 @@ test('returning reviewers can type immediately and wide editors keep Post close 
   expect((await form.boundingBox())!.width).toBeLessThan(
     (await original.boundingBox())!.width * 0.6,
   );
+});
+
+test('strict comparison clears every ignore flag and leaves individual controls editable', async ({
+  page,
+}) => {
+  const { panel } = await setup(page);
+  await panel.getByText('Comparison options').click();
+  const strict = button(panel, 'Use strict comparison');
+  const tolerance = panel.getByLabel('Timing tolerance (ms)');
+  const tags = panel.getByLabel('Ignore tags');
+  const breaks = panel.getByLabel('Ignore line-break changes');
+  const spaces = panel.getByLabel('Ignore whitespace-only changes');
+  await expect(spaces).toBeChecked();
+  await tags.check();
+  await expect(panel).toHaveAttribute('aria-busy', 'false');
+  await breaks.check();
+  await expect(panel).toHaveAttribute('aria-busy', 'false');
+  await strict.click();
+  await expect(strict).toBeDisabled();
+  await expect(tolerance).toHaveValue('0');
+  for (const field of [tags, breaks, spaces])
+    await expect(field).not.toBeChecked();
+  await spaces.check();
+  await expect(strict).toBeEnabled();
+  await expect(tolerance).toHaveValue('0');
+  await expect(tags).not.toBeChecked();
+  await expect(breaks).not.toBeChecked();
+});
+
+test('inclusive statistics keep the full denominator across pages and filters', async ({
+  page,
+}) => {
+  await page.goto(
+    '/tests/frontend/version-comparison/?draftSafety&reviewDrafts&inclusive',
+  );
+  await page.getByRole('button', { name: /compared with/ }).click();
+  const panel = page.getByRole('region', { name: 'Changes', exact: true });
+  await panel.getByText('Comparison options').click();
+  const stats = panel.locator('.overview details');
+  await expect(stats).toContainText('Of 201 original cues');
+  await expect(stats).toContainText(
+    'Including additions · text 101/202 (50.0 %)',
+  );
+  await button(panel, 'Next page').click();
+  await expect(panel.getByRole('article')).toHaveCount(1);
+  await expect(stats).toContainText('total 101/202 (50.0 %)');
+  await panel.getByText('Comparison options').click();
+  await button(panel, 'Text').click();
+  await expect(panel.getByRole('article')).toHaveCount(100);
+  await panel.getByText('Comparison options').click();
+  await expect(stats).toContainText('total 101/202 (50.0 %)');
+});
+
+test('a late strict comparison cannot replace a newer whitespace choice', async ({
+  page,
+}) => {
+  const { panel } = await setup(page);
+  await panel.getByText('Comparison options').click();
+  await host(page).evaluate((el) => (el.dataset.holdFilter = 'all'));
+  const strict = button(panel, 'Use strict comparison');
+  await strict.click();
+  await expect(host(page)).toHaveAttribute('data-waiting-filter', 'all');
+  await host(page).evaluate((el) => {
+    delete el.dataset.holdFilter;
+  });
+  const spaces = panel.getByLabel('Ignore whitespace-only changes');
+  await spaces.check();
+  await expect(panel).toHaveAttribute('aria-busy', 'false');
+  await host(page).dispatchEvent('release-all');
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  await expect(spaces).toBeChecked();
+  await expect(strict).toBeEnabled();
+  await expect(panel.getByLabel('Timing tolerance (ms)')).toHaveValue('0');
+});
+
+test('translation context survives keyboard toggles, ignores stale replies and requires fresh export consent', async ({
+  page,
+}) => {
+  const { panel, first, rows } = await setup(page, false, true);
+  await expect(first).toContainText('<b>Source 0</b>');
+  await expect(rows.nth(1)).toContainText('No overlapping cue');
+  await button(first, 'Comment').click();
+  await first.locator('textarea').fill('PRIVATE DRAFT');
+  const toggle = panel.getByRole('checkbox', {
+    name: /Show translation reference/,
+  });
+  await toggle.focus();
+  await page.keyboard.press('Space');
+  await expect(first).not.toContainText('Source 0');
+  await host(page).evaluate((el) => (el.dataset.holdReference = 'true'));
+  await page.keyboard.press('Space');
+  await expect(host(page)).toHaveAttribute('data-waiting-reference', 'yes');
+  await toggle.uncheck();
+  await host(page).evaluate((el) => {
+    delete el.dataset.holdReference;
+  });
+  await toggle.check();
+  await expect(first).toContainText('Source 0');
+  await host(page).dispatchEvent('release-reference');
+  await expect(first.locator('textarea')).toHaveValue('PRIVATE DRAFT');
+  await expect(first).not.toContainText('Old result');
+  for (const include of [true, false]) {
+    await command(page, 'exportComparisonReport');
+    const dialog = page.getByRole('dialog');
+    const option = dialog.getByRole('checkbox', {
+      name: /Include matching translation/,
+    });
+    await expect(option).not.toBeChecked();
+    if (include) await option.check();
+    await dialog.getByLabel('Name on this export').fill('Robin');
+    await button(dialog, 'Export anyway').click();
+    await expect(host(page)).toHaveAttribute(
+      'data-reference-epoch',
+      include ? '42' : 'omitted',
+    );
+  }
+});
+
+test('keyboard timing diagrams share a scale and detach review cuts without losing drafts', async ({
+  page,
+}) => {
+  const { first, panel } = await setup(page);
+  await button(first, 'Comment').click();
+  await first.locator('textarea').fill('PRIVATE DRAFT');
+  await panel.getByText('Comparison options').click();
+  const summary = first.getByText('Timing diagram', { exact: true });
+  await summary.focus();
+  await page.keyboard.press('Enter');
+  const diagram = first
+    .locator('details')
+    .filter({ hasText: 'Timing diagram' });
+  await expect(diagram).toContainText('No scene cuts');
+  await button(panel, 'Load scene cuts…').click();
+  await expect(diagram).toContainText('Cut 00:00:01,100 · original only');
+  await expect(diagram).toContainText('In +240 ms');
+  const lines = diagram.locator('.track');
+  await expect(lines).toHaveCount(2);
+  const x = async (row: Locator, selector: string) =>
+    (await row.locator(selector).boundingBox())!.x;
+  expect(await x(lines.first(), 'i')).toBeLessThan(await x(lines.first(), 'b'));
+  expect(await x(lines.last(), 'i')).toBeGreaterThan(
+    await x(lines.last(), 'b'),
+  );
+  expect(await x(lines.first(), 'b')).toBeCloseTo(
+    await x(lines.last(), 'b'),
+    1,
+  );
+  await button(panel, 'Detach scene cuts').click();
+  await expect(diagram).toContainText('No scene cuts');
+  await expect(first.locator('textarea')).toHaveValue('PRIVATE DRAFT');
+});
+
+test('combined filters keep a half-open range, reset and handle zero matches', async ({
+  page,
+}) => {
+  const { panel, rows } = await setup(page);
+  const scope = panel.locator('.scope');
+  await scope.locator('summary').click();
+  const kind = (name: string) =>
+    scope.getByRole('checkbox', { name, exact: true });
+  await kind('Text').check();
+  await expect(rows).toHaveCount(2);
+  await kind('Timing').check();
+  await expect(rows).toHaveCount(3);
+  await scope.getByLabel('From', { exact: true }).fill('00:00:03.000');
+  await scope.getByLabel('Until', { exact: true }).fill('00:00:02.000');
+  await button(scope, 'Apply range').click();
+  await expect(scope.getByRole('alert')).toBeVisible();
+  await scope.getByLabel('Until', { exact: true }).fill('00:00:04.000');
+  await button(scope, 'Apply range').click();
+  await expect(rows).toHaveCount(1);
+  await expect(button(panel, 'Revert 1 Change')).toBeEnabled();
+  await rows.first().locator('button.select').click();
+  await expect(rows.first()).toHaveClass(/selected/);
+  await panel.getByText('Comparison options').click();
+  await button(panel, 'Use strict comparison').click();
+  await expect(panel).toHaveAttribute('aria-busy', 'false');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toHaveClass(/selected/);
+  await expect(scope.locator('summary')).toContainText(
+    'Matches for revert · 1',
+  );
+  await kind('Timing').uncheck();
+  await expect(rows).toHaveCount(0);
+  await expect(button(panel, 'Revert 0 Changes')).toBeDisabled();
+  await button(scope, 'Clear range').click();
+  await expect(rows).toHaveCount(2);
+  await button(scope, 'Reset filters').click();
+  await expect(rows).toHaveCount(3);
+  await button(scope, 'Select range on graph').click();
+  const bucket = panel.locator('.spark button').first();
+  await bucket.focus();
+  await page.keyboard.press('Enter');
+  await expect(button(scope, 'Choose last bucket')).toBeVisible();
+  await bucket.click();
+  await expect(scope.locator('summary')).toContainText('00:00:00');
+  await button(scope, 'Reset filters').click();
+  await expect(rows).toHaveCount(3);
+});
+
+test('superseded detached thread navigation and failures cannot move the latest selection', async ({
+  page,
+}) => {
+  const { a, panel } = await setup(page, true);
+  for (const delay of ['detached', 'error']) {
+    await host(page).evaluate((el, mode) => {
+      el.dataset.delayThread = mode;
+    }, delay);
+    await command(page, 'previousOpenThread');
+    await expect(host(page)).toHaveAttribute('data-waiting-thread', delay);
+    await command(page, 'nextOpenThread');
+    await expect(a).toHaveClass(/current/);
+    const seek = await host(page).getAttribute('data-last-seek');
+    await host(page).evaluate((el) =>
+      el.dispatchEvent(new Event('release-thread')),
+    );
+    await expect(host(page)).toHaveAttribute('data-finished-thread', delay);
+    await expect(a).toHaveClass(/current/);
+    await expect(panel).not.toContainText('Old thread lookup failed');
+    expect(await host(page).getAttribute('data-last-seek')).toBe(seek);
+  }
+});
+
+test('narrow review uses file numbers, active line limit and the unrounded speed band', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 400, height: 540 });
+  await page.goto(
+    '/tests/frontend/version-comparison/?draftSafety&reviewDrafts&metrics',
+  );
+  await page.locator('button.comparison').click();
+  const first = page
+    .getByRole('region', { name: 'Changes', exact: true })
+    .getByRole('article')
+    .first();
+  await expect(first.locator('.identifier')).toHaveText(['#42', '#87']);
+  const details = first.locator('.readability');
+  await expect(details.first()).toContainText('Insufficient reading time');
+  await expect(details.last()).toContainText('Reading speed 15, good slow');
+  await expect(
+    details.locator('strong').filter({ hasText: '5 (over 4)' }),
+  ).toHaveCount(2);
+  await expect(first).not.toContainText('4 (over 4)');
+  await expect(details.first()).toContainText('11 chars');
+  expect(
+    await first.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+});
+
+test('keyboard copy is private per action and clipboard failure retains selection and drafts', async ({
+  page,
+}) => {
+  const { first, panel } = await setup(page, true, true);
+  await first.locator('button.select').click();
+  await button(first, 'Comment').click();
+  const draft = first.locator('textarea').first();
+  await draft.fill('PRIVATE DRAFT');
+  const plain = button(first, 'Copy change');
+  await plain.focus();
+  await page.keyboard.press('Enter');
+  await expect(
+    first.getByRole('status').filter({ hasText: 'Copied' }),
+  ).toBeVisible();
+  await expect(plain).toBeFocused();
+  const copy = async (discussion: boolean, epoch: number | null) => {
+    const request = JSON.parse(
+      (await host(page).getAttribute('data-copy-request'))!,
+    );
+    expect(request).toEqual({
+      key: expect.any(Object),
+      index: 0,
+      includeDiscussion: discussion,
+      referenceEpoch: epoch,
+    });
+  };
+  await copy(false, null);
+  await button(first, 'Copy with reference').click();
+  await copy(false, 42);
+  await button(first, 'Copy with discussion').click();
+  await copy(true, null);
+  await panel
+    .getByRole('checkbox', { name: /Show translation reference/ })
+    .uncheck();
+  await expect(button(first, 'Copy with reference')).toHaveCount(0);
+  await host(page).evaluate((el) => {
+    el.dataset.failCopy = 'yes';
+  });
+  await plain.click();
+  await expect(first.getByRole('alert')).toHaveText(
+    'Could not copy this change.',
+  );
+  await copy(false, null);
+  await expect(draft).toHaveValue('PRIVATE DRAFT');
+  await expect(first).toHaveClass(/selected/);
+  expect(await host(page).getAttribute('data-leak')).toBeNull();
+});
+
+test('display choices preserve checks, comparison and batch scope in a narrow review', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 400, height: 540 });
+  const { first, panel } = await setup(page);
+  await button(panel, 'Timing').click();
+  await expect(panel.getByRole('article')).toHaveCount(1);
+  const check = first.getByRole('checkbox', { name: 'Checked change' });
+  await check.check();
+  const controls = panel.locator('.display-options');
+  await controls.locator('summary').click();
+  const option = (name: string) =>
+    controls.getByRole('checkbox', { name, exact: true });
+  await option('Inline changes').focus();
+  await page.keyboard.press('Space');
+  await expect(option('Inline changes')).toBeFocused();
+  const inline = first.locator('.inline-diff');
+  await expect(inline).toContainText('OriginalRevised');
+  for (const theme of ['dark', 'light']) {
+    await page
+      .locator('html')
+      .evaluate((el, value) => el.setAttribute('data-theme', value), theme);
+    for (const tag of ['ins', 'del']) {
+      const ratio = await inline.locator(tag).evaluate((el) => {
+        const style = getComputedStyle(el);
+        const rgb = (css: string) => css.match(/[0-9.]+/g)!.map(Number);
+        let background = rgb(style.backgroundColor);
+        for (
+          let node = el.parentElement;
+          node && background[3] !== undefined && background[3] < 1;
+          node = node.parentElement
+        ) {
+          const base = rgb(getComputedStyle(node).backgroundColor);
+          const alpha = background[3],
+            under = (base[3] ?? 1) * (1 - alpha);
+          if (!under) continue;
+          background = [0, 1, 2].map(
+            (i) =>
+              (background[i]! * alpha + base[i]! * under) / (alpha + under),
+          );
+          background.push(alpha + under);
+        }
+        function luminance(color: number[]) {
+          const [r, g, b] = color.slice(0, 3).map((v) => {
+            const x = v / 255;
+            return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+        }
+        const a = luminance(rgb(style.color)),
+          b = luminance(background);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+      expect(ratio).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+  for (const name of [
+    'Highlight differences',
+    'Cue identifiers',
+    'Character counts',
+    'Reading speed',
+  ])
+    await option(name).uncheck();
+  await expect(panel.locator('.save-display')).toHaveText(
+    'Display settings saved',
+  );
+  await expect(inline).toHaveText('[−Original][+Revised]');
+  await expect(first.locator('.identifier,.readability,ins,del')).toHaveCount(
+    0,
+  );
+  await expect(check).toBeChecked();
+  await expect(button(panel, 'Revert 1 Timing Change')).toBeEnabled();
+  expect(JSON.parse((await host(page).getAttribute('data-display'))!)).toEqual({
+    inline: true,
+    highlight: false,
+    identifiers: false,
+    characters: false,
+    speed: false,
+    reference: true,
+  });
+  await option('Inline changes').uncheck();
+  await expect(first.locator('.diff')).toHaveText(['Original', 'Revised']);
+  await expect(check).toBeChecked();
+  await host(page).evaluate((el) => {
+    el.dataset.rejectPreference = 'yes';
+  });
+  await option('Reading speed').click();
+  await expect(option('Reading speed')).not.toBeChecked();
+  await expect(panel.getByRole('alert')).toHaveText(
+    'Could not save display settings.',
+  );
+  await expect(check).toBeChecked();
 });

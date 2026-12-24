@@ -1141,6 +1141,26 @@ impl Documents {
         if text_session.is_none()
             && let Action::ChangeEncoding {
                 change:
+                    codecs::EncodingChange::Review {
+                        path,
+                        discard,
+                        encoding,
+                    },
+            } = action
+        {
+            return self.open_with(generation, revision, discard, || {
+                let loaded = Loaded::read_as(Path::new(&path), Some(&encoding))?;
+                if !encoding.matches(&loaded.saved_bytes) {
+                    return Err("Comparison file changed after encoding preview"
+                        .to_string()
+                        .into());
+                }
+                Ok(loaded)
+            });
+        }
+        if text_session.is_none()
+            && let Action::ChangeEncoding {
+                change:
                     codecs::EncodingChange::Project {
                         path,
                         discard,

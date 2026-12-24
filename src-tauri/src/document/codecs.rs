@@ -27,6 +27,11 @@ impl SourceEncoding {
     deny_unknown_fields
 )]
 pub enum EncodingChange {
+    Review {
+        path: String,
+        discard: bool,
+        encoding: SourceEncoding,
+    },
     Project {
         path: String,
         discard: bool,
@@ -134,6 +139,7 @@ impl Loaded {
         if grouped && !was_dirty {
             self.published_groups(true)
         }
+        self.review.reset_baseline(self.editor.document().cues());
         self.decoding = Some(choice);
         Ok(())
     }
@@ -147,6 +153,9 @@ impl Store {
     ) -> std::result::Result<(), CommandError> {
         let loaded = self.loaded_mut()?;
         match change {
+            EncodingChange::Review { .. } => {
+                return Err("Select the comparison files again.".to_string().into());
+            }
             EncodingChange::Project { .. } => {
                 return Err("Open the project again.".to_string().into());
             }

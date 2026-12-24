@@ -1,8 +1,12 @@
 {
+  "includeReference": "Include matching translation reference text in this HTML. Anyone with the report can read it. The review package excludes the reference.",
   "saveTitle": "Reopen this review later",
   "saveHelp": "The subtitle file contains only subtitles. Save a project to keep its original and comparison options.",
   "save": "Create Project…",
   "later": "Later",
+  "encodingHint": "Check the accents and currency symbols before continuing. This choice leaves the file unchanged.",
+  "originalEncoding": "Check original encoding",
+  "revisedEncoding": "Check revised encoding",
   "swapTitle": "Comparison order",
   "swapHelp": "{{name}} is newer than the open file. Compare the other way around?",
   "swap": "Swap",

@@ -160,15 +160,15 @@ for (const language of layoutLocales) {
         await expect(overview).toContainText(t('count', { count: 5 }));
         await expect(block).toContainText('+0.400 s');
         await capture('overview', overview);
-        await panel.locator('summary').click();
-        const options = panel.locator('details');
+        await overview.locator('summary').click();
+        const options = overview.locator('details');
         await expect(options).toContainText(
           new Intl.NumberFormat(text.language).format(80.5),
         );
         await expect(options.getByLabel(t('tolerance'))).toHaveValue('1');
         await capture('options', options);
         await capture('flags', options, 'end');
-        await panel.locator('summary').click();
+        await overview.locator('summary').click();
         await capture('shift', block);
         const expand = button(t('expand'));
         await expand.focus();

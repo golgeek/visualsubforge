@@ -15,6 +15,7 @@ test('settings failures translate known sections and preserve external details',
     'waveformZoom',
     'sceneScan',
     'reviewName',
+    'reviewDisplay',
   ] as const;
   const sections = new Intl.ListFormat('fr').format([
     ...names.map((name) => t(name)),

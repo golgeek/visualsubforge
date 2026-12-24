@@ -3,7 +3,8 @@
 use crate::{Result, srt_limits};
 use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
 use encoding_rs::{
-    Encoding, SHIFT_JIS, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1250, WINDOWS_1251, WINDOWS_1252,
+    Encoding, ISO_8859_15, SHIFT_JIS, UTF_8, UTF_16BE, UTF_16LE, WINDOWS_1250, WINDOWS_1251,
+    WINDOWS_1252,
 };
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -24,14 +25,17 @@ pub enum Codec {
     Cyrillic,
     #[serde(rename = "windows-1252")]
     Western,
+    #[serde(rename = "iso-8859-15")]
+    Latin9,
     #[serde(rename = "cp932")]
     Japanese,
 }
-pub const LEGACY: [Codec; 4] = [
+pub const LEGACY: [Codec; 5] = [
     Codec::Western,
     Codec::Central,
     Codec::Cyrillic,
     Codec::Japanese,
+    Codec::Latin9,
 ];
 #[derive(Debug)]
 pub(crate) enum EncodeError {
@@ -48,6 +52,7 @@ impl Codec {
             Self::Central => WINDOWS_1250,
             Self::Cyrillic => WINDOWS_1251,
             Self::Western => WINDOWS_1252,
+            Self::Latin9 => ISO_8859_15,
             Self::Japanese => SHIFT_JIS,
         }
     }
@@ -119,8 +124,9 @@ impl std::str::FromStr for Codec {
         match name.to_ascii_lowercase().as_str(){
             "utf-8"|"utf8"=>Ok(Self::Utf8),"utf-16le"=>Ok(Self::Utf16Le),"utf-16be"=>Ok(Self::Utf16Be),
             "windows-1250"|"cp1250"=>Ok(Self::Central),"windows-1251"|"cp1251"=>Ok(Self::Cyrillic),"windows-1252"|"cp1252"=>Ok(Self::Western),
+            "iso-8859-15"|"latin9"=>Ok(Self::Latin9),
             "cp932"|"windows-31j"|"shift_jis"=>Ok(Self::Japanese),
-            _=>Err("Choose utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252 or cp932".into())
+            _=>Err("Choose utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252, iso-8859-15 or cp932".into())
         }
     }
 }
@@ -176,10 +182,10 @@ fn guess(bytes: &[u8]) -> Option<Codec> {
 }
 // Each window starts at a line boundary. Never guess a double-byte encoding
 // from half a character at a sample boundary. Cap work independently of IO.
-fn rank(bytes: &[u8]) -> ([Codec; 4], bool) {
+fn rank(bytes: &[u8]) -> ([Codec; LEGACY.len()], bool) {
     let mut ranked = LEGACY;
     const WINDOW: usize = 64 * 1024;
-    let mut votes = [0u32; 4];
+    let mut votes = [0u32; LEGACY.len()];
     let mut windows = 0;
     for offset in [
         0,
@@ -347,6 +353,7 @@ mod tests {
             (Codec::Central, "Příští vlak"),
             (Codec::Cyrillic, "Станция"),
             (Codec::Western, "Café — 5 €"),
+            (Codec::Latin9, "Café 5 € Œ"),
             (Codec::Japanese, "東京"),
         ] {
             let bytes = codec.encode(text).unwrap();

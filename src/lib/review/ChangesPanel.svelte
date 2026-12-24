@@ -1,15 +1,46 @@
 <script lang="ts">
-  import { formatTime } from '../timeline/timeline';
+  import { formatTime, parseTime } from '../timeline/timeline';
   import type { ReviewSession } from './review-session.svelte';
+  import CopyChange from './CopyChange.svelte';
   import CommentThreads from './CommentThreads.svelte';
   import { interfaceText } from '../i18n/interface.svelte';
   import { signedDelta, checkKey } from './presentation';
   import KindChip from './KindChip.svelte';
+  import TimingDiagram from './TimingDiagram.svelte';
   import ChangeDetail from './ChangeDetail.svelte';
   let {
     review,
     frameRate = null,
   }: { review: ReviewSession; frameRate?: number | null } = $props();
+  let aligned = $state.raw<Awaited<
+    ReturnType<ReviewSession['referenceRows']>
+  > | null>(null);
+  let failed = $state(false);
+  $effect(() => {
+    aligned = null;
+    failed = false;
+    const translation = review.translation;
+    const page = review.page;
+    if (
+      !translation ||
+      !review.showReference ||
+      review.loadingPage ||
+      !page?.rows.length
+    )
+      return;
+    let active = true;
+    void review.referenceRows(page, translation.epoch).then(
+      (rows) => {
+        if (active) aligned = rows;
+      },
+      () => {
+        if (active) failed = true;
+      },
+    );
+    return () => {
+      active = false;
+    };
+  });
   let showDrafts = $state(false);
   // Clearing the last character must not collapse the list above the editor.
   function discardDraft(target: string) {
@@ -29,6 +60,7 @@
     '',
     'text',
     'timing',
+    'text_and_timing',
     'added',
     'removed',
     'split',
@@ -39,7 +71,7 @@
     'ignore_line_breaks',
     'ignore_whitespace',
   ] as const;
-  function filterName(value: NonNullable<ReviewSession['filter']> | '') {
+  function filterName(value: Extract<ReviewSession['filter'], string> | '') {
     return !value
       ? t('all')
       : value === 'split'
@@ -55,6 +87,47 @@
       categories: list.format(notice.categories.map((category) => t(category))),
     });
   });
+  type Scope = NonNullable<ReviewSession['scope']>;
+  const selection = $derived<Scope>(
+    review.scope ?? {
+      kinds: typeof review.filter === 'string' ? [review.filter] : [],
+      startMs: null,
+      endMs: null,
+      keepDiscussed: false,
+      keepLocal: false,
+    },
+  );
+  let picking = $state(false);
+  let anchor = $state<number | null>(null);
+  let start = $state('');
+  let end = $state('');
+  let invalid = $state(false);
+  $effect(() => {
+    const a = selection.startMs,
+      b = selection.endMs;
+    start = a == null ? '' : formatTime(a);
+    end = b == null ? '' : formatTime(b);
+    anchor = null;
+    picking = false;
+    invalid = false;
+  });
+  function update(patch: Partial<Scope>) {
+    review.setFilter({ ...selection, ...patch });
+  }
+  function applyRange() {
+    try {
+      const startMs = start.trim() ? parseTime(start.trim()) : null;
+      const endMs = end.trim() ? parseTime(end.trim()) : null;
+      if ((startMs ?? 0) >= (endMs ?? Infinity)) {
+        invalid = true;
+        return;
+      }
+      update({ startMs, endMs });
+    } catch {
+      invalid = true;
+    }
+  }
+  const width = $derived(review.summary?.overview.width_ms ?? 0);
   const buckets = $derived(review.summary?.overview.buckets ?? []);
   const maximum = $derived(Math.max(1, ...buckets.map((b) => b.total)));
   const colours = ['added', 'removed', 'group', 'text', 'style', 'timing'];
@@ -97,6 +170,19 @@
           >
         {/if}
       </p>
+      {#if review.translation?.reference}
+        <label
+          ><input
+            type="checkbox"
+            checked={review.showReference}
+            onchange={(e) =>
+              void review.setDisplay('reference', e.currentTarget.checked)}
+          />{t('showReference', {
+            offset: signedDelta(review.translation.reference.offsetMs),
+          })}</label
+        >
+        {#if failed}<p role="alert">{t('referenceFailure')}</p>{/if}
+      {/if}
       {#if buckets.length}<div class="spark" aria-label={t('timeline')}>
           {#each buckets as bucket, i (i)}
             <button
@@ -105,9 +191,25 @@
                 count: bucket.total,
                 time: formatTime(i * (review.summary?.overview.width_ms ?? 0)),
               })}
-              disabled={bucket.first == null}
+              disabled={!picking && bucket.first == null}
+              class:marked={anchor === i ||
+                ((selection.startMs != null || selection.endMs != null) &&
+                  i * width < (selection.endMs ?? Infinity) &&
+                  (i + 1) * width > (selection.startMs ?? 0))}
               style:height={`${(100 * bucket.total) / maximum}%`}
               onclick={() => {
+                if (picking) {
+                  if (anchor === null) anchor = i;
+                  else
+                    update({
+                      startMs: Math.min(anchor, i) * width,
+                      endMs: Math.min(
+                        (Math.max(anchor, i) + 1) * width,
+                        parseTime('9999:59:59.999'),
+                      ),
+                    });
+                  return;
+                }
                 const row = review.summary?.rows.find(
                   (r) => r.index === bucket.first,
                 );
@@ -130,14 +232,47 @@
       {#if review.options}{@const options = review.options}
         <details>
           <summary>{t('options')}</summary>
+          <button onclick={() => void review.sceneChanges(false)}
+            >{t(review.sceneCount ? 'replaceScenes' : 'loadScenes')}</button
+          >
+          {#if review.sceneCount}
+            <button onclick={() => void review.sceneChanges(true)}
+              >{t('detachScenes')}</button
+            >
+            <p>{t('sceneInfo', { total: review.sceneCount })}</p>
+          {/if}
           <p>
             {t('statistics', {
+              original: s.original_cues,
               text: percent.format(s.text_percent ?? 0),
               timing: percent.format(s.timing_percent ?? 0),
               total: percent.format(s.total_percent ?? 0),
               added: s.added_cues,
             })}
           </p>
+          {#if s.including_additions}
+            {@const inclusive = s.including_additions}
+            {@const ratio = (count: number, value: number | null) =>
+              `${count}/${inclusive.denominator} (${percent.format(value ?? 0)} %)`}
+            <p>
+              {t('includingAdditions', {
+                text: ratio(inclusive.text_cues, inclusive.text_percent),
+                timing: ratio(inclusive.timing_cues, inclusive.timing_percent),
+                total: ratio(inclusive.changed_cues, inclusive.total_percent),
+              })}
+            </p>
+          {/if}
+          <button
+            disabled={options.tolerance_ms === 0 &&
+              flags.every((key) => !options[key])}
+            onclick={() =>
+              void review.setOptions({
+                tolerance_ms: 0,
+                ignore_whitespace: false,
+                ignore_line_breaks: false,
+                ignore_tags: false,
+              })}>{t('strict')}</button
+          >
           <label
             >{t('tolerance')}
             <input
@@ -201,26 +336,129 @@
           aria-label={label}
           data-count={counts[value]}
           style:--swatch={value
-            ? `var(--kind-${value === 'split' ? 'group' : value})`
+            ? `var(--kind-${value === 'split' ? 'group' : value === 'text_and_timing' ? 'text' : value})`
             : undefined}
           aria-pressed={!review.threadFilter && (review.filter ?? '') === value}
-          onclick={() => {
-            review.threadFilter = null;
-            review.offset = 0;
-            review.filter = value || null;
-          }}
+          onclick={() => review.setFilter(value || null)}
           >{#if value}<i class="swatch"></i>{/if}{label}</button
         >{/each}
       {#each ['open', 'commented'] as const as f (f)}<button
           aria-pressed={review.threadFilter === f}
-          onclick={() => {
-            review.threadFilter = f;
-            review.offset = 0;
-            review.filter = null;
-          }}>{t(f === 'open' ? 'threads' : 'commented')}</button
+          onclick={() => review.setFilter(null, f)}
+          >{t(f === 'open' ? 'threads' : 'commented')}</button
         >{/each}
     </nav>
   </div>
+  {#if review.attached}
+    <details class="display-options">
+      <summary>{text.t('settings:reviewDisplay')}</summary>
+      <div>
+        {#each ['inline', 'highlight', 'identifiers', 'characters', 'speed'] as const as name (name)}
+          <label
+            ><input
+              type="checkbox"
+              checked={review.display[name]}
+              onchange={(e) =>
+                void review.setDisplay(name, e.currentTarget.checked)}
+            />{t(name)}</label
+          >
+        {/each}
+      </div>
+    </details>
+    {#if review.displayStatus === 'displayFailed'}<p role="alert">
+        {t('displayFailed')}
+      </p>
+    {:else if review.displayStatus}<span class="save-display" role="status"
+        >{t(review.displayStatus)}</span
+      >{/if}
+    <details class="scope filter-options">
+      <summary
+        >{t('combine')}
+        {#if review.scope}
+          · {selection.kinds.map(filterName).join(' + ') || t('all')}
+          {#if selection.startMs !== null || selection.endMs !== null}
+            · {selection.startMs === null ? '…' : formatTime(selection.startMs)} –
+            {selection.endMs === null ? '…' : formatTime(selection.endMs)}{/if}
+          {#if selection.keepDiscussed}
+            · {t('keepDiscussed')}{/if}
+          {#if selection.keepLocal}
+            · {t('keepLocal')}{/if}
+          {#if !review.loadingPage && review.bulkPage?.filter === review.filter}
+            · {t('matches', { count: review.bulkPage.matched })}{/if}
+        {/if}
+      </summary>
+      <div>
+        {#each filters as value (value)}
+          {#if value}
+            <label
+              ><input
+                type="checkbox"
+                checked={selection.kinds.includes(value)}
+                onchange={(e) =>
+                  update({
+                    kinds: e.currentTarget.checked
+                      ? [...selection.kinds, value]
+                      : selection.kinds.filter((k) => k !== value),
+                  })}
+              />{filterName(value)}</label
+            >
+          {/if}
+        {/each}
+      </div>
+      <div>
+        <label
+          ><input
+            type="checkbox"
+            checked={selection.keepDiscussed}
+            onchange={(e) => update({ keepDiscussed: e.currentTarget.checked })}
+          />{t('keepDiscussed')}</label
+        >
+        <label
+          ><input
+            type="checkbox"
+            checked={selection.keepLocal}
+            onchange={(e) => update({ keepLocal: e.currentTarget.checked })}
+          />{t('keepLocal')}</label
+        >
+      </div>
+      <div>
+        <button
+          aria-pressed={picking}
+          onclick={() => {
+            picking = !picking;
+            anchor = null;
+          }}
+          >{t(
+            picking
+              ? anchor === null
+                ? 'firstBucket'
+                : 'lastBucket'
+              : 'pickRange',
+          )}</button
+        >
+        <label
+          >{t('rangeStart')}<input
+            placeholder="00:00:00.000"
+            bind:value={start}
+          /></label
+        >
+        <label
+          >{t('rangeEnd')}<input
+            placeholder="00:00:00.000"
+            bind:value={end}
+          /></label
+        >
+        <button onclick={applyRange}>{t('applyRange')}</button>
+        <button onclick={() => update({ startMs: null, endMs: null })}
+          >{t('clearRange')}</button
+        >
+        <button onclick={() => review.setFilter(null)}
+          >{t('resetFilters')}</button
+        >
+      </div>
+      {#if invalid}<p role="alert">{t('invalidRange')}</p>{/if}
+    </details>
+  {/if}
   {#if review.attached && showDrafts}
     <section class="unsent" aria-label={t('drafts')}>
       <p>
@@ -240,7 +478,9 @@
   {#each review.page?.rows ?? [] as change, index (review.rowId(change))}{@const block =
       review.page?.blocks?.find((b) => b.row === index)}
     {@const summary = review.rowSummary(change)}
+    {@const context = review.page?.contextRows?.includes(index)}
     <article class:selected={review.activeRowId === review.rowId(change)}>
+      {#if context}<strong>{t('contextOnly')}</strong>{/if}
       {#if block}{@const threadCount =
           review.page?.discussion?.blockCounts[block.block.first]}
         <div class="block-card">
@@ -278,7 +518,7 @@
           >
           <button
             title={review.revertDisabledReason}
-            disabled={!review.canRevert}
+            disabled={!review.canRevert || review.loadingPage}
             onclick={() => void review.revertBlock(block.block.first)}
             >{t('revertBlock')}</button
           >
@@ -291,11 +531,11 @@
             aria-label={t('select', { kind: kind(`kind_${change.kind}`) })}
             onclick={() => void review.select(change)}
           >
-            <span
-              >#{(change.revised[0] ?? change.original[0])!.source_index +
-                1}</span
-            >
-            <KindChip kind={change.kind} />
+            {#if review.display.identifiers}<span
+                >#{(change.revised[0] ?? change.original[0])!.source_index +
+                  1}</span
+              >
+            {/if}<KindChip kind={change.kind} />
           </button>
           {#if summary && change.kind !== 'unchanged'}<label
               ><input
@@ -306,14 +546,34 @@
               />
               {t('checked')}</label
             >{/if}
-          {#if change.kind !== 'unchanged'}<button
+          {#if !context && change.kind !== 'unchanged'}<button
               class="revert"
               title={review.revertDisabledReason}
-              disabled={!review.canRevert}
+              disabled={!review.canRevert || review.loadingPage}
               onclick={() => void review.revert(change)}>{t('revert')}</button
             >{/if}
         </div>
         <ChangeDetail {change} {review} />
+        <TimingDiagram {change} cuts={review.page?.sceneWindows?.[index]} />
+        {#if review.showReference && review.translation && aligned?.[index]}
+          <div class="reference">
+            <strong>{t('reference')}</strong>
+            {#each aligned[index] ?? [] as line (line.number)}
+              <div dir="auto">#{line.number} · {line.text}</div>
+            {:else}
+              <div>{t('noReference')}</div>
+            {/each}
+          </div>
+        {/if}
+        <CopyChange
+          {review}
+          {change}
+          reference={!!(
+            review.showReference &&
+            review.translation &&
+            aligned?.[index]?.length
+          )}
+        />
         <CommentThreads {review} {change} />
       {/if}
     </article>{/each}
@@ -340,7 +600,7 @@
       title={review.revertDisabledReason}
       disabled={!review.canRevertPage}
       onclick={() => void review.revert(null)}
-      >{review.bulkPage?.filter
+      >{typeof review.bulkPage?.filter === 'string'
         ? t('revertFiltered', {
             count: review.bulkPage.matched,
             filter: filterName(review.bulkPage.filter),
@@ -391,6 +651,52 @@
 </section>
 
 <style>
+  .scope,
+  .display-options {
+    margin: 4px 8px;
+    font-size: 12px;
+  }
+  .scope summary,
+  .display-options summary {
+    cursor: pointer;
+  }
+  .scope div,
+  .display-options div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    margin-block: 6px;
+  }
+  .scope label,
+  .display-options label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .scope input:not([type]) {
+    width: 14ch;
+    font-variant-numeric: tabular-nums;
+  }
+  .spark button.marked {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .spark:has(button:enabled) button {
+    min-height: 3px;
+  }
+  .save-display {
+    font-size: 11px;
+    margin-inline: 8px;
+    color: var(--text-muted);
+  }
+  .reference {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    border-inline-start: 2px solid var(--line-strong);
+    margin-block: 0.5em;
+    padding-inline: 0.6em;
+  }
   section[data-comment-pane] {
     container: changes / size;
     overflow-wrap: anywhere;

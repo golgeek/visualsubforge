@@ -1,11 +1,17 @@
 //! Deterministic, bounded subtitle comparison. Immutable captures only; no IO.
 mod alignment;
 mod overview;
+mod quote;
 pub use overview::{Overview, kind_index, overview};
+pub use quote::quote;
+mod reference;
+pub use reference::{ReferenceContext, ReferenceLine};
 mod rendering;
 pub use rendering::{RenderingCategory, RenderingNotice, compare_sources, rendering_notice};
 mod report;
 pub(crate) use report::{change_ids, timecode};
+mod scenes;
+pub use scenes::{MAX_SCENE_BYTES, SceneCuts, SceneWindow};
 mod words;
 use crate::{Result, quality::metrics, subtitle_markup::Projection};
 pub use report::{ExtraSections, ReportOptions, escape_html, html};
@@ -88,6 +94,8 @@ pub enum Kind {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct CueSnapshot {
     pub source_index: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub srt_label: Option<String>,
     #[cfg_attr(feature = "specta", specta(type = u32))]
     pub cue_id: u64,
     #[cfg_attr(feature = "specta", specta(type = u32))]
@@ -99,6 +107,10 @@ pub struct CueSnapshot {
     pub style: Option<String>,
     pub actor: Option<String>,
     pub characters: u32,
+    #[serde(default)]
+    pub line_lengths: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed_band: Option<metrics::Rating>,
     pub cps: metrics::Rate,
     pub reading_speed: metrics::Rate,
 }
@@ -152,6 +164,52 @@ pub struct Statistics {
     pub text_percent: f64,
     pub timing_percent: f64,
     pub total_percent: f64,
+    /// Absent when the two populations are identical or reading older JSON.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub including_additions: Option<InclusiveStatistics>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+pub struct InclusiveStatistics {
+    pub denominator: u32,
+    pub text_cues: u32,
+    pub timing_cues: u32,
+    pub changed_cues: u32,
+    pub text_percent: f64,
+    pub timing_percent: f64,
+    pub total_percent: f64,
+}
+
+impl Statistics {
+    fn finish(&mut self) {
+        let percent = |count: u32, total: u32| {
+            if total == 0 {
+                0.0
+            } else {
+                100.0 * f64::from(count) / f64::from(total)
+            }
+        };
+        self.text_percent = percent(self.text_cues, self.original_cues);
+        self.timing_percent = percent(self.timing_cues, self.original_cues);
+        self.total_percent = percent(self.changed_cues, self.original_cues);
+        let added = self.added_cues;
+        if added > 0 {
+            let denominator = self.original_cues + added;
+            let text_cues = self.text_cues + added;
+            let timing_cues = self.timing_cues + added;
+            let changed_cues = self.changed_cues + added;
+            self.including_additions = Some(InclusiveStatistics {
+                denominator,
+                text_cues,
+                timing_cues,
+                changed_cues,
+                text_percent: percent(text_cues, denominator),
+                timing_percent: percent(timing_cues, denominator),
+                total_percent: percent(changed_cues, denominator),
+            });
+        }
+    }
 }
 /// Half-open range in Comparison.changes, including unchanged rows in the indexing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -280,13 +338,14 @@ fn snapshots(
             checkpoint().map_err(crate::quality::Error::Invalid)
         })
         .map_err(|e| e.to_string())?;
-        let (cps, reading_speed, _) = metrics::rates(
+        let (cps, reading_speed, speed_band) = metrics::rates(
             metrics.count,
             cue.end().get() - cue.start().get(),
             metrics.empty,
         );
         result.push(CueSnapshot {
             source_index: index as u32,
+            srt_label: None,
             cue_id: cue.id().0,
             start_ms: cue.start().get(),
             end_ms: cue.end().get(),
@@ -298,6 +357,8 @@ fn snapshots(
                 .map(str::to_owned),
             actor: cue.metadata().and_then(|m| m.actor()).map(str::to_owned),
             characters: metrics.count,
+            line_lengths: metrics.lines,
+            speed_band,
             cps,
             reading_speed,
         });
@@ -505,12 +566,7 @@ pub fn compare(
             style_changed,
         });
     }
-    if statistics.original_cues > 0 {
-        let denominator = f64::from(statistics.original_cues);
-        statistics.text_percent = 100.0 * f64::from(statistics.text_cues) / denominator;
-        statistics.timing_percent = 100.0 * f64::from(statistics.timing_cues) / denominator;
-        statistics.total_percent = 100.0 * f64::from(statistics.changed_cues) / denominator;
-    }
+    statistics.finish();
     Ok(Comparison {
         schema_version: 2,
         rendering_notice: (original_format != revised_format)

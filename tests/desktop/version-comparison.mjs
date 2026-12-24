@@ -10,7 +10,14 @@ import { prepareRemovals, reviewRemovals } from './review-removals.mjs';
 import { time } from './timing-fixtures.mjs';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdir, writeFile, readFile, open, mkdtemp } from 'node:fs/promises';
+import {
+  mkdir,
+  writeFile,
+  readFile,
+  open,
+  mkdtemp,
+  utimes,
+} from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { resolve, join } from 'node:path';
@@ -20,6 +27,11 @@ import { installEditorInput, commitCue } from './editor-input.mjs';
 const { values } = parseArgs({
   options: {
     binary: { type: 'string' },
+    scenes: { type: 'boolean', default: false },
+    context: { type: 'boolean', default: false },
+    legacy: { type: 'boolean', default: false },
+    detection: { type: 'boolean', default: false },
+    clipboard: { type: 'boolean', default: false },
     packages: { type: 'boolean', default: false },
     removals: { type: 'string' },
     'keyboard-undo': { type: 'boolean', default: false },
@@ -27,10 +39,14 @@ const { values } = parseArgs({
     hold: { type: 'boolean', default: false },
   },
 });
-assert(
-  values.binary,
-  '--binary must name an isolated desktop-e2e release build',
-);
+assert(values.binary, '--binary must name an isolated desktop-e2e build');
+if (values.clipboard)
+  assert(
+    values.detection &&
+      process.platform === 'linux' &&
+      process.env.GDK_BACKEND === 'x11',
+    '--clipboard requires --detection on an isolated Linux X11 display',
+  );
 const binary = resolve(values.binary);
 await mkdir(values.root ?? 'test-results', { recursive: true });
 const root = await mkdtemp(
@@ -129,7 +145,7 @@ const choices = [
   { kind: 'saveSubtitles', path: extracted },
   { kind: 'saveSubtitles', path: reviewed },
 ];
-for (const pair of ['chorus', 'ad-break']) {
+for (const pair of ['chorus', 'ad-break', 'short-rewrite']) {
   for (const [side, kind] of [
     ['original', 'reviewOriginal'],
     ['revised', 'reviewRevised'],
@@ -142,6 +158,105 @@ for (const pair of ['chorus', 'ad-break']) {
     await writeFile(path, await readFile(fixture));
     choices.push({ kind, path });
   }
+}
+if (values.detection) {
+  assert(!values.packages && values.removals === undefined);
+  const extra = '\n2\n00:00:03,000 --> 00:00:04,000\nHello world\n';
+  const before = join(root, 'short-rewrite-original.srt');
+  const after = join(root, 'short-rewrite-revised.srt');
+  await writeFile(original, (await readFile(before, 'utf8')) + extra);
+  await writeFile(
+    revised,
+    (await readFile(after, 'utf8')).replace(/^42/, '87') +
+      extra.replace('03,000', '03,001').replace('Hello world', 'Hello  world'),
+  );
+  choices.splice(
+    0,
+    choices.length,
+    { kind: 'reviewOriginal', path: original },
+    { kind: 'reviewRevised', path: revised },
+    { kind: 'project', path: project },
+  );
+}
+if (values.scenes) {
+  assert(
+    !values.context &&
+      !values.legacy &&
+      !values.detection &&
+      !values.packages &&
+      values.removals === undefined,
+  );
+  const a = '1\n00:00:01,000 --> 00:00:02,000\nTest\n';
+  await writeFile(original, a);
+  await writeFile(revised, a.replaceAll(',000', ',150'));
+  const cuts = join(root, 'episode.scenechange');
+  await writeFile(cuts, '\ufeff00:00:01.100\n', 'utf16le');
+  const other = join(root, 'replacement.scenechange');
+  await writeFile(other, '00:00:02.050\n');
+  choices.splice(
+    0,
+    choices.length,
+    { kind: 'reviewOriginal', path: original },
+    { kind: 'reviewRevised', path: revised },
+    { kind: 'reviewScenes', path: cuts },
+    { kind: 'comparisonReport', path: report },
+    { kind: 'reviewScenes', path: other },
+  );
+}
+const third = join(root, 'translation.srt');
+if (values.context) {
+  assert(
+    !values.legacy &&
+      !values.detection &&
+      !values.packages &&
+      values.removals === undefined,
+  );
+  const source = '1\n00:00:01,000 --> 00:00:03,000\nSecret <b>bonjour</b>\n';
+  await writeFile(third, source);
+  await writeFile(copy, source.replace('bonjour', 'replacement'));
+  choices.splice(
+    0,
+    choices.length,
+    { kind: 'reviewOriginal', path: original },
+    { kind: 'reviewRevised', path: revised },
+    { kind: 'subtitles', path: third },
+    { kind: 'project', path: project },
+    { kind: 'comparisonReport', path: report },
+    { kind: 'subtitles', path: copy },
+  );
+}
+const corrected = join(root, 'corrected.srt');
+const unicode = join(root, 'unicode.srt');
+const legacyBytes = (amount, euro) =>
+  Buffer.from(
+    `1\n00:00:01,000 --> 00:00:04,000\nCafé ${amount}${euro}\n`,
+    'latin1',
+  );
+if (values.legacy) {
+  assert(
+    !values.detection && !values.packages && values.removals === undefined,
+  );
+  await writeFile(original, legacyBytes(10, '\xa4'));
+  await writeFile(copy, legacyBytes(20, '\xa4'));
+  await writeFile(revised, legacyBytes(10, '\x80'));
+  await writeFile(corrected, legacyBytes(10, '\xa4'));
+  await writeFile(unicode, '1\n00:00:01,000 --> 00:00:04,000\nCafé 10€\n');
+  // Force the order dialog even on filesystems with coarse timestamps.
+  await utimes(unicode, 1000000000, 1000000000);
+  choices.splice(
+    0,
+    choices.length,
+    { kind: 'subtitles', path: corrected },
+    { kind: 'reviewOriginal', path: corrected },
+    { kind: 'reviewRevised', path: unicode },
+    { kind: 'reviewOriginal', path: corrected },
+    { kind: 'reviewRevised', path: unicode },
+    { kind: 'reviewOriginal', path: original },
+    { kind: 'reviewRevised', path: revised },
+    { kind: 'project', path: project },
+    { kind: 'reviewOriginal', path: copy },
+    { kind: 'reviewOriginal', path: copy },
+  );
 }
 const removalCount =
   values.removals === undefined ? null : Number(values.removals);
@@ -165,19 +280,21 @@ await once(server, 'listening');
 const port = server.address().port;
 await new Promise((r) => server.close(r));
 const log = await open(join(root, 'application.log'), 'wx');
-const app = spawn(binary, [], {
-  env: {
-    ...process.env,
-    VSF_E2E_ROOT: root,
-    VSF_E2E_CHOICES: JSON.stringify(
-      values.packages
-        ? packageChoices(root, original, copy, video, project, report)
-        : choices,
-    ),
-    TAURI_WEBDRIVER_PORT: String(port),
-  },
-  stdio: ['ignore', log.fd, log.fd],
-});
+const launch = () =>
+  spawn(binary, [], {
+    env: {
+      ...process.env,
+      VSF_E2E_ROOT: root,
+      VSF_E2E_CHOICES: JSON.stringify(
+        values.packages
+          ? packageChoices(root, original, copy, video, project, report)
+          : choices,
+      ),
+      TAURI_WEBDRIVER_PORT: String(port),
+    },
+    stdio: ['ignore', log.fd, log.fd],
+  });
+let app = launch();
 let browser;
 const receipt = {
   binary,
@@ -185,7 +302,7 @@ const receipt = {
   steps: [],
   status: 'running',
   scope:
-    'Real release WebView/Rust/files; supplied chooser results and DOM input. Generated media only.',
+    'Real desktop WebView/Rust/files; supplied chooser results and DOM input. Generated media only.',
 };
 const save = () =>
   writeFile(
@@ -279,7 +396,7 @@ async function record(step) {
   await save();
   console.log(step);
 }
-try {
+async function connect() {
   await until('driver', async () => {
     try {
       return (await (await fetch(`http://127.0.0.1:${port}/status`)).json())
@@ -311,6 +428,9 @@ try {
   );
   await installEditorInput(browser);
   await ready();
+}
+try {
+  await connect();
   if (removalCount !== null) {
     await reviewRemovals({
       browser,
@@ -321,6 +441,14 @@ try {
       record,
       count: removalCount,
     });
+  } else if (values.scenes) {
+    await scenesWorkflow();
+  } else if (values.context) {
+    await contextWorkflow();
+  } else if (values.legacy) {
+    await legacyWorkflow();
+  } else if (values.detection) {
+    await detectionWorkflow();
   } else {
     await startReviewWorkflow();
   }
@@ -333,25 +461,33 @@ try {
     );
     await delay(120000);
   }
-  const exited = () => app.exitCode !== null || app.signalCode !== null;
-  try {
-    await menu('quit');
+  await quit();
+  if (values.clipboard) {
+    await browser.deleteSession().catch(() => {});
+    app = launch();
+    await connect();
+    await menu('compareFiles');
     await until(
-      'quit decision or app exit',
-      async () =>
-        exited() ||
-        browser.execute(() => !!document.querySelector('dialog[open]')),
+      'review after process restart',
+      async () => (await status()).review?.path === original,
     );
-    if (!exited()) await click('Discard changes');
-  } catch (error) {
-    // A confirmed quit may close the embedded driver before its WebDriver
-    // response reaches the test. Accept it only if the owned process exits.
-    await until('quit after driver disconnected', exited, 3000).catch(() => {
-      throw error;
-    });
+    await until('saved presentation after restart', () =>
+      browser.execute(() => {
+        const panel = document.querySelector('section[aria-label="Changes"]');
+        const inline = panel?.querySelector('article .inline-diff');
+        return (
+          inline?.textContent.includes('[−Hello]') &&
+          inline.textContent.includes('[+Bye]') &&
+          !panel.querySelector('article .identifier')
+        );
+      }),
+    );
+    assert.equal((await compared()).statistics.changes, 1);
+    await record(
+      'A new desktop process restores inline review without highlighting or identifiers and uses fresh comparison settings',
+    );
+    await quit();
   }
-  await until('owned app exited', exited);
-  assert.equal(app.exitCode, 0);
   receipt.exitCode = app.exitCode;
   receipt.status = 'passed';
   await save();
@@ -493,7 +629,8 @@ async function comparisonWorkflows() {
         header.bottom <= original.getBoundingClientRect().bottom + 1 &&
         original
           .querySelector('.compare .columns')
-          ?.innerText.includes('Revised')
+          ?.innerText.toLowerCase()
+          .includes('revised')
       );
     }),
   );
@@ -842,4 +979,493 @@ async function comparisonWorkflows() {
   await record(
     'One +30 s ad-break block on the revised timeline; Revert Block cleared all four changes and one Undo restored it',
   );
+  await openPair('short-rewrite');
+  await checkShortRewrite(panel);
+}
+
+async function scenesWorkflow() {
+  await menu('compareFiles');
+  await until(
+    'attached original',
+    async () => (await status()).review?.path === original,
+  );
+  const before = await compared();
+  const panel = browser.$('section[aria-label="Changes"]');
+  await (await panel.$('.overview summary')).click();
+  await click('Load scene cuts…');
+  await until(
+    'scene cut',
+    async () => (await compared()).sceneWindows?.[0]?.markers[0]?.ms === 1100,
+  );
+  await ready();
+  await (await panel.$('article details summary')).click();
+  const contains = (label) =>
+    until(label, async () => (await panel.getText()).includes(label));
+  await contains('00:00:01,100 · original only');
+  await contains('In +150 ms');
+  await click('Export Comparison Report…');
+  await until('report disclosure', () =>
+    browser.$('button=Export anyway').isExisting(),
+  );
+  await browser.$('dialog[open] input[maxlength]').setValue('Reviewer');
+  await click('Export anyway');
+  await until('cut in report', async () =>
+    (await readFile(report, 'utf8').catch(() => '')).includes(
+      'Cut 00:00:01.100 · original only',
+    ),
+  );
+  await ready();
+  await click('Replace scene cuts…');
+  await contains('00:00:02,050 · revised only');
+  await ready();
+  await click('Detach scene cuts');
+  await contains('No scene cuts in this interval');
+  const after = await compared();
+  assert.deepEqual(after.rows, before.rows);
+  assert.deepEqual(after.statistics, before.statistics);
+  await record(
+    'Loaded UTF-16 scene cuts, exported the original-only cut, replaced and detached without changing review rows',
+  );
+}
+
+async function contextWorkflow() {
+  const panel = async () => {
+    if (
+      !(await browser
+        .$('section[aria-label="Translation reference"]')
+        .isExisting())
+    )
+      await menu('translationReference');
+    await until('Translation Reference', () =>
+      browser.$('section[aria-label="Translation reference"]').isExisting(),
+    );
+    await ready();
+  };
+  const show = async (label) => {
+    if (!(await browser.$('section[aria-label="Changes"]').isExisting()))
+      await browser.execute(() =>
+        [...document.querySelectorAll('button')]
+          .find((b) => b.textContent.trim().startsWith('compared with'))
+          ?.click(),
+      );
+    await until('reference text ' + label, () =>
+      browser.execute(
+        (label) =>
+          document
+            .querySelector('section[aria-label="Changes"] article .reference')
+            ?.textContent.includes(label),
+        label,
+      ),
+    );
+  };
+  await menu('compareFiles');
+  await until(
+    'original ready',
+    async () => (await status()).review?.path === original,
+  );
+  const before = await compared();
+  await panel();
+  await click('Attach reference…');
+  await until(
+    'attached source',
+    async () => (await status()).translation?.reference?.path === third,
+  );
+  await ready();
+  await show('bonjour');
+  await menu('saveProject');
+  await submitCreateProject(browser, project);
+  await until(
+    'project saved',
+    async () => !(await status()).translation?.dirty,
+  );
+  const saved = await status();
+  await menu('openProject');
+  await until('both references reopened', async () => {
+    const s = await status();
+    return (
+      s.generation !== saved.generation &&
+      s.translation?.reference?.path === third &&
+      s.review?.path === original
+    );
+  });
+  await ready();
+  await show('bonjour');
+  await record(
+    'Translation reference and comparison original coexist through project reopen',
+  );
+  await click('Export Comparison Report…');
+  await until('report disclosure', () =>
+    browser.$('button=Export anyway').isExisting(),
+  );
+  await browser.execute(() =>
+    [...document.querySelectorAll('dialog[open] label')]
+      .find((l) => l.textContent.includes('Include matching translation'))
+      ?.querySelector('input')
+      .click(),
+  );
+  await browser.$('dialog[open] input[maxlength]').setValue('Reviewer');
+  await click('Export anyway');
+  await until('context report', async () =>
+    (await readFile(report, 'utf8').catch(() => '')).includes(
+      'Secret &lt;b&gt;bonjour&lt;/b&gt;',
+    ),
+  );
+  await ready();
+  await panel();
+  await click('Options');
+  await click('Replace reference…');
+  await until(
+    'source replaced',
+    async () => (await status()).translation?.reference?.path === copy,
+  );
+  await ready();
+  await show('replacement');
+  await panel();
+  await click('Options');
+  await click('Detach reference');
+  await until('detached', async () => !(await status()).translation?.reference);
+  const after = await compared();
+  assert.deepEqual(after.statistics, before.statistics);
+  assert.deepEqual(
+    after.rows.map((row) => row.key),
+    before.rows.map((row) => row.key),
+  );
+  assert.equal((await status()).review.path, original);
+  await record(
+    'Opt-in HTML escapes source text. Replacement and detachment leave row keys and counts intact',
+  );
+}
+
+async function legacyWorkflow() {
+  async function choose(side, codec, sample, cancel = false) {
+    const selector =
+      'dialog[open] select[aria-label="Check ' + side + ' encoding"]';
+    await until(side + ' encoding choice', () =>
+      browser.execute(
+        (selector, codec) => {
+          const input = document.querySelector(selector);
+          if (!input) return false;
+          input.value = codec;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          return true;
+        },
+        selector,
+        codec,
+      ),
+    );
+    await until('preview ' + sample, () =>
+      browser.execute(
+        (text) =>
+          document
+            .querySelector('dialog[open] pre')
+            ?.textContent.includes(text),
+        sample,
+      ),
+    );
+    await (
+      await browser
+        .$('dialog[open]')
+        .$('button=' + (cancel ? 'Cancel' : 'Use this encoding'))
+    ).click();
+  }
+  async function discardReview() {
+    await until('discard previous review', () =>
+      browser.$('dialog[open]').$('button=Discard changes').isExisting(),
+    );
+    await click('Discard changes');
+  }
+  await menu('openSubtitles');
+  await until('legacy guess', async () => (await status()).path === corrected);
+  assert.equal((await status()).cues[0].text, 'Café 10¤');
+  await browser.$('.editorfooter .codec').click();
+  const latin9 = browser.$('dialog[open] input[value="iso-8859-15"]');
+  await latin9.waitForExist();
+  await latin9.click();
+  await browser.$('dialog[open] button.primary').click();
+  await until(
+    'corrected reading',
+    async () => (await status()).cues[0].text === 'Café 10€',
+  );
+  for (const swap of [true, false]) {
+    const generation = (await status()).generation;
+    await menu('compareFiles');
+    await until('choose comparison order', () =>
+      browser.$('dialog[open]').$('button=Swap').isExisting(),
+    );
+    await click(swap ? 'Swap' : 'Keep');
+    if (!swap) await discardReview();
+    await until('confirmed encoding follows its file', async () => {
+      const current = await status();
+      return (
+        current.generation !== generation &&
+        current.path === (swap ? corrected : unicode) &&
+        current.review?.path === (swap ? unicode : corrected)
+      );
+    });
+    assert.equal((await status()).cues[0].text, 'Café 10€');
+    assert.equal((await compared()).statistics.changes, 0);
+  }
+  assert.deepEqual(await readFile(corrected), legacyBytes(10, '\xa4'));
+  await record(
+    'Reopened Latin-9 matches UTF-8 after both Swap and Keep without another encoding prompt',
+  );
+  await menu('compareFiles');
+  await choose('original', 'iso-8859-15', 'Café 10€');
+  await choose('revised', 'windows-1252', 'Café 10€');
+  await discardReview();
+  await until(
+    'attached original',
+    async () => (await status()).review?.path === original,
+  );
+  assert.equal((await compared()).statistics.changes, 0);
+  const before = await status();
+  assert.equal(before.decoding.codec, 'windows-1252');
+  await menu('saveProject');
+  await submitCreateProject(browser, project);
+  await until('saved project', async () => !(await status()).review?.dirty);
+  await menu('openProject');
+  await until('reopened legacy project', async () => {
+    const current = await status();
+    return (
+      current.generation !== before.generation &&
+      current.review?.path === original
+    );
+  });
+  assert.equal((await compared()).statistics.changes, 0);
+  const reopened = await status();
+  assert.equal(reopened.decoding.codec, before.decoding.codec);
+  await record(
+    'Independent Latin-9 and Windows-1252 choices compare equal through project reopen',
+  );
+  await menu('compareOriginal');
+  await choose('original', 'iso-8859-15', 'Café 20€', true);
+  await ready();
+  assert.deepEqual((await status()).review, reopened.review);
+  await menu('compareOriginal');
+  await choose('original', 'iso-8859-15', 'Café 20€');
+  await until(
+    'attached other original',
+    async () => (await status()).review?.path === copy,
+  );
+  assert.deepEqual(
+    (await compared()).rows.map((row) => row.kind),
+    ['text'],
+  );
+  assert.deepEqual((await status()).cues, reopened.cues);
+  assert.deepEqual(await readFile(original), legacyBytes(10, '\xa4'));
+  assert.deepEqual(await readFile(revised), legacyBytes(10, '\x80'));
+  await record(
+    'Cancel preserves review. Compare with Original changes only the reference and finds one edit',
+  );
+}
+
+async function detectionWorkflow() {
+  await menu('compareFiles');
+  await until(
+    'both files opened',
+    async () => (await status()).review?.path === original,
+  );
+  const panel = browser.$('section[aria-label="Changes"]');
+  assert.equal((await compared()).statistics.changes, 1);
+  await until(
+    'original and revised SRT labels and reading allowance',
+    async () => {
+      const card = await panel.$('article');
+      const ids = await card.$$('.identifier').map((label) => label.getText());
+      return (
+        ids.join(',') === '#42,#87' &&
+        (await card.getText()).includes('Insufficient reading time')
+      );
+    },
+  );
+  await record(
+    'Review shows original #42, revised #87 and insufficient reading time for a 400 ms rewrite',
+  );
+  if (values.clipboard) {
+    await click('Copy change');
+    await until(
+      'clipboard acknowledgment',
+      async () =>
+        (await panel.$('.copy-change [role="status"]').getText()) === 'Copied',
+    );
+    assert.equal(
+      execFileSync('xclip', ['-selection', 'clipboard', '-out'], {
+        encoding: 'utf8',
+        timeout: 5000,
+      }),
+      'Original\n#42  00:00:01.000 → 00:00:01.400\nHello\n\nRevised\n#87  00:00:01.150 → 00:00:01.550\nBye\n\nIn +150 ms · Out +150 ms',
+    );
+    await record(
+      'Independent X11 clipboard reader received the exact plain-text change',
+    );
+  }
+  await checkShortRewrite(panel);
+  const before = await status();
+  await (await panel.$('.overview summary')).click();
+  await click('Use strict comparison');
+  await until(
+    'strict settings applied',
+    async () => (await status()).review?.options?.tolerance_ms === 0,
+  );
+  const after = await status();
+  assert.equal(after.revision, before.revision);
+  assert.deepEqual(after.cues, before.cues);
+  assert.deepEqual(after.review.options, {
+    tolerance_ms: 0,
+    ignore_tags: false,
+    ignore_whitespace: false,
+    ignore_line_breaks: false,
+  });
+  assert.deepEqual(
+    (await compared()).rows.map((row) => row.kind),
+    ['text_and_timing', 'text_and_timing'],
+  );
+  await (await panel.$('nav').$('button=Text and timing')).click();
+  await (await panel.$('.scope summary')).click();
+  await (
+    await panel.$('.scope label:first-of-type input[placeholder]')
+  ).setValue('00:00:03.000');
+  await click('Apply range');
+  await until(
+    'one combined edit in range',
+    async () =>
+      (await panel.$$('article')).length === 1 &&
+      (await panel.$('.scope summary').getText()).includes(
+        'Matches for revert · 1',
+      ),
+  );
+  await click('Revert 1 Change');
+  await until(
+    'range reverted',
+    async () => (await compared()).statistics.changes === 1,
+  );
+  const partial = await status();
+  assert.deepEqual(partial.cues[0], after.cues[0]);
+  assert.equal(partial.cues[1].text, 'Hello world');
+  await click('Undo');
+  await until(
+    'range undo',
+    async () => (await compared()).statistics.changes === 2,
+  );
+  assert.deepEqual((await status()).cues, after.cues);
+  await click('Reset filters');
+  await until(
+    'both rows visible',
+    async () => (await panel.$$('article')).length === 2,
+  );
+  await record(
+    'Combined-only range reverts just the second edit, Undo restores both cues and reset shows both rows',
+  );
+  await menu('saveProject');
+  await submitCreateProject(browser, project);
+  await until(
+    'saved strict project',
+    async () => !(await status()).review?.dirty,
+  );
+  const persisted = JSON.parse(await readFile(project, 'utf8'));
+  assert.deepEqual(persisted.review.options, after.review.options);
+  await menu('openProject');
+  await until('reopened strict project', async () => {
+    const current = await status();
+    return (
+      current.generation !== after.generation &&
+      current.review?.path === original
+    );
+  });
+  assert.deepEqual((await status()).review.options, after.review.options);
+  assert.equal((await compared()).statistics.changes, 2);
+  if (values.clipboard) {
+    if (!(await panel.isExisting()))
+      await browser.execute(() =>
+        [...document.querySelectorAll('button')]
+          .find((b) => b.textContent.trim().startsWith('compared with'))
+          ?.click(),
+      );
+    await until('display controls', () =>
+      browser.$('.display-options').isExisting(),
+    );
+    const baseline = await status();
+    const rows = (await compared()).rows;
+    await browser.execute(() => {
+      const options = document.querySelector('.display-options');
+      options.open = true;
+      for (const field of Array.from(options.querySelectorAll('input')).slice(
+        0,
+        3,
+      ))
+        field.click();
+    });
+    await until('saved display', async () => {
+      const display = (await invoke('preferences_get')).reviewDisplay;
+      return display.inline && !display.highlight && !display.identifiers;
+    });
+    const updated = await status();
+    assert.deepEqual(updated.cues, baseline.cues);
+    assert.deepEqual(updated.review, baseline.review);
+    assert.equal(updated.revision, baseline.revision);
+    assert.equal(updated.canUndo, baseline.canUndo);
+    assert.deepEqual((await compared()).rows, rows);
+    await record(
+      'Display toggles preserve all keys, metrics, review state, undo and cues',
+    );
+  }
+  await record(
+    'Strict review exposes a one-tick and doubled-space edit without changing cues and survives project reopen',
+  );
+}
+
+async function checkShortRewrite(panel) {
+  for (const filter of ['Text', 'Timing']) {
+    await (await panel.$('nav').$('button=' + filter)).click();
+    await until(filter + ' finds one rewritten cue', async () => {
+      const rows = await panel.$$('article');
+      return (
+        rows.length === 1 &&
+        (await rows[0].getText()).match(/\+0\.150 s/g)?.length === 2
+      );
+    });
+  }
+  await (await panel.$('article button.select')).click();
+  await until('rewrite selected', () =>
+    browser.execute(() =>
+      document
+        .querySelector('[aria-label="Original"]')
+        ?.innerText.includes('Hello'),
+    ),
+  );
+  await (await panel.$('article button.revert')).click();
+  await until(
+    'rewrite reverted',
+    async () => (await compared()).statistics.changes === 0,
+  );
+  await click('Undo');
+  await until(
+    'rewrite restored',
+    async () => (await compared()).rows[0]?.kind === 'text_and_timing',
+  );
+  await record(
+    'Short rewrite found by Text and Timing, selected, reverted and restored by Undo',
+  );
+}
+
+async function quit() {
+  const exited = () => app.exitCode !== null || app.signalCode !== null;
+  try {
+    await menu('quit');
+    await until(
+      'quit decision or app exit',
+      async () =>
+        exited() ||
+        browser.execute(() => !!document.querySelector('dialog[open]')),
+    );
+    if (!exited()) await click('Discard changes');
+  } catch (error) {
+    // A confirmed quit may close the embedded driver before its WebDriver
+    // response reaches the test. Accept it only if the owned process exits.
+    await until('quit after driver disconnected', exited, 3000).catch(() => {
+      throw error;
+    });
+  }
+  await until('owned app exited', exited);
+  assert.equal(app.exitCode, 0);
 }

@@ -74,6 +74,12 @@ export async function exchangeRoundTrip({
   await press('Comment', editor);
   await fill(editor + ' form input', 'Ana');
   await fill(editor + ' form textarea', '<script> Check this change');
+  // A short window can put the editor below the workspace fold. Reveal
+  // the pane as a reviewer would after opening the composer. Leave the
+  // inner scroll position and Post hit target to the app.
+  await browser.execute((selector) => {
+    document.querySelector(selector)?.scrollIntoView({ block: 'end' });
+  }, editor);
   await until('cue editor Post hit target', () =>
     browser.execute(() => {
       const post = document.querySelector(
@@ -199,9 +205,11 @@ export async function exchangeRoundTrip({
     'thread detached',
     async () => (await compared()).discussion.detached.length === 1,
   );
-  await press('Reply', panel);
-  await fill(panel + ' form textarea', 'Restoring this line');
-  await press('Post', panel);
+  // Rust may finish reanchoring before the old card leaves the WebView.
+  const detached = panel + ' [aria-label="Detached"]';
+  await press('Reply', detached);
+  await fill(detached + ' form textarea', 'Restoring this line');
+  await press('Post', detached);
   await until('author reply', () =>
     browser.execute(() =>
       document
@@ -209,7 +217,7 @@ export async function exchangeRoundTrip({
         ?.innerText.includes('Restoring this line'),
     ),
   );
-  await press('Resolve', panel + ' [aria-label="Detached"]');
+  await press('Resolve', detached);
   await until('resolved', async () => (await compared()).discussion.open === 0);
   await record(
     'Author opened an untitled review, saved separately, changed the name in Settings, reverted during playback, then replied and resolved in Detached',

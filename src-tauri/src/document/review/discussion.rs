@@ -191,7 +191,7 @@ impl Store {
         discussion.threads.sort_by(|a, b| a.id.cmp(&b.id));
         discussion.validate()?;
         let anchors_changed = !discussion.same_anchors(&self.loaded_mut()?.review.discussion);
-        self.advance_discussion(key, anchors_changed)?;
+        self.advance_review_context(key, anchors_changed)?;
         let context = &mut self.loaded_mut()?.review;
         context.discussion = discussion;
         context.reference.dirty = true;
@@ -200,12 +200,14 @@ impl Store {
 }
 /// The worker's indices are valid only for its matching revision and review epoch.
 pub(super) struct ThreadIndex {
+    pub(super) local: BTreeSet<usize>,
     attached: BTreeMap<usize, Vec<usize>>,
     pub(super) detached: Vec<usize>,
 }
 impl ThreadIndex {
     pub(super) fn new(positions: Vec<Option<usize>>) -> Self {
         let mut index = Self {
+            local: BTreeSet::new(),
             attached: BTreeMap::new(),
             detached: Vec::new(),
         };

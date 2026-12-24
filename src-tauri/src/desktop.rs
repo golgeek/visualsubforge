@@ -483,6 +483,7 @@ pub enum FileChoice {
     Plugin,
     PluginFolder,
     SaveSubtitles,
+    ReviewScenes,
     ReviewOriginal,
     ReviewRevised,
     ReviewPackage,
@@ -705,6 +706,9 @@ pub async fn choose_file(
             FileChoice::ComparisonReport => {
                 dialog.add_filter(filter, &["html"]).blocking_save_file()
             }
+            FileChoice::ReviewScenes => dialog
+                .add_filter(filter, &["scenechange"])
+                .blocking_pick_file(),
             FileChoice::ReviewOriginal | FileChoice::ReviewRevised | FileChoice::Subtitles => {
                 dialog
                     .add_filter(filter, &["srt", "ass", "ssa", "vtt"])

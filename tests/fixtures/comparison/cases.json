@@ -55,6 +55,17 @@
     }
   },
   {
+    "name": "short-rewrite",
+    "extension": "srt",
+    "kinds": ["text_and_timing"],
+    "options": {
+      "tolerance_ms": 1,
+      "ignore_tags": false,
+      "ignore_line_breaks": false,
+      "ignore_whitespace": true
+    }
+  },
+  {
     "name": "insert",
     "extension": "srt",
     "kinds": ["unchanged", "added"],

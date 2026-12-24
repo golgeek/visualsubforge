@@ -567,9 +567,24 @@ body:has(#f-removed:not(:checked)) .change.k-removed,
 body:has(#f-split:not(:checked)) .change.k-split,
 body:has(#f-style:not(:checked)) .change.k-style,
 body:has(#f-unchanged:not(:checked)) .change.k-unchanged,
-body:has(#f-open:checked) .change:not(.has-open),
-body:has(#f-open:checked) .shift:not(:has(.has-open)) {
+body:has(#f-both:checked) .change:not(.k-text.k-timing),
+body:has(#f-both:checked) .shift {
   display: none;
+}
+@media screen {
+  /* Combined-only replaces the inclusive kind switches. Discussion pins
+     survive kind filters but still respect the open-thread restriction. */
+  body:has(#f-both:checked) .change.k-text.k-timing,
+  body:has(#f-keep:checked) .change:has(.threads) {
+    display: grid !important;
+  }
+  body:has(#f-keep:checked) .shift:has(.threads) {
+    display: block !important;
+  }
+  body:has(#f-open:checked) #changes .change:not(.has-open),
+  body:has(#f-open:checked) #changes .shift:not(:has(.has-open)) {
+    display: none !important;
+  }
 }
 
 /* ---- Change rows ---- */
@@ -685,9 +700,16 @@ body:has(#f-open:checked) .shift:not(:has(.has-open)) {
 .cue + .cue {
   margin-top: 4px;
 }
+.cue-details,
+.cn {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .cn {
   font: 500 11px var(--font-mono);
-  color: var(--faint);
   padding-top: 3px;
   flex: none;
   min-width: 24px;
@@ -715,6 +737,16 @@ ins {
   color: var(--ins-fg);
   text-decoration: none;
   font-weight: 600;
+}
+body:has(#f-plain:checked) .change :is(del, ins) {
+  color: inherit;
+  background: transparent;
+  text-decoration: none;
+  padding: 0;
+  font-weight: inherit;
+}
+body:has(#f-plain:checked) .change .br {
+  display: none;
 }
 .br {
   font-family: var(--font-mono);
@@ -1122,4 +1154,34 @@ footer p {
   .tc {
     white-space: nowrap;
   }
+}
+
+.intervals {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.intervals summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.intervals .track {
+  position: relative;
+  height: 12px;
+  margin: 4px 2px 8px;
+  background: var(--raised);
+}
+.intervals .track i,
+.intervals .track b {
+  position: absolute;
+  inset-block: 0;
+  min-width: 1px;
+  background: var(--k-style);
+}
+.intervals .track b {
+  inset-block: -2px;
+  border-left: 2px solid var(--text);
+  box-shadow: -1px 0 var(--panel);
 }
