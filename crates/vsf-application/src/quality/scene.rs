@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use subtitle_core::Milliseconds;
 
 /// Adapters round actual timestamps to nearest ms (ties upward), then deduplicate.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Scenes {
     NoMedia,
     Unavailable,

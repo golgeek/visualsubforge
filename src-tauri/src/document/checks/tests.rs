@@ -370,15 +370,15 @@ fn finding_pages_preserve_valid_projection_cursors() {
     for count in [0_u32, 1, 100, 101, 150, 199, 200, 201, 20_000, 50_000] {
         let mut query = request(&docs);
         query.selected = None;
-        let mut store = docs.0.lock().unwrap();
-        let report = store.checks.report.as_mut().unwrap();
-        report.data.findings = (0..count)
+        let store = docs.0.lock().unwrap();
+        let mut report = store.checks.report.as_ref().unwrap().data.report().clone();
+        report.findings = (0..count)
             .map(|i| engine::Finding {
                 cue_index: i,
                 ..sample.clone()
             })
             .collect();
-        report.index = ReportIndex::build(&report.data, || Ok(())).unwrap();
+        let index = ReportIndex::build(&report, || Ok(())).unwrap();
         let last_aligned = count.saturating_sub(1) / 200 * 200;
         let last_projection = if count <= 100 {
             0
@@ -395,13 +395,14 @@ fn finding_pages_preserve_valid_projection_cursors() {
         ] {
             query.offset = offset;
             query.limit = limit;
-            let view = project_view(
-                &store.checks,
+            let mut view = project_view(
+                &Checks::default(),
                 store.quality_key().unwrap(),
                 store.quality.context().profile,
                 &query,
             )
             .unwrap();
+            index.project(&report, &query, &mut view);
             assert_eq!(view.offset, expected, "count={count}, offset={offset}");
             let indexes: Vec<_> = view.findings.iter().map(|f| f.cue_index).collect();
             assert_eq!(
@@ -677,10 +678,10 @@ fn rule_counts_deduplicate_cues_and_related_findings_on_the_worker() {
         let filtered = docs.quality_read(request).unwrap();
         assert_eq!(count.cues, filtered.filtered_cues);
     }
-    let mut store = docs.0.lock().unwrap();
-    let report = &mut store.checks.report.as_mut().unwrap().data;
+    let store = docs.0.lock().unwrap();
+    let mut report = store.checks.report.as_ref().unwrap().data.report().clone();
     report.findings.extend(view.findings.iter().cloned());
-    let doubled = ReportIndex::build(report, || Ok(())).unwrap();
+    let doubled = ReportIndex::build(&report, || Ok(())).unwrap();
     assert_eq!(
         doubled
             .rule_counts
@@ -692,7 +693,7 @@ fn rule_counts_deduplicate_cues_and_related_findings_on_the_worker() {
             .map(|c| (c.rule, c.cues))
             .collect::<Vec<_>>()
     );
-    assert!(ReportIndex::build(report, || Err("cancelled".into())).is_err());
+    assert!(ReportIndex::build(&report, || Err("cancelled".into())).is_err());
 }
 
 #[test]
@@ -789,8 +790,8 @@ fn recent_summary_uses_only_current_completed_checks_of_saved_content() {
 fn index_reports_missing_primary_and_related_cue_ids() {
     let docs = fixture();
     ready(&docs);
-    let mut store = docs.0.lock().unwrap();
-    let report = &mut store.checks.report.as_mut().unwrap().data;
+    let store = docs.0.lock().unwrap();
+    let mut report = store.checks.report.as_ref().unwrap().data.report().clone();
     for related in [true, false] {
         let finding = &mut report.findings[0];
         if related {
@@ -798,7 +799,7 @@ fn index_reports_missing_primary_and_related_cue_ids() {
         } else {
             finding.cue_id = "9000".into();
         }
-        let error = ReportIndex::build(report, || Ok(()))
+        let error = ReportIndex::build(&report, || Ok(()))
             .err()
             .expect("missing ID");
         assert!(error.contains("9000"));
@@ -1180,4 +1181,68 @@ fn rejected_format_draft_reports_the_commit_error() {
         assert_eq!(accepted.revision, 0);
         assert!(view.draft.is_none());
     }
+}
+
+#[test]
+fn rapid_text_revisions_and_history_publish_only_complete_matching_indexes() {
+    let docs = fixture();
+    let apply = |action| {
+        let version = request(&docs);
+        docs.apply(action, version.generation.get(), version.revision.get())
+            .unwrap()
+    };
+    // Remove the fixture overlap so the text-only fast path applies.
+    apply(Action::Edit {
+        cue_id: 3,
+        start_ms: 2500,
+        end_ms: 4000,
+        text: "Third".into(),
+    });
+    let edit = |text: &str| {
+        apply(Action::Edit {
+            cue_id: 1,
+            start_ms: 1000,
+            end_ms: 2000,
+            text: text.into(),
+        })
+    };
+    let verify = || {
+        let view = ready(&docs);
+        let store = docs.0.lock().unwrap();
+        assert_eq!(view.key, store.quality_key().unwrap());
+        let full = engine::evaluate(
+            store.loaded.as_ref().unwrap().editor.document(),
+            &store.quality.context().profile,
+            |_, _| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(store.checks.report.as_ref().unwrap().data.report(), &full);
+        let index = ReportIndex::build(&full, || Ok(())).unwrap();
+        let actual = serde_json::to_value(&view).unwrap();
+        drop(store);
+        let mut rebuilt = view;
+        index.project(&full, &request(&docs), &mut rebuilt);
+        assert!(rebuilt.issue_index.is_some());
+        assert_eq!(actual, serde_json::to_value(rebuilt).unwrap());
+    };
+    verify();
+    let stale = request(&docs);
+    edit("Short");
+    assert!(docs.quality_read(stale).is_err());
+    verify();
+    edit("Small");
+    verify();
+    apply(Action::Undo);
+    verify();
+    apply(Action::Redo);
+    verify();
+    edit("First quick change");
+    let checking = docs.quality_read(request(&docs)).unwrap();
+    assert_eq!(checking.phase, Phase::Checking);
+    assert!(checking.issue_index.is_none());
+    docs.quality_cancel(checking.id.get()).unwrap();
+    edit("Another quick change");
+    edit("Final");
+    docs.quality_cancel(checking.id.get()).unwrap();
+    verify();
 }

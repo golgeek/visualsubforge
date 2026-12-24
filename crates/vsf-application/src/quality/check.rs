@@ -1,6 +1,8 @@
 //! Bounded deterministic checks over an immutable accepted document.
+mod live;
 use super::{Error, MAX_CUES, MAX_FINDINGS, Profile, Result, metrics};
 use crate::language::LanguageCache;
+pub use live::LiveReport;
 use metrics::{Rate, Rating, TextMetrics};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -118,7 +120,7 @@ pub fn evaluate_with_scenes<'a>(
     scenes: &super::scene::Scenes,
     checkpoint: impl FnMut(usize, usize) -> Result<()>,
 ) -> Result<Report> {
-    evaluate_report(document, profile.into(), scenes, None, checkpoint)
+    evaluate_report(document, profile.into(), scenes, None, None, checkpoint)
 }
 
 /// Only complete cue entries enter the worker-owned cache. A cancelled scan
@@ -130,7 +132,7 @@ pub fn evaluate_cached(
     cache: &mut LanguageCache,
     checkpoint: impl FnMut(usize, usize) -> Result<()>,
 ) -> Result<Report> {
-    let report = evaluate_report(document, context, scenes, Some(cache), checkpoint)?;
+    let report = evaluate_report(document, context, scenes, Some(cache), None, checkpoint)?;
     cache.finish_scan();
     Ok(report)
 }
@@ -140,6 +142,7 @@ fn evaluate_report(
     context: super::Evaluation<'_>,
     scenes: &super::scene::Scenes,
     cache: Option<&mut LanguageCache>,
+    mut steps: Option<&mut Vec<live::Step>>,
     mut checkpoint: impl FnMut(usize, usize) -> Result<()>,
 ) -> Result<Report> {
     let profile = context.profile;
@@ -258,20 +261,10 @@ fn evaluate_report(
             next_cue_id: next[i].map(|j| cues[j].id().0.to_string()),
             gap_ms: next[i].map(|j| (cues[j].start().get() as i64 - cue.end().get() as i64) as f64),
         };
-        if text.uncertain {
-            report.complete = false;
-            let mut advisory = finding(
-                &row,
-                Rule::TextCoverage,
-                None,
-                Expectation::ReviewText,
-                "The visible count is uncertain. Check the markup and line lengths manually.",
-            );
-            advisory.severity = Severity::Advisory;
-            report.findings.push(advisory);
-        }
-        check_cue(&row, text, profile, &mut report.findings);
+        report.complete &= !text.uncertain;
+        text_findings(&row, text, profile, &mut report.findings);
         windows.check(&row, &mut report.findings);
+        let before = language.coverage.clone();
         let check = || checkpoint(i, total);
         if let Some(cache) = cache.as_deref_mut() {
             cache.check(
@@ -285,6 +278,9 @@ fn evaluate_report(
         } else {
             language.check(cue, i, context.format, &mut report.findings, check)?;
         }
+        if let Some(steps) = &mut steps {
+            steps.push(live::Step::new(&before, &language));
+        }
         if profile.rules.gaps {
             if let Some(prior) = overlaps[i] {
                 report.findings.push(Finding {
@@ -297,20 +293,7 @@ fn evaluate_report(
                     language: None,
                 });
             }
-            if let Some(gap) = row.gap_ms
-                && gap >= 0.0
-                && gap < f64::from(profile.timing.cue_gap_ms)
-            {
-                let mut finding = finding(
-                    &row,
-                    Rule::Gap,
-                    Some(gap),
-                    Expectation::MinimumMs(profile.timing.cue_gap_ms),
-                    "Gap to the next chronological cue is below the profile minimum.",
-                );
-                finding.related_cue_id.clone_from(&row.next_cue_id);
-                report.findings.push(finding);
-            }
+            check_gap(&row, profile, &mut report.findings);
         }
         if report.findings.len() > MAX_FINDINGS {
             return Err(Error::Limit(
@@ -323,12 +306,7 @@ fn evaluate_report(
     report.complete &=
         report.language_coverage.skipped_cues == 0 && report.language_coverage.skipped_words == 0;
     report.findings.sort_by_key(|f| f.cue_index);
-    let affected: HashSet<&str> = report
-        .findings
-        .iter()
-        .flat_map(|f| std::iter::once(f.cue_id.as_str()).chain(f.related_cue_id.as_deref()))
-        .collect();
-    report.affected_cues = affected.len() as u32;
+    report.affected_cues = affected_cues(&report);
     checkpoint(total, total)?;
     Ok(report)
 }
@@ -400,6 +378,47 @@ fn finding(
         expectation: Some(expectation),
         explanation: explanation.into(),
         language: None,
+    }
+}
+
+fn affected_cues(report: &Report) -> u32 {
+    let affected: HashSet<&str> = report
+        .findings
+        .iter()
+        .flat_map(|f| std::iter::once(f.cue_id.as_str()).chain(f.related_cue_id.as_deref()))
+        .collect();
+    affected.len() as u32
+}
+
+fn text_findings(row: &CueMetrics, text: &TextMetrics, profile: &Profile, out: &mut Vec<Finding>) {
+    if text.uncertain {
+        let mut advisory = finding(
+            row,
+            Rule::TextCoverage,
+            None,
+            Expectation::ReviewText,
+            "The visible count is uncertain. Check the markup and line lengths manually.",
+        );
+        advisory.severity = Severity::Advisory;
+        out.push(advisory);
+    }
+    check_cue(row, text, profile, out);
+}
+
+fn check_gap(row: &CueMetrics, profile: &Profile, out: &mut Vec<Finding>) {
+    if let Some(gap) = row.gap_ms
+        && gap >= 0.0
+        && gap < f64::from(profile.timing.cue_gap_ms)
+    {
+        let mut finding = finding(
+            row,
+            Rule::Gap,
+            Some(gap),
+            Expectation::MinimumMs(profile.timing.cue_gap_ms),
+            "Gap to the next chronological cue is below the profile minimum.",
+        );
+        finding.related_cue_id.clone_from(&row.next_cue_id);
+        out.push(finding);
     }
 }
 

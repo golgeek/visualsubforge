@@ -119,3 +119,86 @@ test('a commit reads immediately and waits for the worker silently while draft i
     u.activity.dispose();
   });
 });
+
+test('late and incomplete quality replies cannot publish a new revision', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/quality-checking/lifecycle.ts');
+  const result = await page.evaluate(async () => {
+    const sessionModule = '/src/lib/quality/quality-session.svelte.ts';
+    const sampleModule = '/tests/frontend/ipc-contract-samples.ts';
+    const {
+      QualitySession,
+    }: typeof import('../../src/lib/quality/quality-session.svelte') =
+      await import(sessionModule);
+    const { qualityView }: typeof import('./ipc-contract-samples') =
+      await import(sampleModule);
+    let release = () => {};
+    const session = new QualitySession({
+      cancelQuality: async () => {},
+      readQuality: async (request) => {
+        if (request.revision === 2)
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+        return {
+          ...qualityView,
+          phase: 'ready',
+          id: request.revision,
+          reportId: request.revision,
+          key: {
+            ...qualityView.key,
+            generation: 1,
+            revision: request.revision,
+          },
+          issueIndex:
+            request.revision === 4
+              ? null
+              : { advisories: [], violations: [String(request.revision)] },
+        };
+      },
+    });
+    const configure = (revision: number) =>
+      session.configure({
+        session: 0,
+        enabled: true,
+        generation: 1,
+        revision,
+        context: 'test',
+        selected: 1,
+        metricsOffset: 0,
+        metricsLimit: 0,
+        indexIssues: true,
+        draft: null,
+      });
+    const marked = () =>
+      (
+        performance
+          .getEntriesByName('quality-index-complete')
+          .at(-1) as PerformanceMark
+      ).detail.revision;
+    configure(1);
+    await session.poll();
+    configure(2);
+    const stale = session.poll();
+    configure(3);
+    configure(4);
+    release();
+    await stale;
+    const afterLate = marked();
+    await session.poll();
+    const afterMissing = marked();
+    configure(5);
+    await session.poll();
+    const accepted = marked();
+    const ids = [...session.issues.keys()];
+    session.dispose();
+    return { afterLate, afterMissing, accepted, ids };
+  });
+  expect(result).toEqual({
+    afterLate: 1,
+    afterMissing: 1,
+    accepted: 5,
+    ids: ['5'],
+  });
+});
