@@ -687,7 +687,8 @@ The workflow selects the private library only for this test executable.
 As in the Linux package check, a separate silent client keeps the virtual
 sink running. The latency logs must show five consecutive observations with
 actual and configured latency at or below 100 ms before the editor starts.
-Only the editor stream is captured. This excludes cold sink startup.
+Only the editor stream is captured. The monitor requests 4 ms blocks for the
+15 ms attacks. This excludes cold sink startup.
 
 To generate the same controls locally, install FFmpeg with libx264, libass
 and drawtext, Pillow, NumPy and a Japanese font. Use a fresh output directory.
@@ -740,7 +741,9 @@ Inspect the `station-linux-<commit>-<attempt>` artifact within 14 days.
   See [#470](https://github.com/golgeek/visualsubforge/issues/470) for hardware checks.
 - The separate `--native-audio` check exercises legacy A/B behavior. At EOF,
   seeking alone must leave the range cleared. The test explicitly arms it
-  again before measuring re-entry and media replacement.
+  again before measuring re-entry and media replacement. After Clear the last
+  audio timestamp can precede EOF. Require the run to drain and match the last
+  second of the replacement file against the captured audio on both channels.
 
 Record results and link evidence on [#453](https://github.com/golgeek/visualsubforge/issues/453).
 Review screenshots before claiming correct rendering. Physical scaling, human

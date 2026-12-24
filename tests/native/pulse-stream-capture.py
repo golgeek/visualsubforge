@@ -54,10 +54,14 @@ def capture(pid, duration, path):
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
+    # Keep the station observer's block interval shorter than the 15 ms
+    # attack. A 20 ms monitor block can straddle the entire seek transient.
+    latency_ms = 4 if os.environ.get("VSF_STATION_XVFB") == "1" else 20
+    metadata["requested_latency_ms"] = latency_ms
     with path.open("xb") as output, tempfile.TemporaryFile() as log:
         recorder = subprocess.Popen([
             "parec", "--raw", "--format=float32le", "--rate=48000", "--channels=2",
-            "--latency-msec=20", "--client-name=VSF isolated test capture",
+            f"--latency-msec={latency_ms}", "--client-name=VSF isolated test capture",
             "--device=" + str(monitor), "--monitor-stream=" + str(stream["index"]),
         ], stdout=subprocess.PIPE, stderr=log)
         try:

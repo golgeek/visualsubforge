@@ -404,49 +404,55 @@ export async function nativeAudioWorkflow({
     await seek(1.013);
     await act({ kind: 'pause', paused: false });
     const looping = await hold(1.5);
-    await act({ kind: 'clearLoop' });
-    const cleared = await hold(4.5);
-    const settled = cleared.filter((m) => m.observationElapsedSeconds > 0.5);
-    const live = settled.filter((m) => !m.paused);
-    const missing = live.filter((m) => m.positionSeconds === null).length;
-    const backward = Math.max(
-      0,
-      ...live
-        .slice(1)
-        .map((m, i) =>
-          live[i].positionSeconds === null || m.positionSeconds === null
-            ? 0
-            : live[i].positionSeconds - m.positionSeconds,
-        ),
-    );
-    report.observations.push({
-      name: 'linux-loop-clear-clock',
-      scope:
-        'Sampled editor clock and EOF only; no clear-boundary PCM capture.',
-      looping,
-      cleared,
-      maxBackwardSeconds: backward,
-      missingClockSamples: missing,
-      toleranceSeconds: 1 / 48000,
+    await capture('audio-cleared', replacement, 'tail', async () => {
+      await act({ kind: 'clearLoop' });
+      const cleared = await hold(4.5);
+      const settled = cleared.filter((m) => m.observationElapsedSeconds > 0.5);
+      const live = settled.filter((m) => !m.paused);
+      const missing = live.filter((m) => m.positionSeconds === null).length;
+      const backward = Math.max(
+        0,
+        ...live
+          .slice(1)
+          .map((m, i) =>
+            live[i].positionSeconds === null || m.positionSeconds === null
+              ? 0
+              : live[i].positionSeconds - m.positionSeconds,
+          ),
+      );
+      report.observations.push({
+        name: 'linux-loop-clear-clock',
+        scope:
+          'Sampled editor clock and EOF only; final second checked separately against the replacement source.',
+        looping,
+        cleared,
+        maxBackwardSeconds: backward,
+        missingClockSamples: missing,
+        toleranceSeconds: 1 / 48000,
+      });
+      await save();
+      assert.ok(
+        live.length >= 10,
+        'Clear did not retain enough live clock samples.',
+      );
+      assert.equal(missing, 0, 'Clear lost the live queued-audio clock.');
+      assert.ok(
+        live.every((m) => m.queuedAudioClock && !m.seeking),
+        'Clear clock observations are not settled queued-audio observations.',
+      );
+      assert.ok(
+        backward <= 1 / 48000,
+        `Cleared editor clock moved backwards by ${backward} seconds.`,
+      );
+      // A queued audio PTS can stop short even after EOF. Require the drained
+      // run transition and independently verify the captured end of the file.
+      const last = cleared.at(-1);
+      assert.ok(
+        last.paused && !last.loopActive && last.runState === 'idle',
+        'Cleared editor playback did not drain.',
+      );
+      return cleared;
     });
-    await save();
-    assert.ok(
-      live.length >= 10,
-      'Clear did not retain enough live clock samples.',
-    );
-    assert.equal(missing, 0, 'Clear lost the live queued-audio clock.');
-    assert.ok(
-      live.every((m) => m.queuedAudioClock && !m.seeking),
-      'Clear clock observations are not settled queued-audio observations.',
-    );
-    assert.ok(
-      backward <= 1 / 48000,
-      `Cleared editor clock moved backwards by ${backward} seconds.`,
-    );
-    assert.ok(
-      cleared.at(-1).paused && cleared.at(-1).positionSeconds >= 4 - 1 / 48000,
-      'Cleared editor playback did not finish at EOF.',
-    );
   }
   await act({ kind: 'close' });
   await until('media fully closed', async () => !(await media()).loaded);

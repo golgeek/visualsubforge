@@ -7,6 +7,8 @@ on:
       - 'tests/desktop/station.mjs'
       - 'tests/desktop/native-audio.mjs'
       - 'tests/native/station/**'
+      - 'tests/native/pulse-stream-capture.py'
+      - 'tests/native/audio-editor-content*.py'
 permissions:
   contents: read
 jobs:
@@ -18,6 +20,10 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
       GDK_BACKEND: x11
       LIBGL_ALWAYS_SOFTWARE: '1'
+      # Keep software WebKit compositing off the native GL renderer's queue.
+      WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+      LP_NUM_THREADS: '2'
+      VSF_RENDER_TRACE: '1'
       VSF_STATION_XVFB: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

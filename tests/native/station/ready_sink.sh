@@ -3,7 +3,7 @@
 # clock running across media replacement. Only the editor PID is recorded.
 set -euo pipefail
 pacat --playback --raw --rate=48000 --channels=2 --format=s16le \
-  --device=station --latency-msec=160 --process-time-msec=20 \
+  --device=station --latency-msec=24 --process-time-msec=4 \
   --client-name='VSF diagnostic clock' < /dev/zero &
 clock=$!
 trap 'kill "$clock" || true; wait "$clock" || true' EXIT
