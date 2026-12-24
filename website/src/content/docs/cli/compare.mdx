@@ -8,6 +8,7 @@ action: compareFiles
 import Action from "../../../components/Action.astro";
 import Callout from "../../../components/Callout.astro";
 import CliExample from "../../../components/CliExample.astro";
+import Terminal from "../../../components/Terminal.astro";
 import CliHelp from "../../../components/CliHelp.astro";
 import { sitePath } from "../../../lib/paths";
 
@@ -31,9 +32,7 @@ By default the HTML report is readable on its own. Embedding the package include
 
 For example, compare two older SRT files with different code pages.
 
-```sh
-vsf compare original.srt revised.srt --original-encoding iso-8859-15 --revised-encoding windows-1252 --strict --json
-```
+<Terminal commands="vsf compare original.srt revised.srt --original-encoding iso-8859-15 --revised-encoding windows-1252 --strict --json" />
 
 <CliHelp command="compare" part="options" />
 
