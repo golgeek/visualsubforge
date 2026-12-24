@@ -119,6 +119,7 @@ export function filterCueRows(
   pinned: number | null = null,
 ): CueRow[] {
   const text = query.trim().toLowerCase();
+  if (!text && !issuesOnly) return cues.map((cue, index) => ({ cue, index }));
   const number = /^#(\d+)$/.exec(text);
   return cues.flatMap((cue, index) => {
     const matches =

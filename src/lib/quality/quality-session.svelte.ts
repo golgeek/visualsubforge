@@ -71,6 +71,7 @@ export class QualitySession {
     return this.retainedIndex !== null;
   }
   lastDraft = $state.raw<QualityView['draft']>(null);
+  private displayedIndex: QualityView['issueIndex'];
   private displayMap = new SvelteMap<string, IssueSeverity>();
   private indexedCues: readonly Cue[] = [];
   private inputCues: readonly Cue[] = [];
@@ -83,6 +84,7 @@ export class QualitySession {
       this.retainedIndex = { issues: this.issues, metrics: this.metrics };
   }
   private clearDisplay() {
+    this.displayedIndex = undefined;
     this.displayMap = new SvelteMap();
     this.indexedCues = [];
     this.editedIds = new Set();
@@ -330,7 +332,18 @@ export class QualitySession {
     if (request.metricsLimit)
       this.keepMetrics(request.metricsOffset, view.metrics);
     if (view.issueIndex) {
-      reconcileCueIssues(this.displayMap, view.issueIndex);
+      // Evidence can change without changing any severity. Compare the
+      // complete lists before allocating another map or touching reactive keys.
+      const prior = this.displayedIndex;
+      const same = (a: string[], b: string[]) =>
+        a.length === b.length && a.every((id, i) => id === b[i]);
+      if (
+        !prior ||
+        !same(prior.advisories, view.issueIndex.advisories) ||
+        !same(prior.violations, view.issueIndex.violations)
+      )
+        reconcileCueIssues(this.displayMap, view.issueIndex);
+      this.displayedIndex = view.issueIndex;
       this.issues = this.displayMap;
       this.indexedCues = this.inputCues;
       this.editedIds = new Set();

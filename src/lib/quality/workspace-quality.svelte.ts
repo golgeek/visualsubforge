@@ -38,25 +38,25 @@ export class WorkspaceQuality {
     private scenes: WorkspaceScenes,
   ) {
     subtitles.connectEditQuality(() => quality.prepareEdit());
-    $effect(() => {
+    // Consume a bundled report alongside the new document, before painting
+    // obsolete rows. Table layout is wired only after workspace startup.
+    $effect.pre(() => {
+      if (!this.workspace.ready) return;
+      const offsets = this.tableView.metricOffsets;
+      const metrics =
+        this.tableView.needsMetrics || this.preferences.showQualityMetrics;
       this.quality.configure(
         {
           session: this.media.status.session,
-          enabled: this.workspace.ready && this.subtitles.snapshot.loaded,
+          enabled: this.subtitles.snapshot.loaded,
           generation: this.subtitles.snapshot.generation,
           revision: this.subtitles.snapshot.revision,
           context: `${this.media.status.session}/${this.preferences.qualityContext}/${this.scenes.sceneState.qualityKey}`,
           selected: this.subtitles.selected,
           indexIssues: true,
-          metricsOffset: this.tableView.metricOffsets[0] ?? 0,
-          metricsLimit:
-            this.tableView.needsMetrics || this.preferences.showQualityMetrics
-              ? 200
-              : 0,
-          metricOffsets:
-            this.tableView.needsMetrics || this.preferences.showQualityMetrics
-              ? this.tableView.metricOffsets
-              : [],
+          metricsOffset: offsets[0] ?? 0,
+          metricsLimit: metrics ? 200 : 0,
+          metricOffsets: metrics ? offsets : [],
           draft: this.preferences.showQualityMetrics ? this.draft.value : null,
         },
         this.subtitles.snapshot.cues,
