@@ -560,7 +560,11 @@ fn compact_edit_plus_base_matches_status_and_undo_restores_both_cues() {
         )
         .unwrap();
     assert_eq!(edited.cues.len(), 1);
-    let mut wire = serde_json::to_value(DocumentReply::Edited { edited }).unwrap();
+    let mut wire = serde_json::to_value(DocumentReply::Edited {
+        edited,
+        quality: None,
+    })
+    .unwrap();
     let mut cues = serde_json::to_value(&before.cues).unwrap();
     cues[1] = wire["edited"]["cues"][0].take();
     wire["edited"]["cues"] = cues;

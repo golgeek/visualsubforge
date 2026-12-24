@@ -71,13 +71,13 @@ pub(crate) async fn timing_metric(
     .await
     .map_err(|e| e.to_string())?
 }
-#[derive(Deserialize, specta::Type)]
+#[derive(Clone, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum DraftChange {
     Clear,
     Update { value: Draft },
 }
-#[derive(Deserialize, specta::Type)]
+#[derive(Clone, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Request {
     pub session: crate::ipc_number::SafeU64,
@@ -234,6 +234,33 @@ pub(crate) enum Phase {
     Cancelled,
     Failed,
     Closed,
+}
+
+// Use the same admission and projection path as a normal read. Only wait
+// briefly for a warm worker, outside all locks. The frontend can wait for
+// the returned worker ID as usual if the scan takes longer.
+pub(crate) async fn read_after_edit(
+    app: tauri::AppHandle,
+    mut request: Request,
+) -> Option<Box<View>> {
+    request.restart = false;
+    request.after_worker = None;
+    request.draft = Some(DraftChange::Clear);
+    let admitted = quality_read(app.clone(), request.clone()).await.ok()?;
+    if admitted.phase == Phase::Checking {
+        request.after_worker = Some(admitted.id);
+        request.run = false;
+        request.draft = None;
+        if let Ok(Ok(view)) = tokio::time::timeout(
+            std::time::Duration::from_millis(25),
+            quality_read(app, request),
+        )
+        .await
+        {
+            return Some(Box::new(view));
+        }
+    }
+    Some(Box::new(admitted))
 }
 
 #[tauri::command]

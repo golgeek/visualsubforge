@@ -27,7 +27,9 @@ export const commands = {
     generation: number,
     revision: number,
     textSession: string | null,
-    compactEdit: boolean | null,
+    compactEdit: {
+      quality: visualsubforge_quality_check_Request | null;
+    } | null,
   ) =>
     __TAURI_INVOKE<visualsubforge_document_DocumentReply_Serialize>(
       'document_action',
@@ -2595,11 +2597,17 @@ export type visualsubforge_document_DocumentReply =
 
 export type visualsubforge_document_DocumentReply_Deserialize =
   | visualsubforge_document_Snapshot_Deserialize
-  | { edited: visualsubforge_document_Snapshot_Deserialize };
+  | {
+      edited: visualsubforge_document_Snapshot_Deserialize;
+      quality: visualsubforge_quality_check_View_Deserialize | null;
+    };
 
 export type visualsubforge_document_DocumentReply_Serialize =
   | visualsubforge_document_Snapshot_Serialize
-  | { edited: visualsubforge_document_Snapshot_Serialize };
+  | {
+      edited: visualsubforge_document_Snapshot_Serialize;
+      quality: visualsubforge_quality_check_View_Serialize | null;
+    };
 
 export type visualsubforge_quality_check_Draft = {
   cueId: number;
@@ -2616,6 +2624,10 @@ export type vsf_application_quality_profile_DurationRule = {
   enabled: boolean;
   minimumMs: number;
   maximumMs: number;
+};
+
+export type visualsubforge_document_EditProjection = {
+  quality: visualsubforge_quality_check_Request | null;
 };
 
 export type vsf_application_quality_timing_fix_Effect = {

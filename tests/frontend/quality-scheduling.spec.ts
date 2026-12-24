@@ -186,9 +186,7 @@ test('late and incomplete quality replies cannot publish a new revision', async 
     release();
     await stale;
     const afterLate = marked();
-    // Let the scheduled read consume the incomplete reply. A manual poll
-    // while it is in flight would deliberately return without waiting.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await session.poll();
     const missingRevision = session.view?.key.revision;
     const afterMissing = marked();
     configure(5);
@@ -205,4 +203,74 @@ test('late and incomplete quality replies cannot publish a new revision', async 
     accepted: 5,
     ids: ['5'],
   });
+});
+
+test('only the matching accepted edit consumes a bundled quality reply', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/quality-checking/lifecycle.ts');
+  const result = await page.evaluate(async () => {
+    const sessionModule = '/src/lib/quality/quality-session.svelte.ts';
+    const sampleModule = '/tests/frontend/ipc-contract-samples.ts';
+    const {
+      QualitySession,
+    }: typeof import('../../src/lib/quality/quality-session.svelte') =
+      await import(sessionModule);
+    const { qualityView }: typeof import('./ipc-contract-samples') =
+      await import(sampleModule);
+    const reads: number[] = [];
+    const cancels: number[] = [];
+    const view = (revision: number) => ({
+      ...qualityView,
+      id: revision,
+      reportId: revision,
+      phase: 'ready' as const,
+      draftChecking: false,
+      key: { ...qualityView.key, generation: 1, revision },
+      issueIndex: { advisories: [], violations: [String(revision)] },
+    });
+    const session = new QualitySession({
+      cancelQuality: async (id) => {
+        cancels.push(id);
+      },
+      readQuality: async (request) => {
+        reads.push(request.revision);
+        return view(request.revision);
+      },
+    });
+    const input = {
+      session: 0,
+      enabled: true,
+      generation: 1,
+      revision: 1,
+      context: 'original',
+      selected: 1,
+      metricsOffset: 0,
+      metricsLimit: 0,
+      indexIssues: true,
+      draft: null,
+    };
+    const cues = (text: string) => [{ id: 1, startMs: 0, endMs: 1000, text }];
+    session.configure(input, cues('initial'));
+    await session.poll();
+    const next = cues('next');
+    session.prepareEdit()!.receive(next, view(2));
+    session.configure({ ...input, revision: 2 }, next);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const accepted = session.view?.key.revision;
+    const stale = cues('old context');
+    session.prepareEdit()!.receive(stale, view(3));
+    session.configure({ ...input, revision: 3, context: 'new scene' }, stale);
+    await session.poll();
+    const pending = session.prepareEdit()!;
+    session.pause();
+    pending.receive(cues('paused'), view(4));
+    const paused = session.view?.key.revision;
+    session.dispose();
+    return { accepted, paused, reads, cancels };
+  });
+  expect(result.accepted).toBe(2);
+  expect(result.paused).toBe(3);
+  expect(result.reads).toEqual([1, 3]);
+  expect(result.cancels).toContain(4);
 });

@@ -1328,34 +1328,43 @@ pub async fn recovery_discard(
 // Status, history and callers without a complete base retain full snapshots.
 #[derive(Serialize, specta::Type)]
 #[serde(untagged)]
-pub enum DocumentReply {
+pub(crate) enum DocumentReply {
     Full(Snapshot),
-    Edited { edited: Snapshot },
+    Edited {
+        edited: Snapshot,
+        quality: Option<Box<crate::quality_check::View>>,
+    },
+}
+
+#[derive(Deserialize, specta::Type)]
+pub(crate) struct EditProjection {
+    quality: Option<crate::quality_check::Request>,
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn document_action(
+pub(crate) async fn document_action(
     documents: tauri::State<'_, Documents>,
     app: tauri::AppHandle,
     action: Action,
     generation: crate::ipc_number::SafeU64,
     revision: crate::ipc_number::SafeU64,
     text_session: Option<String>,
-    compact_edit: Option<bool>,
+    compact_edit: Option<EditProjection>,
 ) -> std::result::Result<DocumentReply, CommandError> {
     let documents = documents.inner().clone();
     use tauri::Manager;
     let session = app.state::<crate::media::Media>().current_session();
     let target = match &action {
         Action::Edit { cue_id, .. } | Action::EditStyled { cue_id, .. }
-            if compact_edit == Some(true) =>
+            if compact_edit.is_some() =>
         {
             Some(CueId(*cue_id))
         }
         _ => None,
     };
-    tauri::async_runtime::spawn_blocking(move || {
+    let quality_app = app.clone();
+    let mut reply = tauri::async_runtime::spawn_blocking(move || {
         if let Some(id) = target {
             let mut store = documents
                 .0
@@ -1369,7 +1378,10 @@ pub async fn document_action(
                 Some(id),
             );
             store.invalidate_checks();
-            return result.map(|edited| DocumentReply::Edited { edited });
+            return result.map(|edited| DocumentReply::Edited {
+                edited,
+                quality: None,
+            });
         }
         if matches!(action, Action::Undo | Action::Redo) && text_session.is_none() {
             let redo = matches!(action, Action::Redo);
@@ -1399,7 +1411,19 @@ pub async fn document_action(
     .await
     .map_err(|e| CommandError::OutcomeUnknown {
         message: format!("Document worker failed: {e}"),
-    })?
+    })??;
+    // Quality is optional. A failed read must never turn an accepted edit
+    // into an error or cause the frontend to retry the mutation.
+    if let DocumentReply::Edited { edited, quality } = &mut reply
+        && let Some(request) = compact_edit.and_then(|projection| projection.quality)
+        && request.session.get() == session
+        && request.generation.get() == edited.generation
+        && request.revision.get() == edited.revision
+        && edited.revision != revision.get()
+    {
+        *quality = crate::quality_check::read_after_edit(quality_app, request).await;
+    }
+    Ok(reply)
 }
 
 #[cfg(test)]

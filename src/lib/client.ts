@@ -605,10 +605,16 @@ export const emptyDocument: DocumentSnapshot = {
   canRedo: false,
   cues: [],
 };
+export interface EditQuality {
+  request: QualityRequest;
+  receive: (cues: readonly Cue[], view: QualityView) => void;
+}
+
 export async function documentAction(
   action: DocumentAction,
   document: EditBase,
   textSession: string | null = null,
+  quality?: EditQuality,
 ): Promise<DocumentSnapshot> {
   const started = traceWorkflow ? performance.now() : null;
   const startedUnixMs = traceWorkflow ? Date.now() : null;
@@ -622,7 +628,9 @@ export async function documentAction(
       document.generation,
       document.revision,
       textSession,
-      target !== undefined && !!document.cues,
+      target !== undefined && document.cues
+        ? { quality: quality?.request ?? null }
+        : null,
     )
     .catch((error: unknown) => {
       throw documentFailure(error);
@@ -636,6 +644,8 @@ export async function documentAction(
       message: 'Unexpected cue edit reply',
     });
   }
+  if ('edited' in reply && reply.quality)
+    quality?.receive(result.cues, reply.quality);
   if (started !== null && startedUnixMs !== null && action.kind !== 'status') {
     // Measure IPC through response decoding, before optional diagnostic IO.
     // Rendering the accepted UI and native subtitle presentation are separate.

@@ -37,6 +37,7 @@ export class WorkspaceQuality {
     private preferences: WorkspacePreferences,
     private scenes: WorkspaceScenes,
   ) {
+    subtitles.connectEditQuality(() => quality.prepareEdit());
     $effect(() => {
       this.quality.configure(
         {
