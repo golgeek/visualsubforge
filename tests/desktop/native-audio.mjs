@@ -477,7 +477,9 @@ export async function nativeAudioWorkflow({
     const result = await promisify(execFile)(
       process.env.VSF_AUDIO_ANALYSIS_PYTHON,
       analysisCommand,
-      { timeout: 180000, maxBuffer: 1048576 },
+      // Full stereo fingerprinting performs thousands of FFTs per file.
+      // This bounds offline analysis only, not the playback observations.
+      { timeout: 900000, maxBuffer: 1048576 },
     );
     await writeFile(
       join(evidence, 'native-audio-analysis.log'),

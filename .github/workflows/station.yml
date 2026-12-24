@@ -72,7 +72,7 @@ jobs:
         run: |
           xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' dbus-run-session -- bash -ec '
             { glxinfo -B; xdpyinfo | grep resolution; locale; fc-match sans-serif; fc-match :lang=ja; ffmpeg -version; } > test-results/display.txt
-            npm run test:desktop -- --station'
+            bash tests/native/station/ready_sink.sh test-results/station-latency.log npm run test:desktop -- --station'
       - name: Compare native sign, motion, mask and lyric pixels
         run: /usr/bin/python3 tests/native/station/verify_frames.py test-results/desktop-*/station.json
       - name: Verify captured syllable pulses in the editor stream
@@ -82,7 +82,7 @@ jobs:
         if: ${{ !cancelled() && steps.playback.outcome == 'success' }}
         env:
           VSF_AUDIO_ANALYSIS_PYTHON: /usr/bin/python3
-        run: xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --native-audio
+        run: xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' dbus-run-session -- bash tests/native/station/ready_sink.sh test-results/audio-latency.log npm run test:desktop -- --native-audio
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

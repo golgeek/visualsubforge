@@ -684,6 +684,10 @@ checksum-pinned private playback libraries and a dedicated Xvfb display with
 software GL. The runtime recorder checks the loaded library in the editor
 process. Ubuntu 24.04's libmpv development package supplies the headers.
 The workflow selects the private library only for this test executable.
+As in the Linux package check, a separate silent client keeps the virtual
+sink running. The latency logs must show five consecutive observations with
+actual and configured latency at or below 100 ms before the editor starts.
+Only the editor stream is captured. This excludes cold sink startup.
 
 To generate the same controls locally, install FFmpeg with libx264, libass
 and drawtext, Pillow, NumPy and a Japanese font. Use a fresh output directory.
