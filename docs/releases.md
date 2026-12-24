@@ -8,11 +8,12 @@ macOS signing/notarization. See [the Make build guide](build.md#shared-release-c
 
 ## Cutting a release
 
-Before tagging, check for **Coming soon** labels in the README, user guide
-and website. For the first release with interface languages, replace the
-development build notices in `docs/settings-shortcuts.md` and the website’s
-Getting Started guide with the first supported version. Update the README
-and the website’s Interface language feature card in the same change.
+Before the first beta, review preview notices in the README, user guide and
+website. Keep them through promotion. Every push to main runs Checks, including
+documentation changes. Any new commit requires another beta and test pass.
+After stable publication and verification, replace preview notices with the
+first supported version in the README, settings and episode guides, website
+guides, navigation and feature cards.
 
 Once [automatic publication is enabled](#owner-setup), pushing a new protected
 version tag authorizes a public release. Reserve main until publication. Choose
@@ -81,6 +82,21 @@ receipt and asset names carry the full version. Debian metadata uses
 `0.3.2~beta.1` so the final package compares newer. Users running a stable
 version skip beta update notices. A beta can see newer betas and the final
 version. Downloads and installation remain manual.
+
+### Withdraw a beta
+
+Confirm the exact prerelease on GitHub and notify testers. Delete only that
+GitHub **release**, keeping the protected tag. Never reuse its number. The
+newest remaining published beta above stable becomes eligible again. Check
+that it is safe to offer and withdraw any other affected prereleases too.
+
+Set `TAG` to the current **stable** Latest tag and run the website-only recovery
+below. Check the completed Website deployment, stable downloads and
+`/download/#beta` directly. Confirm the withdrawn files are gone, even if an
+older candidate is visible. Publish fixes under a higher beta number. A
+malformed beta is omitted with a build warning, but verification of a requested
+beta still fails if its files are missing. Correct the metadata and retry
+website-only recovery for that beta.
 
 ### Recovery
 

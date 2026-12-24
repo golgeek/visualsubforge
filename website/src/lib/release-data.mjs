@@ -265,7 +265,16 @@ export async function loadRelease({ mode, target, token, fetcher = fetch }) {
     return materialize(entry, await response.text());
   }
   const result = await load(release);
-  if (beta && newer(beta, release)) result.beta = await load(beta);
+  if (beta && newer(beta, release)) {
+    try {
+      result.beta = await load(beta);
+    } catch (error) {
+      // Never substitute an older candidate or weaken stable validation.
+      console.warn(
+        `Omitting unverified beta ${beta.tag_name}: ${error.message}`,
+      );
+    }
+  }
   // The optional guide is maintained separately. Only reuse an older upload
   // with a GitHub SHA-256 digest and its own canonical, versioned URL.
   if (!result.sample && guide)

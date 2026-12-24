@@ -18,7 +18,7 @@ VisualSubForge is a free, open-source desktop subtitle editor for SRT, ASS/SSA a
 
 ## What it does
 
-- In builds from `main`, [choose English or French for the desktop interface](docs/settings-shortcuts.md#interface-language) or select **Automatic** to follow your system language. Both languages work offline. [Contribute a translation](TRANSLATING.md) on GitHub.
+- In development and 0.3.2 beta builds, [choose English or French for the desktop interface](docs/settings-shortcuts.md#interface-language) or select **Automatic** to follow your system language. Both languages work offline. [Contribute a translation](TRANSLATING.md) on GitHub.
 - Drag cue edges on the waveform, loop a line to hear it again, and snap its end to a shot change.
 - [Edit cues together](docs/cue-editor.md). Copy, paste or merge a selection, or shift its timing as a group.
 - Check reading speed, line length and gaps against your team’s profile. [Review timing fixes](docs/timing-repair-all.md) and choose which to apply.
@@ -29,7 +29,7 @@ VisualSubForge is a free, open-source desktop subtitle editor for SRT, ASS/SSA a
 
 ## Rich subtitle editing
 
-**In development.** [Try the station example](docs/episode-release.md) to
+**Requires a development or 0.3.2 beta build.** [Try the station example](docs/episode-release.md) to
 format one word, drag a sign into position and check two speakers without
 moving the sign. ASS and SSA carry named styles. ASS also supports the new
 motion and lyric tools. Ordinary SRT still works without any setup.
@@ -38,7 +38,7 @@ See the [rich subtitle editing guide](https://visualsubforge.app/guides/signs/).
 
 ## Export variants
 
-**In development.** [Export variants](https://visualsubforge.app/guides/export-variants/) prepares an ASS
+**Requires a development or 0.3.2 beta build.** [Export variants](https://visualsubforge.app/guides/export-variants/) prepares an ASS
 master, an extended SRT with player-dependent positioning and an SRT without
 extra tags. The default names group these files and the optional ANSI copy
 under the same prefix in your chosen folder, for example `E03.export.ass`

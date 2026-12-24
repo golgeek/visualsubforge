@@ -122,6 +122,7 @@ const verify = {
           </li>)}
         </ul>
       </>)}
+      {!beta.isFixture && <h3>{copy.sourceArchives}</h3>}
       {!beta.isFixture && <ul class="linklist">
         {beta.sources.map((asset) => <li><a href={asset.url}><span>{asset.name}</span><span>{formatSize(asset.size)}</span></a></li>)}
         <li><a href={beta.checksumAsset.url}>{copy.beta.sums}</a></li>
@@ -207,6 +208,14 @@ const verify = {
 
 <script>
   import { detectPlatform } from '../lib/browser';
+  const beta = document.querySelector<HTMLDetailsElement>('#beta');
+  if (beta) {
+    const revealBeta = () => {
+      if (location.hash === '#beta') beta.open = true;
+    };
+    revealBeta();
+    window.addEventListener('hashchange', revealBeta);
+  }
   const selected = detectPlatform();
   const grid = document.querySelector('#all-platforms');
   const other = document.querySelector<HTMLElement>('#other-systems');

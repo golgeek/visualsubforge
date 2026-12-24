@@ -423,6 +423,12 @@ async function checkInteractive(browser) {
         await beta.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
         true,
       );
+      await beta.locator('summary').click();
+      await page.goto(origin + address.pathname + 'download/#beta');
+      await beta.locator('pre').waitFor();
+      await page.reload({ waitUntil: 'networkidle' });
+      await beta.locator('pre').waitFor();
+      assert.equal(await primary.textContent(), before);
     }
     const selected = page.getByRole('tab', { selected: true });
     await selected.waitFor();

@@ -64,7 +64,7 @@ export const featureGroups: {
         cli: true,
       },
       {
-        title: 'Interface language (coming soon)',
+        title: 'Interface language (preview)',
         description:
           'Use the desktop editor in English or French, even offline. Choose your language in Settings → Appearance and restart. Your subtitle text stays the same.',
         guide: 'getting-started/#choose-the-interface-language',

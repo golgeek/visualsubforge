@@ -7,7 +7,7 @@ read-only; Quality, Language and Advanced offer **Customize a copy**. Custom
 profiles remain editable after reopening Settings and retain their identity.
 Plugins are available from Review → Subtitle Plugins.
 
-In development builds, **Advanced → Text counting** offers **Visible text**
+In development and 0.3.2 beta builds, **Advanced → Text counting** offers **Visible text**
 for styled scripts. Keep **Source (VSS)** for historical results. The
 [episode tools](episode-release.md) use local keys while their controls have
 focus. Use the command palette or shortcut settings to find Export Variants,
@@ -160,7 +160,7 @@ restart persistence and both menu and keyboard invocation on your platform.
 
 ### Interface language
 
-**Coming soon.** The development build includes English and French for offline
+**Preview.** Development and 0.3.2 beta builds include English and French for offline
 use. VSF 0.3.1 predates this setting.
 
 If you plan to return to VSF 0.3.1, select **Automatic** and wait for

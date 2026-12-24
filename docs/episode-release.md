@@ -1,6 +1,6 @@
 # Style and release one episode
 
-**Development build.** Allow about 15 minutes. Keep a working copy of
+**Requires a development or 0.3.2 beta build.** Allow about 15 minutes. Keep a working copy of
 [station.ass](../tests/fixtures/subtitles/station.ass) and an empty output
 folder. You can try the controls without video. To check motion, use a video
 at least 15 seconds long and pause it on the shot you want to inspect.

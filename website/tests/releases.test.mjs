@@ -261,7 +261,7 @@ test('names match the artifacts staged by the release workflow', () => {
   }
 });
 
-test('keeps stable primary, offers the newest verified beta, and retires it at promotion', async () => {
+test('keeps stable primary, offers the newest verified beta, and retires it at promotion', async (t) => {
   const entry = (tag, prerelease = false) => ({
     ...releaseWithBody(tag, 'Windows signing: SignPath\nTested Linux: ubuntu'),
     prerelease,
@@ -290,8 +290,19 @@ test('keeps stable primary, offers the newest verified beta, and retires it at p
   assert.equal(result.version, '1.2.3');
   assert.equal(result.beta.version, '1.2.4-beta.10');
   assert.match(result.beta.assets.linuxDeb.url, /v1\.2\.4-beta\.10\//);
+  const warning = t.mock.method(console, 'warn', () => {});
+  list[1].body = 'Tested Linux: ubuntu';
+  const fallback = await load();
+  assert.equal(fallback.version, '1.2.3');
+  assert.equal(fallback.beta, undefined);
+  assert.match(warning.mock.calls[0].arguments[0], /beta.10.*Windows signing/);
+  list[1] = entry('v1.2.4-beta.10', true);
   list[1].assets[0].digest = 'sha256:' + 'b'.repeat(64);
-  await assert.rejects(load(), /Digest mismatch/);
+  assert.equal((await load()).beta, undefined);
+  assert.match(warning.mock.calls[1].arguments[0], /Digest mismatch/);
+  list[2].body = 'Tested Linux: ubuntu';
+  await assert.rejects(load(), /Windows signing/);
+  list[2] = entry('v1.2.3');
   list.push(entry('v1.2.4'));
   const stable = await load();
   assert.equal(stable.version, '1.2.4');
