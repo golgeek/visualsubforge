@@ -1,6 +1,7 @@
 """Compare editor PCM with the synthetic station flashes observed in Xvfb."""
 
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -43,8 +44,17 @@ def compare(events, blocks, flashes):
     peaks, attacks, decays = zip(*events)
     # The source envelope peaks 15 ms after the corresponding frame.
     offsets = [(peak_time(blocks, p) - t) * 1000 - 15 for p, t in zip(peaks, flashes)]
-    return dict(peaks=peaks, attackSamples=attacks, decaySamples=decays,
-                spacingMs=(np.diff(peaks) / 48).tolist(), audioMinusPictureMs=offsets)
+    # Measure like-for-like first syllables. A seek can stall both streams.
+    # Retain this delay separately from differential audio/picture drift.
+    return dict(
+        peaks=peaks,
+        attackSamples=attacks,
+        decaySamples=decays,
+        spacingMs=(np.diff(peaks) / 48).tolist(),
+        audioMinusPictureMs=offsets,
+        audioWrapDelayMs=(peaks[2] - peaks[0]) / 48 - 2000,
+        pictureWrapDelayMs=(flashes[2] - flashes[0]) * 1000 - 2000,
+    )
 
 
 def validate(result):
@@ -52,8 +62,15 @@ def validate(result):
     # spans for investigating smaller losses, especially on loop re-entry.
     if min(*result["attackSamples"], *result["decaySamples"]) < 390:
         raise ValueError("Truncated station pulse")
-    if np.max(np.abs(np.array(result["spacingMs"]) - [500, 1500, 500])) > 1000 / 60:
+    frame = 1000 / 60
+    if any(abs(gap - 500) > frame for gap in result["spacingMs"][::2]):
         raise ValueError("Mistimed station syllable")
+    audio = result["audioWrapDelayMs"]
+    picture = result["pictureWrapDelayMs"]
+    if abs(audio - picture) > frame:
+        raise ValueError("Audio and picture drifted across the loop")
+    if audio < -frame or max(audio, picture) > 100:
+        raise ValueError("Early restart or excessive station loop stall")
     offsets = np.array(result["audioMinusPictureMs"])
     # Coarse guard for sustained skew. X11 polling and Pulse delivery are
     # asynchronous, so an isolated scheduling stall is not a sync estimate.
@@ -83,6 +100,18 @@ def verify(path):
     path.with_suffix(".audio.json").write_text(json.dumps(report, indent=2) + "\n")
     for channel in ("left", "right"):
         validate(report[channel])
+    delay = report["left"]["audioWrapDelayMs"]
+    picture = report["left"]["pictureWrapDelayMs"]
+    if max(delay, picture) > 1000 / 60:
+        message = (
+            f"Station loop restart exceeded one frame (#470). "
+            f"Audio {delay:+.2f} ms, picture {picture:+.2f} ms. "
+            "Check on physical hardware before stable."
+        )
+        print("::warning::" + message)
+        if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(summary, "a") as out:
+                print(message, file=out)
 
 
 if __name__ == "__main__":

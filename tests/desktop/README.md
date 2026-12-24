@@ -735,7 +735,11 @@ Inspect the `station-linux-<commit>-<attempt>` artifact within 14 days.
   the host monotonic clock. A median offset over 100 ms in either direction
   indicates gross skew. This diagnostic includes polling and buffer delivery,
   so it cannot establish physical synchronization. Check both channels for
-  shortened attacks or decays and 500, 1500 and 500 ms spacing within one frame.
+  shortened attacks or decays. Within each phrase the spacing must be 500 ms
+  within one frame. Across the seek, compare the interval between first pulses
+  with the interval between first flashes. A difference over one frame fails.
+  The expected loop period is 2 s. A shared delay over one frame is reported
+  in the job summary under #470. A stall over 100 ms fails even in sync.
   Replay the CI evidence with NumPy and
   `python3 tests/native/station/verify_audio.py <evidence>/station.f32`.
   See [#470](https://github.com/golgeek/visualsubforge/issues/470) for hardware checks.

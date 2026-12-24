@@ -143,6 +143,24 @@ verify_audio.validate(verify_audio.compare(events, blocks, edges))
 for shift in (-0.2, 0.2):
     with test.assertRaisesRegex(ValueError, "offset"):
         verify_audio.validate(verify_audio.compare(events, blocks, edges + shift))
+# A shared seek delay is observable even when synchronization is preserved.
+delayed = [(peak + (1440 if i >= 2 else 0), attack, decay)
+           for i, (peak, attack, decay) in enumerate(events)]
+later = edges + [0, 0, .03, .03]
+long_blocks = [dict(byte_offset=0, bytes=8 * 240000, received_monotonic_seconds=5)]
+shared = verify_audio.compare(delayed, long_blocks, later)
+verify_audio.validate(shared)
+assert shared["audioWrapDelayMs"] == 30
+with test.assertRaisesRegex(ValueError, "drifted"):
+    verify_audio.validate(verify_audio.compare(delayed, long_blocks, edges))
+with test.assertRaisesRegex(ValueError, "excessive"):
+    stalled = [(peak + (9600 if i >= 2 else 0), a, d)
+               for i, (peak, a, d) in enumerate(events)]
+    verify_audio.validate(verify_audio.compare(stalled, long_blocks, edges + [0, 0, .2, .2]))
+with test.assertRaisesRegex(ValueError, "Mistimed"):
+    shifted = [(peak + (1440 if i == 1 else 0), a, d)
+               for i, (peak, a, d) in enumerate(events)]
+    verify_audio.validate(verify_audio.compare(shifted, blocks, edges))
 audio[len(phrase) : len(phrase) + 576] = 0  # Remove 40% of the wrapped pulse.
 with test.assertRaisesRegex(ValueError, "Truncated"):
     verify_audio.validate(verify_audio.compare(verify_audio.pulses(audio), blocks, edges))
