@@ -434,6 +434,18 @@ async function scenePerformance({
     assert.equal(result.checking.filteredCount, 10000);
     await waitForIssueIndex(browser, until, result.checking.affectedCues);
     delete result.checking;
+    // The automatic cue preview shares the timing slot. Let it finish before
+    // starting the cancellation trial so it cannot replace the cancelled job
+    // between the cancel acknowledgment and the exact-ID view assertion.
+    await until('settled scene cue preview', () =>
+      browser.execute(() => {
+        const plan = document.querySelector('.issue-strip .plan');
+        return (
+          !!plan?.querySelector('#cue-fix-summary') ||
+          plan?.textContent?.trim() === 'Review manually'
+        );
+      }),
+    );
     result.interaction = await measureTimingInteraction(
       browser,
       until,
