@@ -347,6 +347,11 @@ SRT English lane also record a separate commit after cancelling a warm check.
 Use the release desktop-e2e binary and sibling CLI with `--binary` and `--cli`.
 On macOS the scenes lane also needs `macos-angle`.
 
+For diagnosis, append `--index-only` to either lane to run just its three
+index workloads. A latency miss fails the command after recording all three
+cells. Fixture or correctness failures still stop immediately. Run both full
+lanes without this flag for acceptance.
+
 To measure warm cache occupancy, set `VSF_INDEX_BUDGET_DIR` to the receipt’s
 `data/index-performance-english-distinct` or `data/index-scenes-english-distinct`
 directory and run the probe below. It replays the language pass twice using the

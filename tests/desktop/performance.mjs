@@ -1,5 +1,4 @@
 import { waitForIssueIndex } from './checks.mjs';
-import { discardCue } from './editor-input.mjs';
 import { chooseCommand } from './commands.mjs';
 // Opt-in actual WebView/IPC measurement. Events are generated in the webview;
 // rAF measures event-loop availability, not physical input or GPU presentation.
@@ -46,6 +45,19 @@ async function rss(pid) {
   });
 }
 
+export async function prepareQualityFixture(root) {
+  const text =
+    '<i>This is a representative subtitle line.</i>\nAnother line with punctuation and Unicode: 日本語 😀.';
+  const source = join(root, 'quality-10000.srt');
+  const bytes = Array.from(
+    { length: 10_000 },
+    (_, i) =>
+      `${i + 1}\n${time(i * 4100)} --> ${time(i * 4100 + 4000)}\n${text}\n\n`,
+  ).join('');
+  await writeFile(source, bytes, { flag: 'wx' });
+  return { source, text, bytes };
+}
+
 export async function qualityPerformance({
   browser,
   extraction = false,
@@ -60,15 +72,9 @@ export async function qualityPerformance({
   binary,
   pid,
 }) {
-  const text =
-    '<i>This is a representative subtitle line.</i>\nAnother line with punctuation and Unicode: 日本語 😀.';
-  const source = join(root, 'quality-10000.srt');
-  let bytes = Array.from(
-    { length: 10_000 },
-    (_, i) =>
-      `${i + 1}\n${time(i * 4100)} --> ${time(i * 4100 + 4000)}\n${text}\n\n`,
-  ).join('');
-  await writeFile(source, bytes, { flag: 'wx' });
+  const fixture = await prepareQualityFixture(root);
+  const { source, text } = fixture;
+  let { bytes } = fixture;
   if (extraction) {
     // Same established 10k budget workload, round-tripped through a real MKV
     // subtitle track and the production CLI before the desktop opens it.
@@ -277,7 +283,7 @@ export async function qualityPerformance({
       }
     });
     assert.match(result.pageBoundRejection, /200/);
-    result.typing = await browser.execute(async () => {
+    const { typing, beforeDiscard } = await browser.execute(async () => {
       const b = window.__qualityBench;
       const first = await b.read({ restart: true });
       const began = performance.now();
@@ -286,19 +292,36 @@ export async function qualityPerformance({
       editor.value = 'Large-document draft, still unaccepted';
       editor.dispatchEvent(new Event('input', { bubbles: true }));
       await b.frame();
-      return {
+      const typing = {
         elapsedMs: performance.now() - began,
         admissionPhase: first.phase,
         draft: editor.value,
         draftEditable: !editor.readOnly && !editor.disabled,
       };
+      // Capture accepted state while the draft is live, then discard before
+      // WebDriver transports 10k cues and races the 700 ms automatic commit.
+      const beforeDiscard = await window.__TAURI__.core.invoke(
+        'document_action',
+        {
+          action: { kind: 'status' },
+          generation: 0,
+          revision: 0,
+        },
+      );
+      typing.statusMs = performance.now() - began - typing.elapsedMs;
+      await window.__vsfEditorInput.discard();
+      // Simulate a driver response slower than the automatic commit delay.
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      return { typing, beforeDiscard };
     });
+    result.typing = typing;
     await save();
     assert.equal(result.typing.admissionPhase, 'checking');
     assert.equal(result.typing.draftEditable, true);
     assert.ok(result.typing.elapsedMs < interactionBudgetMs);
+    assert.equal(result.typing.draft, 'Large-document draft, still unaccepted');
+    assert.deepEqual(beforeDiscard, before);
     assert.deepEqual(await status(), before);
-    await discardCue(browser);
     await until(
       'large draft reverted',
       async () =>

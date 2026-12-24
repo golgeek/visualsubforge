@@ -1296,14 +1296,41 @@ to personal or ignored words. The evaluator also scopes entries to the profile
 fingerprint, source format and effective lexicon. Within that scope, exact source
 text and the entering sentence-start flag select language advisories, coverage
 counts and the outgoing flag. Replay assigns the current cue ID and file index.
-Each scan marks entries it visits. At either limit (16,384 entries or 8 MiB of
+Each full scan marks entries it visits. At either limit (16,384 entries or 8 MiB of
 accounted payload) a miss computes normally and bypasses insertion. A completed
 scan removes entries it never visited, freeing space for later revisions.
 Cancellation skips this sweep. A long sequential read can therefore reuse its
-resident entries on the next pass. Every evaluation
-recomputes metrics, chronological reading floors, overlaps, gaps and scene checks.
+resident entries on the next pass.
 
-A committed revision schedules admission immediately. Draft input keeps the
+The store can move one retired report and its index into the next accepted
+worker. Only the worker can read that revision. It compares all cue IDs, times,
+timing groups and text, plus format, profile, lexicon and scene data. For a
+single text correction without overlaps, reading floors and neighbours are
+unchanged. The worker recomputes the edited row and follows sentence state in
+file order until it converges, replacing the affected findings and coverage
+counts. This path leaves the language cache alone. The worker reuses the
+navigation index only when each replacement preserves rule, severity, primary
+and related cue IDs in order. Other edits or context changes trigger a full
+scan. Cancellation discards partial work. Publication still requires the
+current revision, worker and scene capture.
+
+For edits to one cue, the typed client can request a compact reply against
+its accepted generation and revision. Rust returns all document metadata
+and the authoritative edited cue. The client replaces that cue in a copy of
+the original array. Unexpected versions or identities trigger the existing
+status reconciliation path. Status and history operations return all cues.
+
+An active quality session can include its next read in the edit command.
+After releasing the document lock, Rust admits the read for the accepted
+version through the usual media and scene checks. It waits up to 25 ms for
+the worker outside all locks. A slower check returns its worker ID for the
+usual follow-up. A failed quality read leaves the edit successful.
+The frontend binds this projection to the accepted cue array and consumes it
+only if the request, context, epoch and sequence still match. Publication
+uses the same ready-report checks and severity reconciliation as any read.
+
+A committed revision without a matching reply schedules admission immediately.
+Draft input keeps the
 180 ms debounce. After admission the next background read can name the worker it
 is waiting for. The command awaits that worker’s completion token outside the
 document, scene and media locks, then reads the current capture on the blocking

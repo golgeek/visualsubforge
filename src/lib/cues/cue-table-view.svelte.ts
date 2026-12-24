@@ -27,15 +27,17 @@ export class CueTableView {
       ? this.pinned
       : null;
   }
-  readonly rows = $derived.by(() =>
-    filterCueRows(
+  readonly rows = $derived.by(() => {
+    const rows = filterCueRows(
       this.effects.cues(),
       this.query,
       this.issuesOnly,
       this.effects.issues?.() ?? new Map(),
       this.resolvedCue,
-    ).filter((row) => this.effects.reviewIds?.()?.has(row.cue.id) ?? true),
-  );
+    );
+    const reviewIds = this.effects.reviewIds?.();
+    return reviewIds ? rows.filter((row) => reviewIds.has(row.cue.id)) : rows;
+  });
   readonly order = $derived(this.rows.map((row) => row.cue));
   private indices = $derived(
     new Map(this.rows.map((row, index) => [row.cue.id, index])),

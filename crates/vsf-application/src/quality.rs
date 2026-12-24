@@ -12,8 +12,8 @@ pub mod timing_selection;
 mod timing_validation;
 use crate::regular_file::{OpenError, open_regular_file};
 pub use check::{
-    CueMetrics, Expectation, Finding, Report, Rule, Severity, evaluate, evaluate_cached,
-    evaluate_with_scenes,
+    CueMetrics, Expectation, Finding, LiveReport, Report, Rule, Severity, evaluate,
+    evaluate_cached, evaluate_with_scenes,
 };
 pub use profile::Profile;
 use std::{fmt, io::Read, path::Path};

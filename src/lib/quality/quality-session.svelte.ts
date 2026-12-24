@@ -1,6 +1,7 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- Collections are replaced as immutable projections; the private metric cache is not reactive state. */
 import { interfaceText } from '../i18n/interface.svelte';
 import { diagnosticDetail } from '../ui/error-message';
+import { untrack } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import { reconcileCueIssues, type IssueSeverity } from './cue-issues';
 import {
@@ -10,6 +11,7 @@ import {
   type DocumentSnapshot,
   type QualityRequest,
   type QualityView,
+  type EditQuality,
   type QualityDraft,
 } from '../client';
 
@@ -69,6 +71,7 @@ export class QualitySession {
     return this.retainedIndex !== null;
   }
   lastDraft = $state.raw<QualityView['draft']>(null);
+  private displayedIndex: QualityView['issueIndex'];
   private displayMap = new SvelteMap<string, IssueSeverity>();
   private indexedCues: readonly Cue[] = [];
   private inputCues: readonly Cue[] = [];
@@ -81,6 +84,7 @@ export class QualitySession {
       this.retainedIndex = { issues: this.issues, metrics: this.metrics };
   }
   private clearDisplay() {
+    this.displayedIndex = undefined;
     this.displayMap = new SvelteMap();
     this.indexedCues = [];
     this.editedIds = new Set();
@@ -180,11 +184,20 @@ export class QualitySession {
     else if (version !== this.version) this.retainCompletedIndex();
     this.inputCues = cues;
     if (!replaced && version !== this.version && this.retainedIndex) {
-      const previous = new Map(this.indexedCues.map((cue) => [cue.id, cue]));
+      // Single-cue replies preserve file order and all unchanged identities.
+      // Keep the ID lookup for structural edits and non-adjacent revisions.
+      const sameOrder =
+        cues.length === this.indexedCues.length &&
+        cues.every((cue, i) => cue.id === this.indexedCues[i]?.id);
+      const previous = sameOrder
+        ? null
+        : new Map(this.indexedCues.map((cue) => [cue.id, cue]));
       const edited = new Set<number>();
-      for (const cue of cues) {
-        const prior = previous.get(cue.id);
-        previous.delete(cue.id);
+      for (let i = 0; i < cues.length; i++) {
+        const cue = cues[i]!;
+        const prior = previous ? previous.get(cue.id) : this.indexedCues[i];
+        previous?.delete(cue.id);
+        if (cue === prior) continue;
         if (
           !prior ||
           prior.startMs !== cue.startMs ||
@@ -195,7 +208,8 @@ export class QualitySession {
         )
           edited.add(cue.id);
       }
-      for (const deletedId of previous.keys()) edited.add(deletedId);
+      if (previous)
+        for (const deletedId of previous.keys()) edited.add(deletedId);
       this.editedIds = edited;
     }
     if (input.selected !== this.input?.selected || !input.draft)
@@ -250,7 +264,20 @@ export class QualitySession {
       if (this.id !== null)
         void this.api.cancelQuality(this.id).catch(() => {});
       this.restartPending = true;
-    } else this.schedule(Math.max(0, this.due - performance.now()));
+    } else {
+      const prepared = this.editReads.get(cues);
+      this.editReads.delete(cues);
+      if (
+        committed &&
+        !replaced &&
+        prepared &&
+        prepared.sequence + 1 === this.sequence &&
+        JSON.stringify(prepared.request) ===
+          JSON.stringify(this.readRequest(input))
+      ) {
+        untrack(() => void this.poll(prepared.view));
+      } else this.schedule(Math.max(0, this.due - performance.now()));
+    }
   }
   private clearProjection() {
     this.reportKey = '';
@@ -305,7 +332,18 @@ export class QualitySession {
     if (request.metricsLimit)
       this.keepMetrics(request.metricsOffset, view.metrics);
     if (view.issueIndex) {
-      reconcileCueIssues(this.displayMap, view.issueIndex);
+      // Evidence can change without changing any severity. Compare the
+      // complete lists before allocating another map or touching reactive keys.
+      const prior = this.displayedIndex;
+      const same = (a: string[], b: string[]) =>
+        a.length === b.length && a.every((id, i) => id === b[i]);
+      if (
+        !prior ||
+        !same(prior.advisories, view.issueIndex.advisories) ||
+        !same(prior.violations, view.issueIndex.violations)
+      )
+        reconcileCueIssues(this.displayMap, view.issueIndex);
+      this.displayedIndex = view.issueIndex;
       this.issues = this.displayMap;
       this.indexedCues = this.inputCues;
       this.editedIds = new Set();
@@ -384,14 +422,9 @@ export class QualitySession {
     if (this.alive && this.input?.enabled && !this.paused && !this.pending)
       this.timer = setTimeout(() => void this.poll(), delay);
   }
-  async poll() {
-    this.clearTimer();
-    const input = this.input;
-    if (!this.alive || !input?.enabled || this.paused || this.pending) return;
-    const sequence = this.sequence;
-    const version = this.version;
+  private readRequest(input: QualityInput): QualityRequest {
     const draftSignature = JSON.stringify(input.draft);
-    const request: QualityRequest = {
+    return {
       session: input.session,
       generation: input.generation,
       revision: input.revision,
@@ -414,6 +447,58 @@ export class QualitySession {
             ? { kind: 'update', value: input.draft }
             : { kind: 'clear' },
     };
+  }
+
+  // Bind a speculative read to the exact array produced by the accepted
+  // edit. Lost replies and other adoptions cannot consume this projection.
+  private editReads = new WeakMap<
+    readonly Cue[],
+    { sequence: number; request: QualityRequest; view: QualityView }
+  >();
+  prepareEdit(): EditQuality | undefined {
+    const input = this.input;
+    if (
+      !this.alive ||
+      this.paused ||
+      this.pending ||
+      !input?.enabled ||
+      !input.indexIssues ||
+      this.restartPending ||
+      !this.issueIndexComplete ||
+      this.view?.phase !== 'ready'
+    )
+      return;
+    const sequence = this.sequence;
+    const request: QualityRequest = {
+      ...this.readRequest(input),
+      revision: input.revision + 1,
+      afterWorker: null,
+      indexSince: 0,
+      draft: { kind: 'clear' },
+    };
+    return {
+      request,
+      receive: (cues, view) => {
+        if (!this.alive || this.paused || !this.input?.enabled) {
+          void this.api.cancelQuality(view.id).catch(() => {});
+        } else if (
+          sequence === this.sequence &&
+          view.key.epoch === this.epoch
+        ) {
+          this.editReads.set(cues, { sequence, request, view });
+        }
+      },
+    };
+  }
+
+  async poll(prefetched?: QualityView) {
+    this.clearTimer();
+    const input = this.input;
+    if (!this.alive || !input?.enabled || this.paused || this.pending) return;
+    const sequence = this.sequence;
+    const version = this.version;
+    const draftSignature = JSON.stringify(input.draft);
+    const request = this.readRequest(input);
     this.afterWorker = null;
     this.restartPending = false;
     this.pending = true;
@@ -421,10 +506,12 @@ export class QualitySession {
     try {
       const userRead = this.nextUserRead;
       this.nextUserRead = false;
-      const read = this.api.readQuality(request);
-      const view = await (userRead && this.activity
-        ? this.activity.track(read)
-        : read);
+      const read = () => this.api.readQuality(request);
+      const view =
+        prefetched ??
+        (await (userRead && this.activity
+          ? this.activity.track(read())
+          : read()));
       const previousId = this.id;
       this.id = view.id;
       if (!this.alive || !this.input?.enabled || this.paused) {

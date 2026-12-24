@@ -3,6 +3,7 @@ import { cueRefusal } from './cues/cue-refusal';
 import { DiagnosticError } from './ui/error-message';
 import { createFailureText, projectFailureText } from './project/save-failure';
 import { ExtractionError } from './extraction/failure';
+import { reconcileEdit, type EditBase } from './document/reconcile-edit';
 import { documentFailureText } from './document/failure-text';
 import { FileDialogError, fileDialogLabels } from './i18n/file-dialogs';
 import { interfaceLocale, interfaceText } from './i18n/interface.svelte';
@@ -604,18 +605,47 @@ export const emptyDocument: DocumentSnapshot = {
   canRedo: false,
   cues: [],
 };
+export interface EditQuality {
+  request: QualityRequest;
+  receive: (cues: readonly Cue[], view: QualityView) => void;
+}
+
 export async function documentAction(
   action: DocumentAction,
-  document: Pick<DocumentSnapshot, 'generation' | 'revision'>,
+  document: EditBase,
   textSession: string | null = null,
+  quality?: EditQuality,
 ): Promise<DocumentSnapshot> {
   const started = traceWorkflow ? performance.now() : null;
   const startedUnixMs = traceWorkflow ? Date.now() : null;
-  const result = await commands
-    .documentAction(action, document.generation, document.revision, textSession)
+  const target =
+    action.kind === 'edit' || action.kind === 'editStyled'
+      ? action.cueId
+      : undefined;
+  const reply = await commands
+    .documentAction(
+      action,
+      document.generation,
+      document.revision,
+      textSession,
+      target !== undefined && document.cues
+        ? { quality: quality?.request ?? null }
+        : null,
+    )
     .catch((error: unknown) => {
       throw documentFailure(error);
     });
+  const result =
+    'edited' in reply ? reconcileEdit(document, target, reply.edited) : reply;
+  if (!result) {
+    // The session reconciles unknown outcomes via Status, never a retry.
+    throw new DocumentFailure({
+      kind: 'outcomeUnknown',
+      message: 'Unexpected cue edit reply',
+    });
+  }
+  if ('edited' in reply && reply.quality)
+    quality?.receive(result.cues, reply.quality);
   if (started !== null && startedUnixMs !== null && action.kind !== 'status') {
     // Measure IPC through response decoding, before optional diagnostic IO.
     // Rendering the accepted UI and native subtitle presentation are separate.

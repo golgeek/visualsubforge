@@ -36,6 +36,7 @@ import {
   type TextTarget,
   emptyDocument,
   type DocumentAction,
+  type EditQuality,
   type DocumentSnapshot,
 } from '../client';
 import {
@@ -119,6 +120,10 @@ export class DocumentSession {
   // selection invalidates continuations waiting for that edit.
   private draftTarget = 0;
   private pendingEdit = $state.raw<Promise<boolean> | null>(null);
+  private editQuality?: () => EditQuality | undefined;
+  connectEditQuality(prepare: () => EditQuality | undefined) {
+    this.editQuality = prepare;
+  }
   private commitSession: () => string | null = () => null;
   private client: Client;
   editError = $state('');
@@ -612,7 +617,12 @@ export class DocumentSession {
   ): Promise<DocumentSnapshot> {
     const selected = this.selection;
     try {
-      return await this.client.documentAction(edit, base, textSession);
+      return await this.client.documentAction(
+        edit,
+        base,
+        textSession,
+        this.editQuality?.(),
+      );
     } catch (failure) {
       if (!this.alive) throw failure;
       if (

@@ -1,0 +1,101 @@
+name: Quality index reference
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/quality-index.yml'
+permissions:
+  contents: read
+concurrency:
+  group: quality-index-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  index:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GDK_BACKEND: x11
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+      LP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: ./.github/actions/install-apt
+        with:
+          packages: libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus python3-gi ffmpeg fonts-noto-cjk libepoxy-dev libmpv-dev libgl1-mesa-dri patchelf
+      - name: Select the native station runtime
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --retry 3 -fsSL https://github.com/golgeek/visualsubforge/releases/download/v0.3.1/VisualSubForge_0.3.1_x86_64_linux.tar.gz -o runtime.tar.gz
+          echo '7dae880213b0d49baf3a2ebf88936737616431ad84efd60d9845248ab9befafc  runtime.tar.gz' | sha256sum -c -
+          tar xzf runtime.tar.gz VisualSubForge_0.3.1_x86_64_linux/lib
+          echo "VSF_LIB=$RUNNER_TEMP/VisualSubForge_0.3.1_x86_64_linux/lib" >> "$GITHUB_ENV"
+      - name: Build and measure serially
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          lscpu
+          free -h
+          cat /sys/fs/cgroup/{cpu,memory}.max || true
+          pkg-config --modversion webkit2gtk-4.1 gtk+-3.0
+          dpkg-query -W xvfb
+          node -v
+          rustc -V
+          npm ci
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/target"
+          bin="$CARGO_TARGET_DIR/release"
+          build() {
+            npm run tauri -- build --no-bundle --features desktop-e2e,media-prototype --config tests/desktop/tauri.test.json -- --locked
+            cargo build --locked --release -p vsf-cli
+            patchelf --set-rpath "$VSF_LIB" "$bin/visualsubforge"
+            ldd "$bin/visualsubforge" | grep -F "libmpv.so.2 => $VSF_LIB/libmpv.so.2"
+          }
+          desktop() {
+            xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --binary "$bin/visualsubforge" --cli "$bin/vsf" "$@"
+          }
+          summarize() {
+            node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          for (const dir of fs.readdirSync('test-results')) {
+            if (!dir.startsWith('desktop-')) continue;
+            const receipt=JSON.parse(fs.readFileSync('test-results/'+dir+'/receipt.json'));
+            console.log(dir, receipt.status, JSON.stringify(receipt.steps.filter(s=>s.variant)));
+            console.log(dir, receipt.steps.length, receipt.steps.at(-1)?.step);
+            const scene='test-results/'+dir+'/scene-performance.json';
+            if (fs.existsSync(scene)) {
+              const {cues,cuts,previewMs,acceptanceMs,budgetMs,status}=JSON.parse(fs.readFileSync(scene));
+              console.log(dir, {cues,cuts,previewMs,acceptanceMs,budgetMs,status});
+            }
+          }
+          JS
+          }
+          git log -1 --format='%H %P'
+          build
+          failed=0
+          desktop || failed=1
+          for lane in --performance --scenes; do
+            desktop "$lane" || failed=1
+            desktop "$lane" --index-only || failed=1
+          done
+          summarize
+          if [[ -n "$BASE" ]]; then
+            mv test-results "$RUNNER_TEMP/candidate-results"
+            echo "Baseline $BASE"
+            mkdir "$RUNNER_TEMP/base"
+            git archive "$BASE" | tar -x -C "$RUNNER_TEMP/base"
+            # Ensure Cargo rechecks every workspace crate in the second checkout.
+            (cd "$RUNNER_TEMP/base" && find src-tauri/src crates -name '*.rs' -exec touch {} + && npm ci && build)
+            for lane in --performance --scenes; do
+              desktop "$lane" --index-only || echo "Baseline failed $lane"
+            done
+            summarize
+          fi
+          exit "$failed"

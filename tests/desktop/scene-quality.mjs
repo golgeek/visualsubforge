@@ -118,15 +118,15 @@ export async function rescanBeforeQuit({ browser, menu, invoke, until, path }) {
   return completed.cuts;
 }
 
-async function scanReplacedMedia(root, invoke, until) {
+export async function scanReplacedMedia(root, invoke, until) {
   const path = join(root, 'open-video.mkv');
   const replacement = join(root, 'replacement.mkv');
   await copyFile(join(root, 'scene-large.mkv'), path);
   await copyFile(join(root, 'scene-small.mkv'), replacement);
-  const open = () =>
+  const open = (session) =>
     invoke('media_action', {
       action: { kind: 'open', path, hardware: false },
-      session: 0,
+      session,
     });
   const scan = (session) =>
     invoke('scenes_start', {
@@ -135,7 +135,7 @@ async function scanReplacedMedia(root, invoke, until) {
       mode: 'visual',
       detail: 'standard',
     });
-  const first = await open();
+  const first = await open(0);
   assert.equal(first.loaded, true);
   await rename(replacement, path);
   const rejected = await scan(first.session);
@@ -153,7 +153,7 @@ async function scanReplacedMedia(root, invoke, until) {
   assert.match(refused.error ?? '', /reopen/i);
   assert.deepEqual(refused.cuts, []);
 
-  const reopened = await open();
+  const reopened = await open(first.session);
   assert.equal(reopened.loaded, true);
   assert.ok(reopened.session > first.session);
   const generation = await scan(reopened.session);
@@ -182,7 +182,6 @@ export async function sceneQuality({
 }) {
   const context = (await invoke('quality_settings')).current;
   const source = await prepareSceneFixtures(root, context);
-  await scanReplacedMedia(root, invoke, until);
   const ready = () =>
     until('scene workspace ready', () =>
       browser
@@ -244,6 +243,7 @@ export async function sceneQuality({
     });
     return view;
   };
+  await ready();
   await menu('openProject');
   await until('small scene project', async () => {
     const d = await status();
@@ -434,6 +434,18 @@ async function scenePerformance({
     assert.equal(result.checking.filteredCount, 10000);
     await waitForIssueIndex(browser, until, result.checking.affectedCues);
     delete result.checking;
+    // The automatic cue preview shares the timing slot. Let it finish before
+    // starting the cancellation trial so it cannot replace the cancelled job
+    // between the cancel acknowledgment and the exact-ID view assertion.
+    await until('settled scene cue preview', () =>
+      browser.execute(() => {
+        const plan = document.querySelector('.issue-strip .plan');
+        return (
+          !!plan?.querySelector('#cue-fix-summary') ||
+          plan?.textContent?.trim() === 'Review manually'
+        );
+      }),
+    );
     result.interaction = await measureTimingInteraction(
       browser,
       until,
@@ -522,8 +534,22 @@ async function scenePerformance({
       await browser.execute(() => window.__vsfTimingSlot),
       'waiting',
     );
+    // Keep both authoritative status reads inside the timed interval. Only
+    // the revision is needed over WebDriver. Verify all cues below as before.
+    const revisionStatus = () =>
+      browser.execute(async () => {
+        const { revision } = await window.__TAURI__.core.invoke(
+          'document_action',
+          {
+            action: { kind: 'status' },
+            generation: 0,
+            revision: 0,
+          },
+        );
+        return { revision };
+      });
     const acceptStart = Date.now();
-    await acceptReview(browser, status, until);
+    await acceptReview(browser, revisionStatus, until);
     await ready();
     result.acceptanceMs = Date.now() - acceptStart;
     await until('10k review released its cue-preview wait', () =>

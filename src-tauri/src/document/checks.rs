@@ -27,6 +27,9 @@ pub(super) struct Checks {
     worker: Option<Worker>,
     language_cache: Option<LanguageCache>,
     report: Option<AcceptedReport>,
+    // Retired reports are never projected. Move one into the next worker
+    // instead of freeing tens of thousands of findings under the store lock.
+    previous: Option<AcceptedReport>,
     completed_at_ms: Option<crate::ipc_number::SafeU64>,
     report_id: Option<crate::ipc_number::SafeU64>,
     error: Option<String>,
@@ -45,7 +48,7 @@ struct Worker {
 }
 struct AcceptedReport {
     scene_snapshot: crate::scenes::SceneSnapshot,
-    data: Report,
+    data: engine::LiveReport,
     index: ReportIndex,
 }
 enum Output {
@@ -79,6 +82,9 @@ impl Checks {
                 .is_some_and(|prior| prior.generation != key.generation || prior.epoch != key.epoch)
             {
                 self.language_cache = None;
+                self.previous = None;
+            } else if let Some(report) = self.report.take() {
+                self.previous = Some(report);
             }
             self.key = Some(key);
             self.report = None;
@@ -117,6 +123,7 @@ impl Checks {
         match result {
             Ok(Output::Accepted(report)) => {
                 self.completed_at_ms = crate::recent::now().ok();
+                self.previous = None;
                 self.report = Some(*report);
                 self.report_id = self.id.try_into().ok();
             }
@@ -138,6 +145,11 @@ impl Checks {
         draft: Option<Draft>,
         scenes: crate::scenes::SceneCapture,
     ) -> Result<()> {
+        let previous = if draft.is_none() {
+            self.previous.take()
+        } else {
+            None
+        };
         self.launch_with(key, draft.clone(), move |cancel, cache| {
             let began = Instant::now();
             let mut document = document;
@@ -174,25 +186,33 @@ impl Checks {
                 )
                 .map(Output::Draft),
                 None => {
-                    let report = engine::evaluate_cached(
-                        &document,
+                    let (prior, index) = previous
+                        .map(|p| (Some(p.data), Some(p.index)))
+                        .unwrap_or_default();
+                    let (data, reusable) = engine::LiveReport::evaluate(
+                        prior,
+                        document,
                         context,
-                        &scenes.data,
+                        scenes.data,
                         cache,
                         checkpoint,
                     )
                     .map_err(|e| e.to_string())?;
-                    let index = ReportIndex::build(&report, || {
-                        if cancel.load(Ordering::Relaxed) {
-                            return Err("Quality check cancelled".into());
-                        }
-                        if began.elapsed() > Duration::from_secs(10) {
-                            return Err("Quality check exceeded its 10 second deadline".into());
-                        }
-                        Ok(())
-                    })?;
+                    let index = if let Some(index) = index.filter(|_| reusable) {
+                        index
+                    } else {
+                        ReportIndex::build(data.report(), || {
+                            if cancel.load(Ordering::Relaxed) {
+                                return Err("Quality check cancelled".into());
+                            }
+                            if began.elapsed() > Duration::from_secs(10) {
+                                return Err("Quality check exceeded its 10 second deadline".into());
+                            }
+                            Ok(())
+                        })?
+                    };
                     Ok(Output::Accepted(Box::new(AcceptedReport {
-                        data: report,
+                        data,
                         scene_snapshot: scenes.snapshot,
                         index,
                     })))
@@ -297,6 +317,7 @@ impl Store {
             self.timing_metrics = None;
             self.checks.cancel_worker();
             self.checks.report = None;
+            self.checks.previous = None;
         }
     }
 }
@@ -344,11 +365,11 @@ impl Documents {
             .zip(checks.completed_at_ms)
             .map(|(report, checked_at_ms)| crate::recent::RecentSummary {
                 cues: loaded.editor.document().cues().len() as u32,
-                issues: report.data.findings.len() as u32,
-                complete: report.data.complete,
+                issues: report.data.report().findings.len() as u32,
+                complete: report.data.report().complete,
                 scene_snapshot: Some(report.scene_snapshot.clone()),
-                profile_name: report.data.profile.name.clone(),
-                profile_hash: report.data.profile_hash.clone(),
+                profile_name: report.data.report().profile.name.clone(),
+                profile_hash: report.data.report().profile_hash.clone(),
                 source_sha256: String::new(),
                 checked_at_ms,
             });
@@ -381,6 +402,7 @@ impl Documents {
         if store.checks.scenes != Some(scenes.key) {
             store.checks.cancel_worker();
             store.checks.scenes = Some(scenes.key);
+            store.checks.previous = None;
             store.checks.report = None;
             store.checks.error = None;
             store.checks.draft_metric = None;
@@ -558,13 +580,14 @@ fn project_view(
         draft_problem: preparation_error.and_then(CueTextProblem::from_preparation),
     };
     let Some(AcceptedReport {
-        data: report,
+        data,
         scene_snapshot,
         index,
     }) = &checks.report
     else {
         return Ok(view);
     };
+    let report = data.report();
     view.report_id = checks.report_id;
     index.project(report, request, &mut view);
     view.profile_hash = Some(report.profile_hash.clone());

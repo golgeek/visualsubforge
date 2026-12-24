@@ -27,10 +27,13 @@ export const commands = {
     generation: number,
     revision: number,
     textSession: string | null,
+    compactEdit: {
+      quality: visualsubforge_quality_check_Request | null;
+    } | null,
   ) =>
-    __TAURI_INVOKE<visualsubforge_document_Snapshot_Serialize>(
+    __TAURI_INVOKE<visualsubforge_document_DocumentReply_Serialize>(
       'document_action',
-      { action, generation, revision, textSession },
+      { action, generation, revision, textSession, compactEdit },
     ),
   encodingSamples: (generation: number, revision: number) =>
     __TAURI_INVOKE<vsf_application_encoding_EncodingSample[]>(
@@ -2588,6 +2591,24 @@ export type visualsubforge_document_review_discussion_Discussion_Serialize = {
   round: number;
 };
 
+export type visualsubforge_document_DocumentReply =
+  | visualsubforge_document_DocumentReply_Serialize
+  | visualsubforge_document_DocumentReply_Deserialize;
+
+export type visualsubforge_document_DocumentReply_Deserialize =
+  | visualsubforge_document_Snapshot_Deserialize
+  | {
+      edited: visualsubforge_document_Snapshot_Deserialize;
+      quality: visualsubforge_quality_check_View_Deserialize | null;
+    };
+
+export type visualsubforge_document_DocumentReply_Serialize =
+  | visualsubforge_document_Snapshot_Serialize
+  | {
+      edited: visualsubforge_document_Snapshot_Serialize;
+      quality: visualsubforge_quality_check_View_Serialize | null;
+    };
+
 export type visualsubforge_quality_check_Draft = {
   cueId: number;
   startMs: number;
@@ -2603,6 +2624,10 @@ export type vsf_application_quality_profile_DurationRule = {
   enabled: boolean;
   minimumMs: number;
   maximumMs: number;
+};
+
+export type visualsubforge_document_EditProjection = {
+  quality: visualsubforge_quality_check_Request | null;
 };
 
 export type vsf_application_quality_timing_fix_Effect = {
