@@ -1,173 +1,200 @@
-name: Optional desktop workflows
+name: Validate 0.4.0 beta 1 desktop settings
 on:
-  pull_request:
-    paths-ignore: &non-app-paths
-      - '**/*.md'
-      - 'docs/**'
-      - 'website/**'
-      - '.github/ISSUE_TEMPLATE/**'
-      - '.github/workflows/website.yml'
-      - 'LICENSE'
-  push:
-    branches: [main]
-    paths-ignore: *non-app-paths
-  schedule:
-    - cron: '23 5 * * 1'
   workflow_dispatch:
-    inputs:
-      localization_run:
-        description: Optional successful unsigned package run on this branch for offline language checks
-        type: string
-        default: ''
-      localization_os:
-        description: Platform for the optional package check
-        type: choice
-        options: [Linux, macOS, Windows]
-        default: Linux
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.localization_os }}
-  cancel-in-progress: true
 permissions:
   contents: read
+env:
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+  HOMEBREW_NO_INSTALL_UPGRADE: '1'
+  HOMEBREW_CURL_RETRIES: '4'
 jobs:
   desktop:
-    if: github.event_name != 'workflow_dispatch' || inputs.localization_run == ''
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(
-          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
-          '[{"name":"Extraction cancellation","flag":"extraction=cancel"},{"name":"WebVTT save and reopen (10k)","flag":"webvtt-performance"}]' ||
-          '[{"name":"Plugin editor","flag":"plugins-editor"},{"name":"Extraction acceptance","flag":"extraction=accept"}]') }}
-    name: ${{ matrix.name }} (ubuntu-24.04)
-    runs-on: ubuntu-24.04
+    # Keep source locations for CI backtraces across the debug builds.
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build the unchanged tagged source
+        shell: bash
+        run: |
+          set -eu
+          git fetch --no-tags origin refs/tags/v0.4.0-beta.1:refs/tags/v0.4.0-beta.1
+          git switch --detach v0.4.0-beta.1
+          test "$(git rev-parse HEAD)" = af2ea38fcb06b4885354107ecf94e540d0a20929
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
           cache: npm
       - name: Install Linux desktop dependencies
         id: desktop-apt
+        if: runner.os == 'Linux'
         uses: ./.github/actions/install-apt
         with:
-          packages: libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus python3-gi ffmpeg
+          packages: libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus python3-gi ffmpeg fonts-noto-cjk
       - name: Install pinned Rust
         run: rustup show
       - name: Cache compiled desktop dependencies
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          # Same job ID, apt plan and profile as Checks. Only Checks publishes.
-          save-if: 'false'
+          # A single desktop cache per platform is roughly a gigabyte.
+          # Publish from main so sibling PRs can restore the same entry.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-bin: false
           env-vars: ImageVersion
-          key: ubuntu-24.04-${{ steps.desktop-apt.outputs.digest }}
+          key: ${{ matrix.os }}-${{ steps.desktop-apt.outputs.digest }}
       - run: npm ci
-      - run: npm run build:desktop-test
-      - name: Generate the 10k WebVTT inputs
-        if: matrix.flag == 'webvtt-performance'
-        run: python3 scripts/webvtt-fixtures.py
-      - name: Test --${{ matrix.flag }} (X11)
-        timeout-minutes: ${{ matrix.flag == 'webvtt-performance' && 17 || 4 }}
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run locales:check
+      - run: npm test
+      - run: npm run tauri -- build --debug --no-bundle -- --locked
+      - run: npm run ipc:check
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - name: Linux private-bus file chooser lifecycle (no desktop service)
+        if: runner.os == 'Linux'
+        run: /usr/bin/python3 -I tests/native/linux-dialogs/check.py
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.14.7'
+      - name: Install macOS FFmpeg for desktop resync owner tests
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+      - name: Install Windows FFmpeg for desktop resync owner tests
+        if: runner.os == 'Windows'
+        run: ./scripts/install-ci-ffmpeg.ps1
+      - run: ffmpeg -version
+      - run: ffprobe -version
+      - run: python scripts/resync-fixtures.py
+      - name: Exercise desktop proposal ownership with actual FFmpeg (no native player)
+        run: cargo test --locked -p visualsubforge resync::tests::actual_analysis -- --ignored --nocapture --test-threads=1
+      - run: python scripts/scene-fixtures.py
+      - name: Verify Quick publication and saved corrections through a real rescan
+        run: cargo test --locked -p visualsubforge scenes::scan_tests -- --ignored --test-threads=1
+      - name: Check optional desktop test instrumentation
+        run: cargo clippy --locked -p visualsubforge --features desktop-e2e --all-targets -- -D warnings
+      - run: cargo build --locked -p vsf-cli
+      - name: Compare offline VSS controls via the real CLI helper
+        run: python scripts/vss-reference.py check target/debug/vsf
+      - name: Record independent Windows GDI font metrics
+        if: runner.os == 'Windows'
+        run: python scripts/vss-gdi.py
+      - id: desktop-build
+        run: npm run tauri -- build --debug --no-bundle --features desktop-e2e --config tests/desktop/tauri.test.json --config .github/tauri.prebuilt.json -- --locked
+      - name: Use only corrected test drivers after the tagged desktop build
+        shell: bash
+        run: |
+          set -eu
+          git diff --exit-code HEAD
+          git restore --source="$GITHUB_SHA" -- tests/desktop/{settings-path,language,localization,quality}.mjs
+          git status --short
+          node --test tests/desktop/{plugin-processes,plugin-performance,timing-fixtures}.test.mjs
+      - name: Real webview, IPC, persistence and recovery (Linux virtual display)
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
         env:
           GDK_BACKEND: x11
-          FLOW: ${{ matrix.flag }}
-        run: xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- "--$FLOW"
+        run: xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop
+      - name: Check WebView2 startup deadlines and preview acknowledgements
+        if: runner.os == 'Windows'
+        run: node --test tests/desktop/driver-readiness.test.mjs tests/desktop/preview-acknowledgement.test.mjs
+      - name: Real webview, IPC, persistence and recovery
+        if: runner.os != 'Linux'
+        timeout-minutes: 5
+        env:
+          VSF_E2E_COLD_WEBVIEW2: ${{ runner.os == 'Windows' && '1' || '' }}
+        run: npm run test:desktop
+      - name: Verify the interface language across a desktop restart
+        if: ${{ !cancelled() && steps.desktop-build.outcome == 'success' }}
+        timeout-minutes: 5
+        shell: bash
+        env:
+          VSF_E2E_COLD_WEBVIEW2: ${{ runner.os == 'Windows' && '1' || '' }}
+          VSF_MENU_IMAGES: ${{ runner.os != 'Linux' && runner.environment == 'github-hosted' && '1' || '' }}
+        run: |
+          if [[ "$RUNNER_OS" == macOS && "$VSF_MENU_IMAGES" == 1 ]]; then
+            MACOSX_DEPLOYMENT_TARGET=15.0 swiftc -parse-as-library tests/desktop/MacMenus.swift -o "$RUNNER_TEMP/vsf-menus" || echo "::warning::macOS menu image helper unavailable"
+          fi
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            GDK_BACKEND=x11 xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- npm run test:desktop -- --localization
+          else
+            npm run test:desktop -- --localization
+          fi
+      # Only disposable hosted accounts. Restore the original list even on failure.
+      - name: Verify Automatic with Canadian French first on macOS
+        if: runner.os == 'macOS' && runner.environment == 'github-hosted'
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          previous=$(defaults read -g AppleLanguages 2>/dev/null || true)
+          restore_languages() {
+            if [[ -n "$previous" ]]; then
+              defaults write -g AppleLanguages "$previous"
+            else
+              defaults delete -g AppleLanguages
+            fi
+          }
+          trap restore_languages EXIT
+          defaults write -g AppleLanguages -array fr-CA en-US
+          npm run test:desktop -- --automatic-language fr-CA
+      - name: Verify Automatic with Canadian French first on Windows
+        if: runner.os == 'Windows' && runner.environment == 'github-hosted'
+        timeout-minutes: 3
+        shell: powershell
+        env:
+          VSF_E2E_COLD_WEBVIEW2: '1'
+        run: |
+          $previous = Get-WinUserLanguageList
+          try {
+            $languages = New-WinUserLanguageList -Language 'fr-CA'
+            $languages.Add('en-US')
+            Set-WinUserLanguageList -LanguageList $languages -Force
+            $preferred = (Get-WinUserLanguageList).LanguageTag
+            Write-Host "Windows preferred languages: $preferred"
+            if ($preferred[0] -ne 'fr-CA') { throw 'Windows did not apply the requested language order' }
+            npm run test:desktop -- --automatic-language fr-CA
+            if ($LASTEXITCODE -ne 0) { throw 'Automatic startup failed' }
+          } finally {
+            Set-WinUserLanguageList -LanguageList $previous -Force
+          }
+      - name: Record macOS menu inspection permissions without prompting
+        if: ${{ !cancelled() && runner.os == 'macOS' && runner.environment == 'github-hosted' && steps.desktop-build.outcome == 'success' }}
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          mkdir -p test-results/desktop-menu
+          swift -e '
+            import ApplicationServices
+            import CoreGraphics
+            print("Accessibility", AXIsProcessTrusted())
+            print("Screen capture", CGPreflightScreenCaptureAccess())
+          ' | tee test-results/desktop-menu/permissions.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: failure()
+        if: ${{ !cancelled() }}
         with:
-          name: desktop-${{ matrix.flag }}-ubuntu-24.04-${{ github.run_attempt }}
+          name: desktop-workflow-results-${{ matrix.os }}
           path: test-results/desktop-*/
           retention-days: 7
-  packaged-startup:
-    if: github.event_name == 'workflow_dispatch' && inputs.localization_run != ''
-    permissions:
-      contents: read
-      actions: read
-    runs-on: ${{ inputs.localization_os == 'macOS' && 'macos-15' || inputs.localization_os == 'Windows' && 'windows-2022' || 'ubuntu-24.04' }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Require an unsigned preview built from this branch
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN: ${{ inputs.localization_run }}
-        run: |
-          echo "VSF_HOSTED=${{ runner.environment }}" >> "$GITHUB_ENV"
-          [[ "$RUN" =~ ^[0-9]+$ ]]
-          workflow=windows-package.yml
-          if [[ "$RUNNER_OS" == macOS ]]; then workflow=macos-package.yml; fi
-          if [[ "$RUNNER_OS" == Linux ]]; then workflow=linux-package.yml; fi
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" > "$RUNNER_TEMP/package-run.json"
-          set -o pipefail
-          source_sha=$(jq -er --arg repo "$GITHUB_REPOSITORY" --arg branch "$GITHUB_REF_NAME" \
-            --arg path ".github/workflows/$workflow" '
-            select(.event == "workflow_dispatch" and .head_repository.full_name == $repo
-              and .head_branch == $branch and .path == $path and .conclusion == "success")
-            | .head_sha' "$RUNNER_TEMP/package-run.json" | tr -d '\r')
-          [[ "$source_sha" =~ ^[a-f0-9]{40}$ ]]
-          git merge-base --is-ancestor "$source_sha" HEAD
-          echo "VSF_PACKAGE_SHA=$source_sha" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version-file: .nvmrc
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: ${{ runner.os == 'macOS' && 'macos-unsigned-aarch64' || runner.os == 'Windows' && 'windows-preview-x64' || 'linux-installables-amd64' }}
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.localization_run }}
-          path: ${{ runner.temp }}/candidate
-      - name: Verify the portable archive and extract it to a new directory
-        shell: bash
-        run: |
-          if [[ "$RUNNER_OS" == Windows ]]; then RUNNER_TEMP=$(cygpath -u "$RUNNER_TEMP"); fi
-          cd "$RUNNER_TEMP/candidate"
-          mkdir "$RUNNER_TEMP/preview"
-          if [[ "$RUNNER_OS" == macOS ]]; then
-            grep '_aarch64_macos-unsigned.zip$' SHA256SUMS | shasum -a 256 -c -
-            ditto -x -k ./*_aarch64_macos-unsigned.zip "$RUNNER_TEMP/preview"
-          elif [[ "$RUNNER_OS" == Windows ]]; then
-            tr -d '\r' < SHA256SUMS | grep '_x64_windows.zip$' | sha256sum --strict -c -
-            # Git Bash on hosted Windows does not include unzip.
-            pwsh -NoProfile -Command 'Expand-Archive -Path "./*_x64_windows.zip" -DestinationPath "../preview" -ErrorAction Stop'
-          else
-            sha256sum --strict -c SHA256SUMS
-          fi
-      - name: Inspect the Linux package on an isolated X11 display without networking
-        if: runner.os == 'Linux'
-        run: |
-          apt_config="$GITHUB_WORKSPACE/.github/actions/install-apt/ubuntu.conf"
-          sudo apt-get -c "$apt_config" update --error-on=any
-          sudo apt-get -c "$apt_config" install -y "$RUNNER_TEMP"/candidate/*.deb xvfb xauth xdotool imagemagick openbox wmctrl dbus-x11
-          sudo locale-gen fr_CA.UTF-8
-          sudo unshare --net -- runuser -u "$(id -un)" -- env PATH="$PATH" \
-            VSF_HOSTED="$VSF_HOSTED" RUNNER_TEMP="$RUNNER_TEMP" VSF_PACKAGE_SHA="$VSF_PACKAGE_SHA" \
-            GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 \
-            xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp' dbus-run-session -- \
-            bash -c 'openbox & exec node tests/desktop/packaged-startup.mjs /usr/lib/visualsubforge/bin/visualsubforge'
-      - name: Inspect the Mac app with outbound connections denied
+      - name: Restore tagged build inputs for adapter compilation
         if: runner.os == 'macOS'
-        env:
-          VSF_MENU_IMAGES: '1'
+        shell: bash
         run: |
-          MACOSX_DEPLOYMENT_TARGET=15.0 swiftc -parse-as-library tests/desktop/MacMenus.swift -o "$RUNNER_TEMP/vsf-menus"
-          exe=$(plutil -extract CFBundleExecutable raw "$RUNNER_TEMP/preview/VisualSubForge.app/Contents/Info.plist")
-          node tests/desktop/packaged-startup.mjs "$RUNNER_TEMP/preview/VisualSubForge.app/Contents/MacOS/$exe"
-      - name: Inspect the Windows app under the package network control
-        if: runner.os == 'Windows'
-        run: ./tests/release/windows-offline.ps1 -Desktop "$env:RUNNER_TEMP/preview/VisualSubForge" -Output "$env:RUNNER_TEMP/control"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with:
-          name: packaged-startup-${{ runner.os }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/startup/
-            ${{ runner.temp }}/control/network-isolation.json
-          retention-days: 7
+          git restore --source=HEAD -- tests/desktop/{language,localization,quality}.mjs
+          git diff --exit-code HEAD
+      - name: Compile macOS GPU adapter (no runtime claim)
+        if: runner.os == 'macOS'
+        run: |
+          brew install mpv pkg-config
+          # mpv.pc requires libarchive, which Homebrew installs keg-only on macOS.
+          archive_prefix=$(brew --prefix libarchive)
+          export PKG_CONFIG_PATH="$archive_prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+          pkg-config --libs --cflags 'mpv >= 2.0'
+          cargo clippy --locked -p visualsubforge --features media-prototype --all-targets -- -D warnings
+          npm run tauri -- build --debug --no-bundle --features media-prototype --config .github/tauri.prebuilt.json -- --locked
