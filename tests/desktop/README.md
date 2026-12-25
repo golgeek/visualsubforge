@@ -25,7 +25,13 @@ It builds the editor and its sibling `vsf` CLI. The runner defaults to
 `target/debug/visualsubforge` and `target/debug/vsf` (with `.exe` on Windows).
 Override them with `--binary /absolute/path/to/editor` and
 `--cli /absolute/path/to/vsf`. Rebuild normally before using the debug executable
-as an ordinary editor; never distribute the instrumented app.
+as an ordinary editor. Never distribute the instrumented app.
+
+The desktop tests use a fresh data directory. When checking saved preferences
+or simulating a competing writer, use the running editor’s build identity.
+A beta reads stable settings on first use and saves its own file, such as
+`settings-v1-0.4.0-beta.json`. A clean checkout at a beta tag can have that
+identity even when the package manifest still says `0.0.0`.
 
 The suite runs production components in Tauri's actual WebView and sends real
 Rust commands. It covers:
@@ -543,16 +549,21 @@ do not prove native composition. The ASS capture flag supports separate observat
 ```sh
 npm ci
 npx playwright install chromium webkit
-npm run test:browser
+# Run both browsers locally without an aggregate deadline.
+npm run test:browser -- --global-timeout=0
 ```
 
-To run a single browser, use `npm run test:browser -- --project=chromium` or
-`npm run test:browser -- --project=webkit`. CI runs these commands in parallel
-jobs named `Browser workflows (modeled IPC, chromium)` and `Browser workflows
-(modeled IPC, webkit)`, each with one worker. Their artifacts are
-`browser-workflow-results-chromium` and `browser-workflow-results-webkit`.
-Playwright allows 20 minutes for a run, including a local run of both browsers.
-Each CI job allows 25 minutes for setup, tests and artifact upload.
+Local runs default to a 20-minute suite limit, which is useful for focused
+checks. For a full local run, the command above keeps the 60-second limit
+on each test. To reproduce one CI job, run
+`npm run test:browser -- --global-timeout=2400000 --project=webkit --shard=1/4`.
+Choose `chromium` or `webkit` and a shard from `1/4` through `4/4`.
+
+CI runs four shards per browser with one worker per job and no retries.
+Each shard gets 40 minutes for Playwright. The 45-minute job limit also
+covers setup and artifact upload. For example, the first WebKit job is
+`Browser workflows (modeled IPC, webkit, 1/4)` and uploads
+`browser-workflow-results-webkit-1`.
 
 On Linux, use `npx playwright install --with-deps chromium webkit` for system
 prerequisites. The runner starts its own Vite server on port 1421 (override with
