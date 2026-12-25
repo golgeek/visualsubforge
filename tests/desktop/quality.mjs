@@ -1,3 +1,4 @@
+import { activeSettingsPath } from './settings-path.mjs';
 // Real Settings UI, generated IPC and isolated filesystem. This does not replace
 // the controlled-response browser tests or native media/GPU validation.
 import assert from 'node:assert/strict';
@@ -122,7 +123,7 @@ export async function qualitySettings({
 
   // A real atomic replacement failure, inside this test's isolated app-data
   // directory. It must not accept the draft or discard the previous policy.
-  const settings = join(root, 'settings-v1.json');
+  const settings = await activeSettingsPath(root, invoke);
   await rename(settings, settings + '.backup');
   await mkdir(settings);
   await gap.setValue('168');

@@ -1,3 +1,4 @@
+import { activeSettingsPath } from './settings-path.mjs';
 import { english } from '../../src/lib/i18n/language.ts';
 import { recoverDocument } from './recovery-driver.mjs';
 import {
@@ -107,7 +108,6 @@ export async function languageTools({
       const d = await status();
       return check(d) && d;
     });
-  const settings = join(root, 'settings-v1.json');
   async function spellingFilter() {
     await ready();
     if (!(await browser.$('[aria-label="Subtitle issues"]').isExisting()))
@@ -383,6 +383,7 @@ export async function languageTools({
         await click('Clear session ignored words');
         await findings(1);
         const beforeWords = await invoke('language_words');
+        const settings = await activeSettingsPath(root, invoke);
         const backup = join(root, `settings-${key}.backup`);
         await rename(settings, backup);
         await mkdir(settings);

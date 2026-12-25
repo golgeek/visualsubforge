@@ -1,3 +1,4 @@
+import { activeSettingsPath } from './settings-path.mjs';
 import { Buffer } from 'node:buffer';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -199,9 +200,9 @@ export async function localization({
   const initial = structuredClone(preferences);
   initial.automaticUpdates = false;
   initial.appearance.uiLanguage = 'en';
-  await writeFile(join(root, 'settings-v1.json'), JSON.stringify(initial), {
-    flag: 'wx',
-  });
+  const stablePath = join(root, 'settings-v1.json');
+  const seed = JSON.stringify(initial);
+  await writeFile(stablePath, seed, { flag: 'wx' });
   const file = join(root, 'Épisode 東京.srt');
   const original =
     '\uFEFF1\r\n00:00:01,000 --> 00:00:02,000\r\n<i>世界</i>\r\n\r\n';
@@ -584,8 +585,20 @@ export async function localization({
         ].find((el) => el.textContent.trim() === label);
         action.click();
       }, name);
-    const settingsPath = join(root, 'settings-v1.json');
-    const beforePreset = await readFile(settingsPath, 'utf8');
+    const settingsPath = await activeSettingsPath(root, invoke);
+    // A first beta launch inherits stable settings until the first write.
+    // The failed preset import must not create or modify either profile.
+    const readActive = () =>
+      readFile(settingsPath, 'utf8').catch((error) => {
+        if (
+          error.code === 'ENOENT' &&
+          settingsPath !== stablePath &&
+          language === 'en'
+        )
+          return null;
+        throw error;
+      });
+    const beforePreset = await readActive();
     await page(settingsText('timing'));
     await browser
       .$('dialog[open]')
@@ -607,17 +620,19 @@ export async function localization({
     await photo('timing-duplicate', 400, 300);
     await browser.setWindowSize(1100, 720);
     assert.equal(await readFile(preset, 'utf8'), ini);
-    assert.equal(await readFile(settingsPath, 'utf8'), beforePreset);
+    assert.equal(await readActive(), beforePreset);
     await page(settingsText('appearance'));
     await until('language picker visible', () => picker.isDisplayed());
     assert.equal(await picker.getValue(), language);
     // Another writer selects Automatic while this dialog still has the
     // explicit language. Checking the conflict must not retry the save.
-    const remote = JSON.parse(await readFile(settingsPath, 'utf8'));
+    const remote = JSON.parse(beforePreset ?? seed);
     assert.equal(remote.appearance.uiLanguage, language);
     remote.appearance.uiLanguage = null;
     const externalSettings = JSON.stringify(remote);
-    await writeFile(settingsPath, externalSettings);
+    await writeFile(settingsPath, externalSettings, {
+      flag: beforePreset === null ? 'wx' : 'w',
+    });
     const next = language === 'en' ? 'fr' : 'en';
     await browser.execute((code) => {
       const select = document.querySelector('.language-choice select');
@@ -670,6 +685,12 @@ export async function localization({
       next,
     });
     await quit();
+    assert.equal(
+      JSON.parse(await readFile(settingsPath, 'utf8')).appearance.uiLanguage,
+      next,
+    );
+    if (settingsPath !== stablePath)
+      assert.equal(await readFile(stablePath, 'utf8'), seed);
   }
 
   for (const preference of [null, 'qaa-ZZ']) {
