@@ -1,1 +1,1 @@
-Files: Test a beta with your existing preferences and return to the stable app with your original settings intact.
+Files: Keep stable preferences safe during beta testing, carry edits into the next stable release and review conflicts or invalid settings in Settings review.

@@ -77,7 +77,7 @@ See the [command line guide](https://visualsubforge.app/cli/) for more commands 
 
 ## Try it and send feedback
 
-The [download page](https://visualsubforge.app/download/) keeps stable packages first. When a newer beta is available, expand **Test the next release** for separate downloads and checksums. Beta installers can replace the stable app. [Back up settings](docs/settings-shortcuts.md#testing-a-beta), back up projects and work on copies. Changes to beta preferences stay in the beta.
+The [download page](https://visualsubforge.app/download/) keeps stable packages first. When a newer beta is available, expand **Test the next release** for separate downloads and checksums. Beta installers can replace the stable app. [Back up settings](docs/settings-shortcuts.md#testing-a-beta), back up projects and work on copies. The 0.3.2 beta keeps preferences separate from 0.3.1. When you upgrade to stable 0.3.2 or later, VSF combines compatible changes and flags conflicts in [Settings review](docs/settings-shortcuts.md#settings-review).
 
 [Download VisualSubForge](https://visualsubforge.app/download/) and follow the [15-minute guide](docs/testing-v0.1.md) with the **VisualSubForge-…-test-media.zip** asset for your version on [GitHub Releases](https://github.com/golgeek/visualsubforge/releases).
 Found a problem? [Send a test report](https://github.com/golgeek/visualsubforge/issues/new?template=test-report.yml).

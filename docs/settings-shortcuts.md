@@ -131,8 +131,10 @@ OS-reserved keys retain their owners. Ctrl+Alt character bindings are rejected t
 preserve AltGr typing; composition is never dispatched as a command.
 
 Older saved shortcuts with Shift before a comma or period load without that
-Shift. If this makes two saved actions conflict, loading reports both actions
-and leaves the file intact. Reassign one in the settings file and reopen the app.
+Shift. In 0.3.2 beta and development builds, conflicting assignments are
+disabled at startup. [Settings review](#settings-review) identifies the affected
+actions. Reassign them in **Settings → Shortcuts**. Reserved keys keep their
+required actions.
 
 Native menus display the primary Everywhere binding. Scoped and alternate
 bindings are handled by the webview. A primary shortcut that also navigates text
@@ -166,10 +168,24 @@ Look in the application configuration folder for your account.
 - Linux — `$XDG_CONFIG_HOME/com.golgeek.visualsubforge`, usually `~/.config/com.golgeek.visualsubforge`
 
 The packaged 0.3.2 beta starts with your stable preferences, or defaults if
-you have never saved any. Its first save creates `settings-v1-0.3.2-beta.json`.
-Later 0.3.2 betas use that file. Returning to 0.3.1 or installing the final
-0.3.2 uses `settings-v1.json` again. Reapply any beta changes you want to keep.
-Recent files and plugin choices remain shared. Work on copies of your files.
+you have never saved any. Its first save creates `settings-v1-0.3.2-beta.json`
+and a starting snapshot named `settings-v1-0.3.2-beta.base.json`. Keep both
+files. Later 0.3.2 betas share them. Reinstalling 0.3.1 uses the original
+`settings-v1.json`. Recent files and plugin choices remain shared. Work on
+copies of your files.
+
+When you install stable 0.3.2 or skip ahead to a later stable release, VSF
+considers the newest eligible beta once. For example, your new beta shortcuts
+and a theme you changed in 0.3.1 can both carry over. If either version has
+automatic update checks turned off, they stay off.
+
+If both versions changed the same setting differently, choose **Review
+settings**. Compare the saved values, choose **Keep stable** or **Use beta**
+for each conflict, then choose **Apply choices** and restart VSF. Layout,
+shortcuts, review display and the combined quality and timing policy each
+use a group choice. Dismiss the notice to decide later. VSF waits to apply
+the migration and pauses automatic update checks while a decision is pending.
+If either file changes before confirmation, restart and review again.
 
 Development builds still use the stable file. VSF 0.3.1 can reject newer
 review preferences and shortcut actions even with the language set to
@@ -177,6 +193,28 @@ review preferences and shortcut actions even with the language set to
 incompatible file aside and restore your 0.3.1 backup as `settings-v1.json`.
 Without a backup, keep the newer file somewhere safe and reopen 0.3.1 with
 defaults.
+
+## Settings review
+
+**Preview in development and 0.3.2 beta builds.** A startup notice offers
+**Review settings** if a saved value is unusable. Dismissing it leaves the
+report available in **Settings → Settings review**. This page appears only
+when there is something to review. It lists the affected settings and keys
+from startup. Fix them on the corresponding Settings page and restart to
+refresh the list.
+
+VSF uses defaults for missing values and invalid settings or groups. It
+keeps valid preferences, skips unfamiliar fields and retains unknown shortcut
+actions when saving. The first save that repairs invalid settings keeps a
+`.bak` copy in the configuration folder. New edits still have to pass validation.
+
+If the entire file is damaged or from an unsupported version, VSF starts
+with defaults. Ordinary saves cannot replace the original. Quit and restore a
+known good file, or confirm **Back up and reset** in Settings review and
+restart. If VSF cannot access the files or create a backup, check permissions
+and available space before trying again. To restore a backup manually, quit
+all instances, keep a copy of the current file, and copy the matching backup
+to the original settings filename.
 
 ## Appearance
 

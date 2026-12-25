@@ -1383,8 +1383,29 @@ consent have dedicated writers.
 Packaged betas use `settings-v1-X.Y.Z-beta.json` based on build identity.
 Until the first save, a missing beta file reads from `settings-v1.json`
 without rewriting it. Stable and development builds use the latter directly.
-Beta iterations share a file for the same base version. An invalid profile
-fails closed. Recent work, update timestamps and plugin choices remain shared.
+The first successful beta write needs a private baseline snapshot of the
+preferences used for that write. Beta iterations share the file pair for the
+same base version. Recent work, update timestamps and plugin choices remain shared.
+
+Only the startup read of a packaged stable build considers a beta import.
+It selects the latest eligible base version above the recorded import marker
+and at most the running version. It locks stable then beta, rechecks stable
+bytes, and merges independent settings against the baseline. Quality and
+timing travel together. The shortcut table, layout and review display are
+each atomic. Personal words use the dictionary delta. An update opt-out on
+either side wins. The import marker and merged data commit together after
+a private backup. A conflict defers publication. Explicit choices require
+the same input fingerprints under both locks and take effect on restart.
+
+Disk recovery is separate from strict draft and IPC validation. The reader
+retains unknown JSON members and future shortcut bindings outside the typed
+preferences. Every writer uses the same loaded profile to preserve them.
+Invalid known fields fall back individually or as a coupled group. The first
+repairing save backs up the original bytes. An unreadable or unsupported
+profile never authorizes an ordinary write. The startup report travels
+with the preferences through the existing IPC request. Settings review
+retains it after the nonblocking warning closes. Explicit reset requires a
+matching fingerprint and backup of the affected file.
 
 Every writer resolves the destination and holds the persistent sibling
 lock (e.g. `.settings-v1.json.vsf-lock`) across read, validation and atomic replacement.

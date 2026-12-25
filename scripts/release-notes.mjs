@@ -130,7 +130,7 @@ async function complete(options, notes) {
   const heading = [`# VisualSubForge ${tag.slice(1)}`];
   if (tag.includes('-beta.'))
     heading.push(
-      `Beta for testing. Back up your projects and [settings](${repository}/blob/${tag}/docs/settings-shortcuts.md#testing-a-beta) before installing. Beta preference changes stay in the beta. [Report feedback](https://github.com/golgeek/visualsubforge/issues/new/choose).`,
+      `Beta for testing. Back up your projects and [settings](${repository}/blob/${tag}/docs/settings-shortcuts.md#testing-a-beta) before installing. The beta saves settings separately. The next stable upgrade combines compatible changes and lets you review conflicts. [Report feedback](https://github.com/golgeek/visualsubforge/issues/new/choose).`,
     );
   const body = [...heading, notes, install(tag, facts)]
     .filter(Boolean)

@@ -31,9 +31,19 @@ Quit VSF before installing. Back up your projects and copy `settings-v1.json`, i
 - macOS — `~/Library/Application Support/com.golgeek.visualsubforge`
 - Linux — `~/.config/com.golgeek.visualsubforge` or your custom `$XDG_CONFIG_HOME/com.golgeek.visualsubforge`
 
-A beta can replace your installed app. Work on copies. The 0.3.2 betas start with your stable preferences and save changes to `settings-v1-0.3.2-beta.json`. To switch back, quit and reinstall the stable app. It uses its own settings again. Reapply any beta changes you want to keep.
+A beta can replace your installed app. Work on copies. The 0.3.2 betas start with your stable preferences and save changes separately. Keep both the beta settings file and its `.base.json` snapshot. To return to 0.3.1, quit and reinstall it. Your original settings are still there.
+
+When you install stable 0.3.2 or later, VSF combines independent changes once. For example, you can keep both your beta shortcuts and the theme you changed in 0.3.1. If automatic update checks were off in either version, they stay off.
+
+If both versions changed the same setting differently, select **Review settings**. Compare the saved values and choose **Keep stable** or **Use beta** for each conflict. Select **Apply choices** and restart VSF. You can dismiss the notice and return to **Settings → Settings review** later.
 
 Development builds share the stable settings file. If 0.3.1 reports invalid settings, quit VSF, move the incompatible file aside and restore your backup as `settings-v1.json`. Without a backup, reopen VSF with defaults.
+
+### If VSF reports invalid settings
+
+**Preview in development and 0.3.2 beta builds.** Open **Settings → Settings review** to see what happened at startup. This page appears only when there is something to review. Valid preferences still work. Check **Shortcuts** for disabled assignments and correct invalid values on the affected pages. Restart to refresh the report.
+
+If the whole file is damaged or unsupported, VSF starts with defaults and protects the original. Restore a backup with VSF closed, or confirm **Back up and reset** and restart. See the [settings guide](https://github.com/golgeek/visualsubforge/blob/main/docs/settings-shortcuts.md#settings-review) for recovery steps.
 
 ## Install
 

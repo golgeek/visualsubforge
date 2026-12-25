@@ -81,8 +81,10 @@ Beta and stable share an application identifier. Follow the
 [backup and rollback instructions](settings-shortcuts.md#testing-a-beta).
 As an installer check, save a preference in 0.3.1, install the beta and
 confirm it inherits that preference. Change the interface language and
-reset shortcuts in the beta. Verify that only the beta settings file changed,
-then reinstall 0.3.1 and confirm the original preferences load and save.
+reset shortcuts in the beta. Verify that the beta file and baseline were
+created and the stable file is unchanged. Reinstall 0.3.1 and change the
+theme. On stable promotion verify that both edits carry over. Exercise a
+conflict, confirm the backup, restart and verify the import runs only once.
 Work on project copies. Installers may replace the installed app. Mac
 images are signed and notarized, Windows builds currently ship unsigned.
 The Mac numeric bundle fields use the base version. The app, CLI, runtime
