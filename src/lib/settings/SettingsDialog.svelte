@@ -134,7 +134,11 @@
     }
   }
   const disabled = $derived(
-    !session.ready || session.loading || importing || applying,
+    !session.ready ||
+      session.loading ||
+      importing ||
+      applying ||
+      (!project && !!recovery?.pendingBeta),
   );
   const counts = $derived(
     checks && !checks.stale && checks.view?.phase === 'ready'
@@ -187,7 +191,9 @@
   type Page = (typeof pageIds)[number];
   let page = $state<Page>(
     untrack(() =>
-      recovery?.requested || recovery?.report?.problem ? 'recovery' : 'editing',
+      recovery?.requested || recovery?.report?.problem || recovery?.pendingBeta
+        ? 'recovery'
+        : 'editing',
     ),
   );
   let query = $state('');
@@ -334,7 +340,13 @@
       <h2 id="settings-title">
         {project ? t('project') : t('title')}
       </h2>
-      <span>{project ? t('projectSaved') : t('automatic')}</span>
+      <span
+        >{project
+          ? t('projectSaved')
+          : recovery?.pendingBeta
+            ? t('pendingBeta')
+            : t('automatic')}</span
+      >
     </header>
     <div class="body">
       <nav aria-label={t('pages')}>

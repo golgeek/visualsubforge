@@ -25,7 +25,10 @@ type Result<T> = std::result::Result<T, String>;
 pub(crate) type SettingsResult<T> = std::result::Result<T, SettingsFailure>;
 
 #[derive(Default, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct SettingsReport {
+    new_beta: bool,
+    imports_layout: bool,
     warnings: Vec<String>,
     conflicts: Vec<(String, String, String)>,
     problem: String,
@@ -185,7 +188,7 @@ impl Preferences {
 const STABLE_SETTINGS: &str = "settings-v1.json";
 
 // build/identity.rs supplies a validated X.Y.Z-beta.N for packaged betas.
-// Keep the same profile across beta iterations, never across release series.
+// Iterations share a file. A new series gets its own baseline and profile.
 fn settings_file(dir: &Path, identity: &str) -> PathBuf {
     match identity.split_once("-beta.") {
         Some((base, _)) => dir.join(format!("settings-v1-{base}-beta.json")),
@@ -238,7 +241,14 @@ pub(crate) fn with_writer<T, E: From<String>>(
     let raw = disk::bytes(&target)?;
     let first_beta = is_beta_file(path) && raw.is_none();
     let current = if first_beta {
-        disk::load(&target.with_file_name(STABLE_SETTINGS))?
+        let stable = disk::load(&target.with_file_name(STABLE_SETTINGS))?;
+        // Never let a first save bypass a deferred or failed import.
+        if promotion::candidate(&target, None, stable.imported.as_deref())?.is_some() {
+            return Err("Review settings before saving this beta profile"
+                .to_owned()
+                .into());
+        }
+        stable
     } else {
         raw.as_deref()
             .map(disk::decode)

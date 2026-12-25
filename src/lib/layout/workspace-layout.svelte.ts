@@ -371,7 +371,12 @@ export class WorkspaceLayout {
       while (this.alive && this.pendingSave) {
         const value = this.pendingSave;
         this.pendingSave = null;
-        await this.write(value);
+        if (
+          !(await this.preferences.recovery.persistLayout(() =>
+            this.write(value),
+          ))
+        )
+          continue;
         // Acknowledgments never replace newer transient sizes.
         if (this.alive) this.preferences.acceptLayout(value);
       }

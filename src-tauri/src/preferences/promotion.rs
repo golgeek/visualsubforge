@@ -1,4 +1,4 @@
-//! Automatic only for a released stable build. A decision is bound to the
+//! Stable upgrades and first launches of a new beta series bind decisions to the
 //! original bytes of all three inputs, never to an arbitrary frontend path.
 use super::*;
 use semver::Version;
@@ -8,13 +8,34 @@ pub(super) fn baseline(path: &Path) -> PathBuf {
     path.with_extension("base.json")
 }
 
-fn candidate(dir: &Path, identity: &str, imported: Option<&str>) -> Result<Option<Version>> {
-    let Ok(current) = Version::parse(identity) else {
+fn series(name: &str) -> Option<Version> {
+    let v = name
+        .strip_prefix("settings-v1-")?
+        .strip_suffix("-beta.json")?;
+    Version::parse(v)
+        .ok()
+        .filter(|v| v.pre.is_empty() && v.build.is_empty())
+}
+
+// A stable release includes its own beta series. A new beta only considers
+// earlier series. Existing beta profiles are never re-seeded.
+pub(super) fn candidate(
+    path: &Path,
+    identity: Option<&str>,
+    imported: Option<&str>,
+) -> Result<Option<Version>> {
+    let dir = path.parent().ok_or("Missing settings directory")?;
+    let beta = is_beta_file(path);
+    let current = if beta {
+        path.file_name().and_then(|n| n.to_str()).and_then(series)
+    } else {
+        identity
+            .and_then(|id| Version::parse(id).ok())
+            .filter(|v| v.pre.is_empty())
+    };
+    let Some(current) = current else {
         return Ok(None);
     };
-    if !current.pre.is_empty() {
-        return Ok(None);
-    }
     let previous = imported.and_then(|s| Version::parse(s).ok());
     let mut newest = None;
     if !dir.try_exists().map_err(|e| e.to_string())? {
@@ -23,17 +44,10 @@ fn candidate(dir: &Path, identity: &str, imported: Option<&str>) -> Result<Optio
     for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
         let name = entry.file_name();
-        let Some(version) = name
-            .to_str()
-            .and_then(|s| s.strip_prefix("settings-v1-"))
-            .and_then(|s| s.strip_suffix("-beta.json"))
-            .and_then(|s| Version::parse(s).ok())
-        else {
+        let Some(version) = name.to_str().and_then(series) else {
             continue;
         };
-        if version.pre.is_empty()
-            && version.build.is_empty()
-            && version <= current
+        if (version < current || (!beta && version == current))
             && previous.as_ref().is_none_or(|v| v < &version)
             && newest.as_ref().is_none_or(|v| v < &version)
         {
@@ -41,6 +55,15 @@ fn candidate(dir: &Path, identity: &str, imported: Option<&str>) -> Result<Optio
         }
     }
     Ok(newest)
+}
+
+// Missing and empty slots have the same behavior. Keep the preset, binding
+// order and any key assigned on either platform significant.
+fn assigned(shortcuts: &shortcuts::Shortcuts) -> shortcuts::Shortcuts {
+    let mut keys = shortcuts.clone();
+    keys.bindings
+        .retain(|b| !b.key.is_empty() || !b.platform_key(true).is_empty());
+    keys
 }
 
 // Show the two supported values without exposing unrelated or unknown fields.
@@ -81,8 +104,23 @@ fn reconcile(
     field!("density", appearance.density);
     field!("customTitleBar", appearance.custom_title_bar);
     field!("uiLanguage", appearance.ui_language);
-    field!("shortcuts", shortcuts);
+    let saved_keys = assigned(&stable.shortcuts);
+    let original_keys = assigned(&base.shortcuts);
+    let trial_keys = assigned(&beta.shortcuts);
+    if trial_keys != original_keys && trial_keys != saved_keys {
+        if saved_keys != original_keys {
+            report.conflicts.push((
+                "shortcuts".into(),
+                preview(&saved_keys)?,
+                preview(&trial_keys)?,
+            ));
+        }
+        if saved_keys == original_keys || choices.iter().any(|key| key == "shortcuts") {
+            merged.shortcuts = beta.shortcuts.clone();
+        }
+    }
     field!("layout", layout);
+    report.imports_layout = merged.layout != stable.layout;
     field!("reviewName", review_name);
     field!("reviewDisplay", review_display);
     field!("qualityTiming", quality, timing);
@@ -168,10 +206,10 @@ pub(super) fn prepare(
         }
     };
     report.warnings = std::mem::take(&mut stable.warnings);
-    let next = if beta {
+    let next = if beta && !inherited {
         None
     } else {
-        candidate(dir, identity, stable.imported.as_deref())?
+        candidate(path, Some(identity), stable.imported.as_deref())?
     };
     let Some(version) = next else {
         if decision.is_some() {
@@ -179,6 +217,7 @@ pub(super) fn prepare(
         }
         return Ok((stable.value, report));
     };
+    report.new_beta = inherited;
     report.source = version.to_string();
     let beta_path = dir.join(format!("settings-v1-{version}-beta.json"));
     let target = vsf_application::document_save::resolve_path(path)?;
@@ -188,15 +227,40 @@ pub(super) fn prepare(
     {
         return Err(CHANGED.into());
     }
-    // Locks are always taken stable then beta. Ordinary beta writers read
-    // stable atomically, without trying to acquire a second lock.
-    let _stable = acquire_with_wait(&target, SETTINGS_WAIT)?;
+    // Acquire stable, source beta, then (if needed) the newer destination.
+    // First saves call prepare before taking their ordinary writer lease.
+    let stable_path = if inherited {
+        vsf_application::document_save::resolve_path(&input)?
+    } else {
+        target.clone()
+    };
+    if stable_path.file_name() != input.file_name() {
+        return Err(CHANGED.into());
+    }
+    let _stable = acquire_with_wait(&stable_path, SETTINGS_WAIT)?;
     let _beta = acquire_with_wait(&beta_path, SETTINGS_WAIT)?;
-    let latest = disk::bytes(&target)?;
+    let _destination = inherited
+        .then(|| acquire_with_wait(&target, SETTINGS_WAIT))
+        .transpose()?;
+    if inherited && let Some(data) = disk::bytes(&target)? {
+        if decision.is_some() {
+            return Err(CHANGED.into());
+        }
+        let current = disk::decode(&data)?;
+        return Ok((
+            current.value,
+            SettingsReport {
+                warnings: current.warnings,
+                ..SettingsReport::default()
+            },
+        ));
+    }
+    let latest = disk::bytes(&stable_path)?;
     if latest != raw {
         // A second launching window can finish the same migration while we
         // wait. Use its result, but never silently accept a stale user choice.
-        if decision.is_none()
+        if !inherited
+            && decision.is_none()
             && let Some(data) = latest
             && let Ok(current) = disk::decode(&data)
             && current.imported.as_deref() == Some(report.source.as_str())
@@ -239,10 +303,16 @@ pub(super) fn prepare(
         }
         return Ok((stable.value, report));
     }
-    if raw.is_some() {
-        disk::backup(&target, bytes)?;
+    if inherited {
+        // The carried edits must remain a delta from today's stable file
+        // when this new series is eventually promoted. Neither input changes.
+        disk::write_json(&baseline(&target), &stable.json(&stable.value)?)?;
+    } else {
+        if raw.is_some() {
+            disk::backup(&target, bytes)?;
+        }
+        stable.imported = Some(version.to_string());
     }
-    stable.imported = Some(version.to_string());
     disk::write_json(&target, &stable.json(&merged)?)?;
     Ok((merged, report))
 }

@@ -73,3 +73,48 @@ test('reset needs explicit approval and a stale decision preserves the original'
   );
   await expect(page.locator('#test')).not.toHaveAttribute('data-resolution');
 });
+
+for (const migration of ['beta', 'stable', 'independent', 'next']) {
+  test(`layout autosave respects the ${migration} migration choice until restart`, async ({
+    page,
+  }) => {
+    const t = localeText('en').getFixedT(null, 'settings');
+    await page.goto(
+      '/tests/frontend/arrange-panels/?language=en&migration=' + migration,
+    );
+    const host = page.locator('#test');
+    await expect(host).toHaveAttribute('data-ready', 'true');
+    await page
+      .getByRole('button', { name: t('reviewSettings'), exact: true })
+      .click();
+    const panel = page.locator('[data-recovery]');
+    if (migration === 'next') {
+      await expect(panel).toContainText(
+        t('nextBetaHelp', { version: '0.3.2' }),
+      );
+      await expect(page.getByRole('dialog')).toContainText(t('pendingBeta'));
+    }
+    await panel
+      .getByRole('combobox')
+      .selectOption(migration === 'stable' ? 'stable' : 'beta');
+    await panel.getByRole('button', { name: t('mergeSettings') }).click();
+    await expect(panel).toContainText(t('recoveryApplied'));
+    if (migration !== 'stable')
+      await expect(panel).toContainText(t('layoutPendingRestart'));
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await host.evaluate((el) =>
+      el.dispatchEvent(new CustomEvent('command', { detail: 'layoutReview' })),
+    );
+    await expect(page.locator('.workspace')).toHaveAttribute(
+      'data-preset',
+      'review',
+    );
+    // Wait beyond the layout owner's 250 ms debounce even on the no-write path.
+    await page.waitForTimeout(500);
+    await expect(host).toHaveAttribute(
+      'data-persisted',
+      migration === 'stable' ? 'review' : 'translation',
+    );
+  });
+}

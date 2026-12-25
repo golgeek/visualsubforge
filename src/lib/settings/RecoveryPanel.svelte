@@ -55,6 +55,9 @@
   {#if info}
     {#if recovery.resolved}
       <p role="status">{t('recoveryApplied')}</p>
+      {#if recovery.layoutPendingRestart}
+        <p>{t('layoutPendingRestart')}</p>
+      {/if}
     {:else if recovery.failed}
       <p role="alert">{t('recoveryFailed')}</p>
     {:else}
@@ -93,7 +96,11 @@
           onclick={() => void recovery.apply([])}>{t('resetSettings')}</button
         >
       {:else if info.conflicts.length}
-        <p>{t('betaHelp', { version: info.source })}</p>
+        <p>
+          {info.newBeta
+            ? t('nextBetaHelp', { version: info.source })
+            : t('betaHelp', { version: info.source })}
+        </p>
         {#each info.conflicts as [field, stable, beta] (field)}
           <label
             >{label(field)}

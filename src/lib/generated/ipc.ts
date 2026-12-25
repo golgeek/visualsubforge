@@ -5585,6 +5585,8 @@ export type visualsubforge_preferences_SettingsFailure =
   | { kind: 'detail'; detail: string };
 
 export type visualsubforge_preferences_SettingsReport = {
+  newBeta: boolean;
+  importsLayout: boolean;
   warnings: string[];
   conflicts: [string, string, string][];
   problem: string;
