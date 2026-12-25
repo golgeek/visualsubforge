@@ -273,3 +273,35 @@ fn approval_is_per_conflict_and_rechecked_against_both_files() {
     assert_eq!(p.automatic_updates, Some(false));
     assert!(promotion::prepare(&path, "0.3.2", Some((&r.token, &choices))).is_err());
 }
+
+#[test]
+fn concurrent_stable_launches_share_one_import_and_one_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(STABLE_SETTINGS);
+    let beta = settings_file(dir.path(), "0.3.2-beta.1");
+    save_consent(&path, false).unwrap();
+    update(&beta, |p| p.review_name = "Sam".into()).unwrap();
+    let start = std::sync::Barrier::new(3);
+    std::thread::scope(|scope| {
+        for _ in 0..3 {
+            scope.spawn(|| {
+                start.wait();
+                let (p, r) = promotion::prepare(&path, "0.3.2", None).unwrap();
+                assert!(r.conflicts.is_empty() && r.problem.is_empty());
+                assert_eq!(p.review_name, "Sam");
+            });
+        }
+    });
+    let count = fs::read_dir(dir.path())
+        .unwrap()
+        .filter(|entry| {
+            entry
+                .as_ref()
+                .unwrap()
+                .path()
+                .extension()
+                .is_some_and(|ext| ext == "bak")
+        })
+        .count();
+    assert_eq!(count, 1);
+}

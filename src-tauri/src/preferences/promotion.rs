@@ -192,7 +192,23 @@ pub(super) fn prepare(
     // stable atomically, without trying to acquire a second lock.
     let _stable = acquire_with_wait(&target, SETTINGS_WAIT)?;
     let _beta = acquire_with_wait(&beta_path, SETTINGS_WAIT)?;
-    if disk::bytes(&target)? != raw {
+    let latest = disk::bytes(&target)?;
+    if latest != raw {
+        // A second launching window can finish the same migration while we
+        // wait. Use its result, but never silently accept a stale user choice.
+        if decision.is_none()
+            && let Some(data) = latest
+            && let Ok(current) = disk::decode(&data)
+            && current.imported.as_deref() == Some(report.source.as_str())
+        {
+            return Ok((
+                current.value,
+                SettingsReport {
+                    warnings: current.warnings,
+                    ..SettingsReport::default()
+                },
+            ));
+        }
         return Err(CHANGED.into());
     }
     let saved = disk::bytes(&beta_path)?.ok_or(CHANGED)?;

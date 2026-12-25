@@ -203,9 +203,15 @@ pub(crate) fn read(path: &Path) -> Result<Preferences> {
     Ok(disk::load(path)?.value)
 }
 
+// Seed a fixture or simulate a writer that already holds the lease.
+// Production edits always go through with_writer.
 #[cfg(test)]
 pub(crate) fn write(path: &Path, value: &Preferences) -> Result<()> {
-    with_writer(path, |save, _| save(value))
+    value.validate()?;
+    disk::write_json(
+        path,
+        &serde_json::to_value(value).map_err(|e| e.to_string())?,
+    )
 }
 
 // Blocking workers only. If needed, acquire the document mutex BEFORE this lease.
