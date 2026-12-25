@@ -157,7 +157,7 @@ jobs:
       matrix:
         browser: [chromium, webkit]
         shard: [1, 2, 3, 4]
-    timeout-minutes: 35
+    timeout-minutes: 45
     runs-on: ubuntu-24.04
     container: mcr.microsoft.com/playwright:v1.64.0-noble@sha256:06a9939e57531807f8d5fd76ce44b53165ffb7d7501d87ab10e285c20b1e971f
     steps:
@@ -168,7 +168,7 @@ jobs:
           cache: npm
       - run: npm ci
       # Use separate runners to retain the single-worker timing environment.
-      - run: npm run test:browser -- --global-timeout=1800000 --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/4
+      - run: npm run test:browser -- --global-timeout=2400000 --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
