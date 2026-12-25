@@ -179,11 +179,23 @@ considers the newest eligible beta once. For example, your new beta shortcuts
 and a theme you changed in 0.3.1 can both carry over. If either version has
 automatic update checks turned off, they stay off.
 
+You can also skip a stable release. For example, the first time you open
+a 0.3.3 beta after testing a 0.3.2 beta, VSF combines your stable changes
+with the latest eligible beta settings. It saves the result and a snapshot
+of your stable settings in a new pair of files. Both earlier profiles stay
+unchanged. Later 0.3.3 betas use that pair. If you already imported the
+earlier beta into stable, VSF starts from stable without repeating the import.
+When the new beta needs a decision, resolve it before saving preferences.
+You can still work on subtitles.
+
 If both versions changed the same setting differently, choose **Review
 settings**. Compare the saved values, choose **Keep stable** or **Use beta**
 for each conflict, then choose **Apply choices** and restart VSF. Layout,
 shortcuts, review display and the combined quality and timing policy each
-use a group choice. Dismiss the notice to decide later. VSF waits to apply
+use a group choice. A missing shortcut and an unassigned one count as the
+same setting. If VSF saved a different personal layout, any panel moves
+before restart are temporary. Project layouts stay independent.
+Dismiss the notice to decide later. VSF waits to apply
 the migration and pauses automatic update checks while a decision is pending.
 If either file changes before confirmation, restart and review again.
 

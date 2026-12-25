@@ -1,0 +1,1 @@
+Files: Keep working with valid preferences when another setting is invalid. Reopen **Settings → Settings review** after dismissing the warning, preserve unfamiliar settings and back up damaged files before resetting them.

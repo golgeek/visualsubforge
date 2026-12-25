@@ -20,7 +20,7 @@ export const download = {
   beta: {
     title: 'Test the next release',
     warning:
-      'A beta can replace your installed app. It saves preferences separately until you upgrade to the new stable release. You can review conflicting changes then. Back up your settings and projects, then work on copies.',
+      'A beta can replace your installed app. It keeps preferences separate. When you upgrade to stable or skip ahead to a newer beta series, you can review conflicting changes. Back up your settings and projects, then work on copies.',
     rollback: 'Back up settings and return to stable',
     feedback: 'Send beta feedback',
     sums: 'Beta checksums',

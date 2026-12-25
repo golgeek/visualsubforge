@@ -1381,21 +1381,33 @@ Ignored words remain session-local. Layout, timing-repair options and update
 consent have dedicated writers.
 
 Packaged betas use `settings-v1-X.Y.Z-beta.json` based on build identity.
-Until the first save, a missing beta file reads from `settings-v1.json`
-without rewriting it. Stable and development builds use the latter directly.
+With no pending beta import, a missing beta file reads from
+`settings-v1.json` until the first save without rewriting it. Stable and
+development builds use that file directly.
 The first successful beta write needs a private baseline snapshot of the
 preferences used for that write. Beta iterations share the file pair for the
 same base version. Recent work, update timestamps and plugin choices remain shared.
 
-Only the startup read of a packaged stable build considers a beta import.
-It selects the latest eligible base version above the recorded import marker
-and at most the running version. It locks stable then beta, rechecks stable
-bytes, and merges independent settings against the baseline. Quality and
-timing travel together. The shortcut table, layout and review display are
-each atomic. Personal words use the dictionary delta. An update opt-out on
-either side wins. The import marker and merged data commit together after
-a private backup. A conflict defers publication. Explicit choices require
-the same input fingerprints under both locks and take effect on restart.
+Packaged stable builds consider beta series up to the running version.
+A new beta profile considers only earlier series. Startup picks the newest
+series above the stable import marker. It locks stable, source beta and
+any new destination in that order, rechecks input bytes and merges independent
+changes against the source baseline. A new series writes the current stable
+snapshot first and then its own merged profile. This keeps inherited edits
+as changes for later promotion and leaves both input files intact. First
+saves check for a pending import under the destination lease so deferring a
+conflict cannot mask the earlier profile.
+
+Quality and timing travel together. The shortcut table, layout and review
+display are each atomic. Shortcut comparison ignores slots empty on both platforms.
+Personal words use the dictionary delta. An update opt-out on either side
+wins. Stable promotion commits its marker and merged data together after a
+private backup. A conflict defers publication. Explicit choices require the
+same input fingerprints under the leases and take effect on restart.
+Settings review waits for any in-flight personal layout write. The layout
+owner checks again after its debounce and suspends writes until restart
+when the merge replaces the active personal layout. Project layouts use
+their own save path.
 
 Disk recovery is separate from strict draft and IPC validation. The reader
 retains unknown JSON members and future shortcut bindings outside the typed

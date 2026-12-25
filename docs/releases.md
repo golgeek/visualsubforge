@@ -84,7 +84,12 @@ confirm it inherits that preference. Change the interface language and
 reset shortcuts in the beta. Verify that the beta file and baseline were
 created and the stable file is unchanged. Reinstall 0.3.1 and change the
 theme. On stable promotion verify that both edits carry over. Exercise a
-conflict, confirm the backup, restart and verify the import runs only once.
+layout conflict, choose the beta layout and move a panel before restarting.
+Confirm the backup, the chosen layout and that the import runs only once.
+When testing a new beta series, also skip the previous stable release.
+Check that a shortcut assigned in the earlier beta survives a round trip
+through 0.3.1 and the new beta without a conflict over unassigned keys.
+Verify that neither earlier settings file changes during the new import.
 Work on project copies. Installers may replace the installed app. Mac
 images are signed and notarized, Windows builds currently ship unsigned.
 The Mac numeric bundle fields use the base version. The app, CLI, runtime

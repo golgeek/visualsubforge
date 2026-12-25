@@ -35,7 +35,9 @@ A beta can replace your installed app. Work on copies. The 0.3.2 betas start wit
 
 When you install stable 0.3.2 or later, VSF combines independent changes once. For example, you can keep both your beta shortcuts and the theme you changed in 0.3.1. If automatic update checks were off in either version, they stay off.
 
-If both versions changed the same setting differently, select **Review settings**. Compare the saved values and choose **Keep stable** or **Use beta** for each conflict. Select **Apply choices** and restart VSF. You can dismiss the notice and return to **Settings → Settings review** later.
+Skipping a stable release works too. Going directly from a 0.3.2 beta to a 0.3.3 beta carries your changes into a new profile. VSF leaves both earlier files intact. Resolve any conflicts before saving settings in the new beta. Missing shortcuts and empty assignments are equivalent.
+
+If both versions changed the same setting differently, select **Review settings**. Compare the saved values and choose **Keep stable** or **Use beta** for each conflict. Select **Apply choices** and restart VSF. If the import changes your personal layout, panel moves before restart are temporary. Project layouts are independent. You can dismiss the notice and return to **Settings → Settings review** later.
 
 Development builds share the stable settings file. If 0.3.1 reports invalid settings, quit VSF, move the incompatible file aside and restore your backup as `settings-v1.json`. Without a backup, reopen VSF with defaults.
 
