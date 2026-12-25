@@ -50,14 +50,14 @@ pub(crate) enum PersonalEdit {
 }
 impl PersonalEdit {
     pub(crate) fn persist(self, path: &std::path::Path) -> Result<WordLists, WordFailure> {
-        crate::preferences::with_writer(path, |target, mut latest| {
+        crate::preferences::with_writer(path, |save, mut latest| {
             let words = &mut latest.personal_words;
             match self {
                 Self::Remember(language, word) => words.insert(language, &word),
                 Self::Forget(language, word) => words.remove(language, &word),
             }
             .map_err(WordFailure::invalid)?;
-            crate::preferences::write(target, &latest)?;
+            save(&latest)?;
             Ok(latest.personal_words)
         })
     }

@@ -136,10 +136,13 @@ export const commands = {
     __TAURI_INVOKE<null>('update_dismiss', { version }),
   updateOpen: (version: string) =>
     __TAURI_INVOKE<null>('update_open', { version }),
-  preferencesGet: () =>
-    __TAURI_INVOKE<visualsubforge_preferences_Preferences_Serialize>(
+  preferencesGet: (startup: boolean | null) =>
+    __TAURI_INVOKE<visualsubforge_preferences_LoadedPreferences_Serialize>(
       'preferences_get',
+      { startup },
     ),
+  preferencesResolve: (token: string, takeBeta: string[]) =>
+    __TAURI_INVOKE<null>('preferences_resolve', { token, takeBeta }),
   preferencesSave: (
     baseline: visualsubforge_preferences_Preferences_Deserialize,
     draft: visualsubforge_preferences_Preferences_Deserialize,
@@ -3526,6 +3529,18 @@ export type visualsubforge_plugin_review_LiveFeedback = {
   columns: boolean;
 };
 
+export type visualsubforge_preferences_LoadedPreferences =
+  | visualsubforge_preferences_LoadedPreferences_Serialize
+  | visualsubforge_preferences_LoadedPreferences_Deserialize;
+
+export type visualsubforge_preferences_LoadedPreferences_Deserialize = {
+  report: visualsubforge_preferences_SettingsReport | null;
+} & visualsubforge_preferences_Preferences_Deserialize;
+
+export type visualsubforge_preferences_LoadedPreferences_Serialize = {
+  report?: visualsubforge_preferences_SettingsReport | null;
+} & visualsubforge_preferences_Preferences_Serialize;
+
 export type visualsubforge_plugin_review_messages_Localization = {
   catalogs: { [key in string]: { [key in string]: string } };
   messages: visualsubforge_plugin_review_messages_Messages;
@@ -5568,6 +5583,14 @@ export type visualsubforge_preferences_SettingsFailure =
   | { kind: 'unsupportedVersion' }
   | { kind: 'invalid'; detail: string }
   | { kind: 'detail'; detail: string };
+
+export type visualsubforge_preferences_SettingsReport = {
+  warnings: string[];
+  conflicts: [string, string, string][];
+  problem: string;
+  source: string;
+  token: string;
+};
 
 /**
  *  These are the atomic sections of the three-way merge. Coupled fields

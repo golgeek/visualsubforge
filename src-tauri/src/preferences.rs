@@ -3,8 +3,10 @@
 pub mod appearance;
 #[cfg(test)]
 mod beta_tests;
+mod disk;
 pub mod layout;
 mod merge;
+mod promotion;
 pub mod shortcuts;
 #[cfg(test)]
 mod writer_tests;
@@ -21,6 +23,23 @@ use std::{
 use tauri::Manager;
 type Result<T> = std::result::Result<T, String>;
 pub(crate) type SettingsResult<T> = std::result::Result<T, SettingsFailure>;
+
+#[derive(Default, Serialize, specta::Type)]
+pub(crate) struct SettingsReport {
+    warnings: Vec<String>,
+    conflicts: Vec<(String, String, String)>,
+    problem: String,
+    source: String,
+    token: String,
+}
+
+#[derive(Serialize, specta::Type)]
+pub(crate) struct LoadedPreferences {
+    #[serde(flatten)]
+    preferences: Preferences,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    report: Option<SettingsReport>,
+}
 
 /// These are the atomic sections of the three-way merge. Coupled fields
 /// (such as quality and timing) produce one conflict.
@@ -181,126 +200,14 @@ fn is_beta_file(path: &Path) -> bool {
 }
 
 pub(crate) fn read(path: &Path) -> Result<Preferences> {
-    let file = match fs::File::open(path) {
-        Ok(file) => file,
-        // Seed in memory only. The first write (including update consent) goes
-        // through the normal beta lease. Never hide a malformed beta profile.
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound && is_beta_file(path) => {
-            return read(&path.with_file_name(STABLE_SETTINGS));
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Preferences::default()),
-        Err(e) => return Err(format!("Cannot read settings: {e}")),
-    };
-    let mut bytes = Vec::new();
-    file.take(256 * 1024 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() > 256 * 1024 {
-        return Err("Settings file exceeds limit".into());
-    }
-    let mut json: serde_json::Value =
-        serde_json::from_slice(&bytes).map_err(|e| format!("Invalid settings: {e}"))?;
-    let object = json.as_object_mut().ok_or("Settings must be an object")?;
-    if object.get("version").and_then(serde_json::Value::as_u64) == Some(1) {
-        object.insert("version".into(), 2.into());
-        object.insert(
-            "layout".into(),
-            serde_json::to_value(LayoutPreferences::default()).map_err(|e| e.to_string())?,
-        );
-    }
-    if object.get("version").and_then(serde_json::Value::as_u64) == Some(2) {
-        let layout = object
-            .get_mut("layout")
-            .and_then(serde_json::Value::as_object_mut)
-            .ok_or("Settings lack layout values")?;
-        for preset in [
-            "timing",
-            "editorAbove",
-            "review",
-            "translation",
-            "bigPicture",
-        ] {
-            let sizes = layout
-                .get_mut(preset)
-                .and_then(serde_json::Value::as_object_mut)
-                .ok_or("Settings lack a layout preset")?;
-            sizes.insert(
-                "columns".into(),
-                serde_json::to_value(if preset == "translation" {
-                    layout::columns::Columns {
-                        density: layout::columns::Density::Comfortable,
-                        ..Default::default()
-                    }
-                } else {
-                    layout::columns::Columns::default()
-                })
-                .map_err(|e| e.to_string())?,
-            );
-        }
-        object.insert("version".into(), 3.into());
-    }
-    if object.get("version").and_then(serde_json::Value::as_u64) == Some(3) {
-        object.insert(
-            "shortcuts".into(),
-            serde_json::to_value(shortcuts::Shortcuts::default()).map_err(|e| e.to_string())?,
-        );
-        object.insert("version".into(), 4.into());
-    }
-    // v4 has only preset layouts. Reading migrates in memory; no file rewrite.
-    if object.get("version").and_then(serde_json::Value::as_u64) == Some(4) {
-        object.insert("version".into(), 5.into());
-    }
-    if object.get("version").and_then(serde_json::Value::as_u64) == Some(5) {
-        object.insert("version".into(), 6.into());
-        object.insert(
-            "appearance".into(),
-            serde_json::to_value(appearance::Appearance::default()).map_err(|e| e.to_string())?,
-        );
-    }
-    if !object.contains_key("quality") {
-        let timing: Timing = serde_json::from_value(
-            object
-                .get("timing")
-                .cloned()
-                .ok_or("Settings lack timing values")?,
-        )
-        .map_err(|e| format!("Invalid timing settings: {e}"))?;
-        let policy = crate::quality_profile::Policy::legacy(timing, "workspace")?;
-        object.insert(
-            "quality".into(),
-            serde_json::to_value(policy.profile).map_err(|e| e.to_string())?,
-        );
-    }
-    object
-        .entry("showQualityMetrics")
-        .or_insert(serde_json::Value::Bool(true));
-    let mut value: Preferences =
-        serde_json::from_value(json).map_err(|e| format!("Invalid settings: {e}"))?;
-    value.shortcuts.normalize_saved_punctuation();
-    value.shortcuts.upgrade_zoom_defaults();
-    value.shortcuts.upgrade_scoped_defaults();
-    value.shortcuts.upgrade_shift_cues_default();
-    value.layout.upgrade_preview_defaults();
-    value
-        .quality
-        .upgrade_archived_sw3()
-        .map_err(|e| e.to_string())?;
-    value.validate()?;
-    Ok(value)
+    Ok(disk::load(path)?.value)
 }
+
+#[cfg(test)]
 pub(crate) fn write(path: &Path, value: &Preferences) -> Result<()> {
-    value.validate()?;
-    let bytes = serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?;
-    if bytes.len() > 256 * 1024 {
-        return Err("Settings file exceeds limit".into());
-    }
-    fs::create_dir_all(
-        path.parent()
-            .ok_or_else(|| "Settings path has no parent".to_owned())?,
-    )
-    .map_err(|e| e.to_string())?;
-    crate::atomic_file::write_private(path, &bytes)
+    with_writer(path, |save, _| save(value))
 }
+
 // Blocking workers only. If needed, acquire the document mutex BEFORE this lease.
 // The shortcut runtime comes last. Never acquire a document lock from these callbacks.
 // Independent opens contend even in one process (flock / LockFileEx).
@@ -308,7 +215,7 @@ const SETTINGS_WAIT: Duration = Duration::from_secs(2);
 
 pub(crate) fn with_writer<T, E: From<String>>(
     path: &Path,
-    change: impl FnOnce(&Path, Preferences) -> std::result::Result<T, E>,
+    change: impl FnOnce(&dyn Fn(&Preferences) -> Result<()>, Preferences) -> std::result::Result<T, E>,
 ) -> std::result::Result<T, E> {
     fs::create_dir_all(
         path.parent()
@@ -322,12 +229,39 @@ pub(crate) fn with_writer<T, E: From<String>>(
             .into());
     }
     let _lease = vsf_application::save_lease::acquire_with_wait(&target, SETTINGS_WAIT)?;
-    change(&target, read(&target)?)
+    let raw = disk::bytes(&target)?;
+    let first_beta = is_beta_file(path) && raw.is_none();
+    let current = if first_beta {
+        disk::load(&target.with_file_name(STABLE_SETTINGS))?
+    } else {
+        raw.as_deref()
+            .map(disk::decode)
+            .transpose()?
+            .unwrap_or_default()
+    };
+    // Persist only after the caller validates the edit. Use the same decoded
+    // input and original bytes for merging, preservation and backup.
+    let save = |value: &Preferences| -> Result<()> {
+        let json = current.json(value)?;
+        if first_beta {
+            disk::write_json(
+                &promotion::baseline(&target),
+                &current.json(&current.value)?,
+            )?;
+        }
+        if !current.warnings.is_empty()
+            && let Some(data) = &raw
+        {
+            disk::backup(&target, data)?;
+        }
+        disk::write_json(&target, &json)
+    };
+    change(&save, current.value.clone())
 }
 pub(crate) fn update(path: &Path, change: impl FnOnce(&mut Preferences)) -> Result<()> {
-    with_writer(path, |target, mut value| {
+    with_writer(path, |save, mut value| {
         change(&mut value);
-        write(target, &value)
+        save(&value)
     })
 }
 
@@ -358,19 +292,66 @@ pub async fn layout_save(app: tauri::AppHandle, layout: LayoutPreferences) -> Re
 
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn preferences_get(app: tauri::AppHandle) -> SettingsResult<Preferences> {
+pub(crate) async fn preferences_get(
+    app: tauri::AppHandle,
+    startup: Option<bool>,
+) -> SettingsResult<LoadedPreferences> {
     tauri::async_runtime::spawn_blocking(move || {
         let path = settings_path(&app)?;
         let docs = app.state::<crate::document::Documents>();
+        let mut report = None;
         let mut saved = docs
             .sync_preferences(None, || {
-                let value = read(&path)?;
+                let value = if startup == Some(true) {
+                    let (value, info) =
+                        promotion::prepare(&path, crate::desktop::build_identity(), None)
+                            .unwrap_or_else(|_| {
+                                (
+                                    read(&path).unwrap_or_default(),
+                                    SettingsReport {
+                                        problem: "unavailable".into(),
+                                        ..Default::default()
+                                    },
+                                )
+                            });
+                    if !info.warnings.is_empty()
+                        || !info.conflicts.is_empty()
+                        || !info.problem.is_empty()
+                    {
+                        report = Some(info);
+                    }
+                    value
+                } else {
+                    read(&path)?
+                };
                 crate::desktop::with_shortcuts(&app, &value.shortcuts, || Ok(()))?;
                 Ok((value, None))
             })?
             .preferences;
         saved.timing_repair = docs.initialize_timing_options(saved.timing_repair)?;
-        Ok(saved)
+        Ok(LoadedPreferences {
+            preferences: saved,
+            report,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn preferences_resolve(
+    app: tauri::AppHandle,
+    token: String,
+    take_beta: Vec<String>,
+) -> Result<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        promotion::prepare(
+            &settings_path(&app)?,
+            crate::desktop::build_identity(),
+            Some((&token, &take_beta)),
+        )
+        .map(|_| ())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -390,12 +371,12 @@ fn save_general_preferences(
     draft: &Preferences,
     publish: impl FnOnce(&shortcuts::Shortcuts, &mut dyn FnMut() -> Result<()>) -> Result<()>,
 ) -> SettingsResult<(Preferences, Option<Preferences>)> {
-    with_writer(path, |target, latest| {
+    with_writer(path, |save, latest| {
         let merged = merge::merge(&latest, baseline, draft)?;
         let changed = latest != merged;
         publish(&merged.shortcuts, &mut || {
             if changed {
-                write(target, &merged)?;
+                save(&merged)?;
             }
             Ok(())
         })?;
@@ -584,11 +565,17 @@ mod tests {
         previous.mac_key = Some("Shift+.".into());
         let bytes = serde_json::to_vec(&saved).unwrap();
         fs::write(&path, &bytes).unwrap();
-        let error = read(&path).expect_err("ambiguous macOS binding");
-        assert!(
-            error.contains("previousFrame") && error.contains("nextFrame"),
-            "{error}"
-        );
+        let profile = disk::load(&path).unwrap();
+        for action in ["previousFrame", "nextFrame"] {
+            assert!(profile.warnings.contains(&format!("/shortcuts/{action}")));
+            assert!(
+                profile
+                    .value
+                    .shortcuts
+                    .key_for(action, shortcuts::Mode::Workspace, true)
+                    .is_none()
+            );
+        }
         assert_eq!(fs::read(&path).unwrap(), bytes);
     }
 
@@ -767,7 +754,7 @@ mod tests {
         let mut invalid = serde_json::to_value(read(&path).unwrap()).unwrap();
         invalid["appearance"]["theme"] = "unknown".into();
         fs::write(&path, serde_json::to_vec(&invalid).unwrap()).unwrap();
-        assert!(read(&path).is_err());
+        assert_eq!(disk::load(&path).unwrap().warnings, ["/appearance/theme"]);
     }
     #[test]
     fn interface_language_defaults_to_automatic_and_survives_other_writes() {
@@ -1263,7 +1250,12 @@ mod tests {
         invalid["quality"]["textAlgorithm"] = "unknown".into();
         let bytes = serde_json::to_vec(&invalid).unwrap();
         fs::write(&path, &bytes).unwrap();
-        assert!(read(&path).is_err());
+        assert!(
+            disk::load(&path)
+                .unwrap()
+                .warnings
+                .contains(&"/quality/textAlgorithm".to_owned())
+        );
         assert_eq!(fs::read(&path).unwrap(), bytes);
         fs::write(&path, vec![b' '; 256 * 1024 + 1]).unwrap();
         assert!(read(&path).err().unwrap().contains("limit"));

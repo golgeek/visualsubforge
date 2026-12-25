@@ -36,6 +36,7 @@ pub fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             crate::updates::update_dismiss,
             crate::updates::update_open,
             preferences::preferences_get,
+            preferences::preferences_resolve,
             preferences::preferences_save,
             preferences::timing_repair_options_save,
             preferences::layout_save,

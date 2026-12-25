@@ -6,6 +6,7 @@
   import ConversionDialog from '../authoring/ConversionDialog.svelte';
   import StyleInspector from '../authoring/StyleInspector.svelte';
   import TextDialog from '../authoring/TextDialog.svelte';
+  import type { SettingsRecovery } from '../settings/settings-recovery.svelte';
   import SettingsDialog from '../settings/SettingsDialog.svelte';
   import type { WorkspaceDialogsState } from './workspace-dialogs.svelte';
   import type { DocumentSession } from '../document/document-session.svelte';
@@ -23,6 +24,7 @@
     qualityContext,
     sceneState,
     preferences,
+    recovery,
     updates,
   }: {
     dialogs: WorkspaceDialogsState;
@@ -34,6 +36,7 @@
     qualityContext: number;
     sceneState: { qualityKey: string };
     preferences: Preferences;
+    recovery?: SettingsRecovery;
     updates: UpdateSession;
   } = $props();
   const workspaceModal = $derived(dialogs.modal);
@@ -116,6 +119,7 @@
 {/if}
 {#if workspaceModal.identity === 'settings'}
   <SettingsDialog
+    {recovery}
     {updates}
     {preferences}
     checks={quality}

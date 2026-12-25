@@ -1,4 +1,6 @@
 <script lang="ts">
+  import RecoveryPanel from './RecoveryPanel.svelte';
+  import type { SettingsRecovery } from './settings-recovery.svelte';
   import { presetFailureText, timingImportText } from './preset-text';
   import { profileName } from '../quality/profile-text';
   import { languageNames } from '../i18n/catalogs';
@@ -34,6 +36,7 @@
   import type { UpdateSession } from '../updates/update-session.svelte';
   let {
     preferences,
+    recovery,
     updates,
     onprojectapply,
     checks,
@@ -41,6 +44,7 @@
     onclose,
   }: {
     preferences: Preferences;
+    recovery?: SettingsRecovery | undefined;
     updates: UpdateSession;
     onprojectapply: (
       epoch: number,
@@ -93,6 +97,11 @@
   const ruleProfile = $derived(project?.profile ?? draft.quality);
   const ruleTiming = $derived(project?.timing ?? draft.timing);
   function changed(event?: Event) {
+    if (
+      event?.target instanceof Element &&
+      event.target.closest('[data-recovery]')
+    )
+      return;
     if (event?.target instanceof Element && event.target.closest('main')) {
       transferNotice = '';
       transferError = '';
@@ -137,6 +146,7 @@
     interfaceText().getFixedT(null, 'appearance'),
   );
   const pageIds = [
+    'recovery',
     'editing',
     'timing',
     'quality',
@@ -153,27 +163,33 @@
       .replace(/\p{M}/gu, '');
   }
   const pages = $derived(
-    pageIds.map((id) => {
-      const label =
-        id === 'shortcuts' ? interfaceText().t('shortcuts:title') : t(id);
-      const terms: string[] =
-        id === 'shortcuts'
-          ? [
-              interfaceText().t('shortcuts:keywords'),
-              english.t('shortcuts:keywords'),
-              english.t('shortcuts:title'),
-            ]
-          : [
-              t(`${id}Terms`),
-              english.t(`settings:${id}Terms`),
-              english.t(`settings:${id}`),
-            ];
-      if (id === 'advanced') terms.push(updateText('keywords'));
-      return { id, label, index: searchable([label, ...terms].join(' ')) };
-    }),
+    pageIds
+      .filter((id) => id !== 'recovery' || !!recovery?.report)
+      .map((id) => {
+        const label =
+          id === 'shortcuts' ? interfaceText().t('shortcuts:title') : t(id);
+        const terms: string[] =
+          id === 'shortcuts'
+            ? [
+                interfaceText().t('shortcuts:keywords'),
+                english.t('shortcuts:keywords'),
+                english.t('shortcuts:title'),
+              ]
+            : [
+                t(`${id}Terms`),
+                english.t(`settings:${id}Terms`),
+                english.t(`settings:${id}`),
+              ];
+        if (id === 'advanced') terms.push(updateText('keywords'));
+        return { id, label, index: searchable([label, ...terms].join(' ')) };
+      }),
   );
   type Page = (typeof pageIds)[number];
-  let page = $state<Page>('editing');
+  let page = $state<Page>(
+    untrack(() =>
+      recovery?.requested || recovery?.report?.problem ? 'recovery' : 'editing',
+    ),
+  );
   let query = $state('');
   const needle = $derived(searchable(query.trim()));
   const matching = $derived(
@@ -193,6 +209,10 @@
   const consentError = $derived(showConsent ? updates.consentError : null);
   const wordLanguages = ['englishUs', 'french'] as const;
   onMount(() => {
+    if (recovery) {
+      recovery.requested = false;
+      if (page === 'recovery') recovery.dismissed = true;
+    }
     dialog.showModal();
     void session.load();
     return () => {
@@ -339,6 +359,17 @@
         {#if session.loading}<p role="status">
             {t('loading')}
           </p>{/if}
+        {#if recovery?.report}
+          <section hidden={!shown('recovery')}>
+            <RecoveryPanel
+              {recovery}
+              disabled={session.dirty ||
+                session.saving ||
+                session.loading ||
+                importing}
+            />
+          </section>
+        {/if}
         <section hidden={!shown('editing')}>
           <h3>{t('editing')}</h3>
           <label

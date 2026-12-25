@@ -125,6 +125,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         event?: string;
         enabled?: boolean;
         draft?: Preferences;
+        startup?: boolean;
+        token?: string;
+        takeBeta?: string[];
         epoch?: number;
         timing?: TimingSettings;
         version?: string;
@@ -212,6 +215,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             default:
               return { kind: 'current' };
           }
+        case 'preferences_resolve':
+          if (args.token !== 'tested' || query.has('stale'))
+            throw new Error('Settings changed since review');
+          host.dataset.resolution = JSON.stringify(args.takeBeta);
+          return;
         case 'preferences_get': {
           if (query.has('holdPreferences'))
             await new Promise<void>((resolve) =>
@@ -231,6 +239,26 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           return {
             ...saved,
+            report:
+              args.startup && query.has('problem')
+                ? {
+                    warnings:
+                      query.get('problem') === 'partial'
+                        ? ['/appearance/theme', '/shortcuts/nextFrame']
+                        : [],
+                    problem:
+                      query.get('problem') === 'damaged' ? 'damaged' : '',
+                    conflicts:
+                      query.get('problem') === 'conflict'
+                        ? [
+                            ['theme', '"light"', '"dark"'],
+                            ['reviewName', '"Jane"', '"Sam"'],
+                          ]
+                        : [],
+                    source: '0.3.2',
+                    token: 'tested',
+                  }
+                : undefined,
             automaticUpdates:
               uiLanguage && !query.has('consent')
                 ? false
