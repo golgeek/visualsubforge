@@ -1,7 +1,7 @@
 import { settingsFailureText } from '../settings/settings-failure';
 import { launchMessage } from '../start/launch-error';
 import { interfaceText, startInterface } from '../i18n/interface.svelte';
-import { defaultPreferences, getPreferences } from '../client';
+import { defaultPreferences, getStartupPreferences } from '../client';
 import type { Workspace } from './workspace.svelte';
 import type { DocumentSession } from '../document/document-session.svelte';
 import type { WorkspacePreferences } from '../settings/workspace-preferences.svelte';
@@ -14,8 +14,8 @@ export class WorkspaceStartup {
     private showStartupStatus: () => void,
   ) {}
   private async loadPreferences(launchError?: unknown) {
-    const result = await getPreferences().then(
-      (saved) => ({ saved }),
+    const result = await getStartupPreferences().then(
+      ({ report, ...saved }) => ({ saved, report }),
       (failure: unknown) => ({ saved: defaultPreferences, failure }),
     );
     const { saved } = result;
@@ -23,6 +23,8 @@ export class WorkspaceStartup {
     // preferences arrive, without allowing commands or opening the file early.
     if (this.alive) {
       startInterface(saved.appearance.uiLanguage);
+      if ('report' in result && result.report)
+        this.preferences.recovery.report = result.report;
       if ('failure' in result) {
         this.showStartupStatus();
         this.workspace.error = settingsFailureText(

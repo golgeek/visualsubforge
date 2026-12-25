@@ -8,7 +8,7 @@ acceptance remain separate gates.
 
 ## Export variants
 
-In development builds, choose **File → Export Variants…** or **Tools → Export variants** in the cue editor
+In development and 0.4.0 beta builds, choose **File → Export Variants…** or **Tools → Export variants** in the cue editor
 for [an episode walkthrough](episode-release.md#write-three-releases).
 Include all cues, speech with unassigned cues, or signs, masks and lyrics.
 Review the omitted IDs. Choose up to four files with distinct names, each

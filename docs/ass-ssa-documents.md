@@ -10,7 +10,7 @@ GPU/audio acceptance remain separate.
 
 ## Reuse a sequence
 
-In a development build, open the destination ASS, choose **Tools → Import
+In a development or 0.4.0 beta build, open the destination ASS, choose **Tools → Import
 ASS sequence** in the cue editor and choose another UTF-8 ASS file.
 Count Dialogue and Comment events from 1. Select up to 1,000 contiguous
 records. Map a reference time to the destination time on the 10 ms grid.

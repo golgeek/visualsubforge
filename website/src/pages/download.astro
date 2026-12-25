@@ -2,6 +2,7 @@
 import SiteLayout from '../layouts/SiteLayout.astro';
 import Callout from '../components/Callout.astro';
 import Icon from '../components/Icon.astro';
+import { sitePath } from '../lib/paths';
 import PageLink from '../components/PageLink.astro';
 import Status from '../components/Status.astro';
 import Terminal from '../components/Terminal.astro';
@@ -105,7 +106,7 @@ const verify = {
 
     {beta && <details id="beta" class="download-section">
       <summary class="h2">{copy.beta.title} · <span class="mono">{beta.version}</span></summary>
-      <p class="description">{copy.beta.warning}</p>
+      <p class="description">{copy.beta.warning} <a href={sitePath('guides/getting-started/#testing-a-beta')}>{copy.beta.rollback}</a></p>
       <div class="dl-meta">
         <time datetime={beta.date}>{beta.date}</time>
         <Status tone={beta.signedMac ? 'ok' : 'warn'}>{labels.mac} · {beta.signedMac ? labels.signedMac : labels.unsigned}</Status>

@@ -6,7 +6,7 @@ This 15-minute walkthrough uses short, synthetic clips. Please report what happe
 
 Open [GitHub Releases](https://github.com/golgeek/visualsubforge/releases) and choose the version you are testing. Use its install table to pick a package. Download the **test-media.zip** asset from that same release and extract it into a writable folder. Keep edited files in a separate folder. Check both downloads against **SHA256SUMS**. The media pack has its own checksums and provenance inside.
 
-The [Getting started guide](https://visualsubforge.app/guides/getting-started/) introduces the editor. Its optional guide samples are separate from the synthetic clips used here.
+For a beta, [back up your settings](settings-shortcuts.md#testing-a-beta) and work on project copies. This walkthrough needs only the test media from your release.
 
 | Platform | Installation |
 | --- | --- |

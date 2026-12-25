@@ -2,7 +2,7 @@
 
 ## Format selection
 
-In development builds, select part of an ASS or SSA cue and choose **Format
+In development and 0.4.0 beta builds, select part of an ASS or SSA cue and choose **Format
 selection**. Choose complete characters in either the source or visible text.
 Set one font, size or color, or ASS opacity. The other view follows the range.
 Apply restores the surrounding property after the span and leaves the shared

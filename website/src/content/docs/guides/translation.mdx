@@ -19,7 +19,7 @@ import { sitePath } from '../../../lib/paths.ts';
 <Callout kind="need" title="What you'll need">
   <ul>
     <li>VisualSubForge with video playback.</li>
-    <li><code>tos-guide.mp4</code>, <code>tos-translation.fr.srt</code> and <code>tos-reference.en.srt</code> from the guide samples. <SamplePack /></li>
+    <li><code>tos-guide.mp4</code>, <code>tos-translation.fr.srt</code> and <code>tos-reference.en.srt</code> from the guide samples, or your own video and overlapping translation and source subtitles. <SamplePack /></li>
   </ul>
 </Callout>
 
@@ -31,7 +31,7 @@ Open `tos-guide.mp4` and `tos-translation.fr.srt`. The French subtitle file is y
 
 Choose **Attach reference…** and select `tos-reference.en.srt`. Leave the offset at 0 ms and use **Matching cues**. Select cue 4 in the French cue list. The panel shows the English line that overlaps the selected cue in time.
 
-If VSF estimates an older file’s encoding, compare the accented letters in the samples before choosing **Use this encoding**. For an attached reference, choose **Options → Check reference encoding…** to correct the reading without changing your translation or the source file.
+**Preview in development and 0.4.0 beta builds.** If VSF estimates an older file’s encoding, compare the accented letters in the samples before choosing **Use this encoding**. For an attached reference, choose **Options → Check reference encoding…** to correct the reading without changing your translation or the source file.
 
 <Callout kind="tip" title="Find a different reference line">
   Switch to **Browse all** to read the English file independently. Select **Matching cues** again to return to the lines that overlap the chosen target cue.

@@ -143,4 +143,4 @@ The domain is configured in the repository's Pages settings rather than with a
 `CNAME` file, which Actions deployments ignore. Its DNS points the apex `A` and
 `AAAA` records at GitHub Pages and `www` at `golgeek.github.io`. Enable
 Enforce HTTPS once GitHub issues the certificate. Browsers require HTTPS for
-every `.app` domain. The [tester guide](../docs/testing-v0.1.md) links to Getting started and uses the separate test media that ships with each release.
+every `.app` domain. The [tester guide](../docs/testing-v0.1.md) uses the separate test media that ships with each release. The review guide offers two small SRT files in `public/examples/` so readers can compare versions without the guide ZIP.

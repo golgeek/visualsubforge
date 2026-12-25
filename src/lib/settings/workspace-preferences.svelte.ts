@@ -1,3 +1,4 @@
+import { SettingsRecovery } from './settings-recovery.svelte';
 import {
   saveTimingRepairOptions,
   type TimingFixOptions,
@@ -7,6 +8,7 @@ import {
 import { defaultTiming, type TimingSettings } from '../timing/magnetic-timing';
 /** Saved defaults, effective project timing and quality invalidation share one owner. */
 export class WorkspacePreferences {
+  readonly recovery = new SettingsRecovery();
   private saved = $state<Preferences>({
     ...defaultPreferences,
     timing: { ...defaultTiming },

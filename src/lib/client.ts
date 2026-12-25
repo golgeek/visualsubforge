@@ -1002,8 +1002,15 @@ export function getSystemRegion(): Promise<string | null> {
 export function getSystemLanguages(): Promise<string[]> {
   return isTauri() ? commands.systemLanguages() : Promise.resolve([]);
 }
+export type SettingsReport = IPC.visualsubforge_preferences_SettingsReport;
+export function getStartupPreferences() {
+  return commands.preferencesGet(true);
+}
 export function getPreferences(): Promise<Preferences> {
-  return commands.preferencesGet();
+  return commands.preferencesGet(null);
+}
+export async function resolveSettings(token: string, takeBeta: string[]) {
+  await commands.preferencesResolve(token, takeBeta);
 }
 export async function savePreferences(
   baseline: Preferences,

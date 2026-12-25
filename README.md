@@ -18,7 +18,7 @@ VisualSubForge is a free, open-source desktop subtitle editor for SRT, ASS/SSA a
 
 ## What it does
 
-- In development and 0.3.2 beta builds, [choose English or French for the desktop interface](docs/settings-shortcuts.md#interface-language) or select **Automatic** to follow your system language. Both languages work offline. [Contribute a translation](TRANSLATING.md) on GitHub.
+- In development and 0.4.0 beta builds, [choose English or French for the desktop interface](docs/settings-shortcuts.md#interface-language) or select **Automatic** to follow your system language. Both languages work offline. [Contribute a translation](TRANSLATING.md) on GitHub.
 - Drag cue edges on the waveform, loop a line to hear it again, and snap its end to a shot change.
 - [Edit cues together](docs/cue-editor.md). Copy, paste or merge a selection, or shift its timing as a group.
 - Check reading speed, line length and gaps against your team’s profile. [Review timing fixes](docs/timing-repair-all.md) and choose which to apply.
@@ -29,7 +29,7 @@ VisualSubForge is a free, open-source desktop subtitle editor for SRT, ASS/SSA a
 
 ## Rich subtitle editing
 
-**Requires a development or 0.3.2 beta build.** [Try the station example](docs/episode-release.md) to
+**Requires a development or 0.4.0 beta build.** [Try the station example](docs/episode-release.md) to
 format one word, drag a sign into position and check two speakers without
 moving the sign. ASS and SSA carry named styles. ASS also supports the new
 motion and lyric tools. Ordinary SRT still works without any setup.
@@ -38,7 +38,7 @@ See the [rich subtitle editing guide](https://visualsubforge.app/guides/signs/).
 
 ## Export variants
 
-**Requires a development or 0.3.2 beta build.** [Export variants](https://visualsubforge.app/guides/export-variants/) prepares an ASS
+**Requires a development or 0.4.0 beta build.** [Export variants](https://visualsubforge.app/guides/export-variants/) prepares an ASS
 master, an extended SRT with player-dependent positioning and an SRT without
 extra tags. The default names group these files and the optional ANSI copy
 under the same prefix in your chosen folder, for example `E03.export.ass`
@@ -69,15 +69,15 @@ Check a subtitle file against the default quality profile with the `vsf` CLI.
 vsf check --subtitles bluray.en.srt --profile vsf-default
 ```
 
-For older SRT, ASS or SSA files, `vsf check` and `vsf stats` report encoding
+**Preview in development and 0.4.0 beta builds.** For older SRT, ASS or SSA files, `vsf check` and `vsf stats` report encoding
 guesses on standard error. Use `--encoding windows-1250`, `windows-1251`,
-`windows-1252` or `cp932` for a known code page. WebVTT requires UTF-8.
+`windows-1252`, `iso-8859-15` or `cp932` for a known code page. WebVTT requires UTF-8.
 
 See the [command line guide](https://visualsubforge.app/cli/) for more commands and examples.
 
 ## Try it and send feedback
 
-The [download page](https://visualsubforge.app/download/) keeps stable packages first. When a newer beta is available, expand **Test the next release** for separate downloads and checksums. Back up projects and work on copies. Beta installers can replace the stable app.
+The [download page](https://visualsubforge.app/download/) keeps stable packages first. When a newer beta is available, expand **Test the next release** for separate downloads and checksums. Beta installers can replace the stable app. [Back up settings](docs/settings-shortcuts.md#testing-a-beta), back up projects and work on copies. The 0.4.0 beta keeps preferences separate from 0.3.1. When you upgrade to stable 0.4.0 or later, or skip straight to a newer beta series, VSF combines compatible changes and flags conflicts in [Settings review](docs/settings-shortcuts.md#settings-review).
 
 [Download VisualSubForge](https://visualsubforge.app/download/) and follow the [15-minute guide](docs/testing-v0.1.md) with the **VisualSubForge-…-test-media.zip** asset for your version on [GitHub Releases](https://github.com/golgeek/visualsubforge/releases).
 Found a problem? [Send a test report](https://github.com/golgeek/visualsubforge/issues/new?template=test-report.yml).

@@ -1,6 +1,6 @@
 # Style and release one episode
 
-**Requires a development or 0.3.2 beta build.** Allow about 15 minutes. Keep a working copy of
+**Requires a development or 0.4.0 beta build.** Allow about 15 minutes. Keep a working copy of
 [station.ass](../tests/fixtures/subtitles/station.ass) and an empty output
 folder. You can try the controls without video. To check motion, use a video
 at least 15 seconds long and pause it on the shot you want to inspect.
@@ -41,7 +41,7 @@ identify a code page. A likely reading can still be wrong.
 Other choices include Windows-1251, Windows-1252 and CP932. WebVTT requires
 UTF-8. Interface language and subtitle encoding are independent.
 
-For read-only checks with the development CLI, run these from the example
+For read-only checks with the development or 0.4.0 beta CLI, run these from the example
 directory with `vsf` on your path.
 
 ```sh

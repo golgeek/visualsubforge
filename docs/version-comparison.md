@@ -1,5 +1,10 @@
 # Version comparison
 
+**Preview in development and 0.4.0 beta builds.** VSF 0.3.1 supports basic
+comparison. The new review controls, independent encoding choices and
+`--strict`, `--scene-changes`, `--original-encoding` and `--revised-encoding`
+require a newer build.
+
 The headless comparison engine compares immutable original and revised subtitle
 captures without changing either file. Desktop review attaches an independent
 original to the ordinary editable document.

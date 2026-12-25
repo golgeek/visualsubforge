@@ -19,6 +19,7 @@ import {
 
 // Production workspace, modeled IPC. Visibility follows accepted media status;
 // no requests or document ownership are replaced by UI-only action flags.
+const migration = new URLSearchParams(location.search).get('migration');
 const language = new URLSearchParams(location.search).get('language');
 const host = document.querySelector<HTMLElement>('#test')!;
 const heading = document.querySelector('#result')!;
@@ -99,6 +100,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         request?: SaveProjectRequest | CreateRequest;
         handler?: number;
         event?: string;
+        startup?: boolean;
+        takeBeta?: string[];
         layout?: Preferences['layout'];
       },
     ) {
@@ -118,6 +121,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'plugin:event|unlisten':
         case 'update_menu':
           return;
+        case 'preferences_resolve':
+          if (args.takeBeta?.includes('layout') || migration === 'independent')
+            stored.active = 'translation';
+          host.dataset.persisted = stored.active;
+          return;
         case 'preferences_get':
           return {
             ...structuredClone(defaultPreferences),
@@ -131,9 +139,25 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 }
               : {}),
             layout: structuredClone(stored),
+            report:
+              args.startup && migration
+                ? {
+                    source: '0.3.2',
+                    token: 'current',
+                    warnings: [],
+                    problem: '',
+                    newBeta: migration === 'next',
+                    importsLayout: migration === 'independent',
+                    conflicts:
+                      migration === 'independent'
+                        ? [['reviewName', '"Jane"', '"Sam"']]
+                        : [['layout', '"timing"', '"translation"']],
+                  }
+                : undefined,
           };
         case 'layout_save':
           stored = structuredClone(args.layout!);
+          if (migration) host.dataset.persisted = stored.active;
           ++saves;
           return null;
         case 'document_action':

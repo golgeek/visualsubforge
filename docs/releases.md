@@ -43,7 +43,7 @@ armed. To rehearse first, run the signed dry run under [Owner setup](#owner-setu
 with the prospective tag. A dry run neither publishes nor deploys. Review the
 Mac signing results, Windows installer checks, Linux matrix and generated notes.
 
-1. For the first candidate choose a new version such as `v0.3.2-beta.1`.
+1. For the first candidate choose a new version such as `v0.4.0-beta.1`.
    Use the same protected tag procedure on green main. The counter is a
    positive decimal integer up to 99999 with no leading zero. Never reuse a
    tag. Keep main at the candidate commit during testing if you want to promote it.
@@ -51,16 +51,19 @@ Mac signing results, Windows installer checks, Linux matrix and generated notes.
    Verify the stable downloads and the separate [beta section](https://visualsubforge.app/download/#beta).
    Share that link and the exact tag with testers. Collect their platform,
    VSF version, steps, expected and actual results through the feedback form.
-   For playback tests follow [the station checklist](https://github.com/golgeek/visualsubforge/issues/453).
+   Use the beta to collect [platform checks](https://github.com/golgeek/visualsubforge/issues/439)
+   and [native playback evidence](https://github.com/golgeek/visualsubforge/issues/453).
+   Before promotion, review any outstanding results, including the
+   [Linux lyric loop timing check](https://github.com/golgeek/visualsubforge/issues/470).
 3. If there are fixes or main advances, publish a higher candidate such as
-   `v0.3.2-beta.2` and test that revision before promotion.
+   `v0.4.0-beta.2` and test that revision before promotion.
 4. When testing passes, set `BETA` to the latest published candidate. Check
    the commit **before** pushing the immutable stable tag. Reserve main until
    the stable workflow finishes.
 
 ```sh
 set -eu
-BETA=v0.3.2-beta.1
+BETA=v0.4.0-beta.1
 TAG=${BETA%-beta.*}
 git fetch origin main --tags
 test "$(git rev-parse "$BETA^{commit}")" = "$(git rev-parse origin/main)"
@@ -74,12 +77,24 @@ Both releases include changes since the prior stable release. The beta remains
 in GitHub history and disappears from the download page. Direct stable releases
 without a beta are still supported.
 
-Beta and stable share an application identifier and preferences. Back up
-projects and work on copies. Installers may replace the installed app. Mac
+Beta and stable share an application identifier. Follow the
+[backup and rollback instructions](settings-shortcuts.md#testing-a-beta).
+As an installer check, save a preference in 0.3.1, install the beta and
+confirm it inherits that preference. Change the interface language and
+reset shortcuts in the beta. Verify that the beta file and baseline were
+created and the stable file is unchanged. Reinstall 0.3.1 and change the
+theme. On stable promotion verify that both edits carry over. Exercise a
+layout conflict, choose the beta layout and move a panel before restarting.
+Confirm the backup, the chosen layout and that the import runs only once.
+When testing a new beta series, also skip the previous stable release.
+Check that a shortcut assigned in the earlier beta survives a round trip
+through 0.3.1 and the new beta without a conflict over unassigned keys.
+Verify that neither earlier settings file changes during the new import.
+Work on project copies. Installers may replace the installed app. Mac
 images are signed and notarized, Windows builds currently ship unsigned.
 The Mac numeric bundle fields use the base version. The app, CLI, runtime
 receipt and asset names carry the full version. Debian metadata uses
-`0.3.2~beta.1` so the final package compares newer. Users running a stable
+`0.4.0~beta.1` so the final package compares newer. Users running a stable
 version skip beta update notices. A beta can see newer betas and the final
 version. Downloads and installation remain manual.
 

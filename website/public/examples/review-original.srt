@@ -1,0 +1,16 @@
+1
+00:00:01,000 --> 00:00:03,000
+Meet me at the station.
+
+2
+00:00:04,000 --> 00:00:06,000
+The train leaves at eight.
+
+3
+00:00:07,000 --> 00:00:09,000
+Take the blue line.
+
+4
+00:00:10,000 --> 00:00:14,000
+Wait by the clock.
+I will find you there.

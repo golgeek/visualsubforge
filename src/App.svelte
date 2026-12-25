@@ -77,6 +77,7 @@
   import { WorkspaceDialogsState } from './lib/dialogs/workspace-dialogs.svelte';
   import { Recovery } from './lib/document/recovery.svelte';
   import RecoveryDialog from './lib/document/RecoveryDialog.svelte';
+  import SettingsNotice from './lib/settings/SettingsNotice.svelte';
   import UpdateNotice from './lib/updates/UpdateNotice.svelte';
   import { UpdateSession } from './lib/updates/update-session.svelte';
   import StartScreen from './lib/start/StartScreen.svelte';
@@ -212,7 +213,12 @@
   );
   const automaticUpdates = $derived(preferences.preferences.automaticUpdates);
   $effect(() => {
-    if (!workspace.ready || automaticUpdates !== true) return;
+    if (
+      !workspace.ready ||
+      preferences.recovery.blocksUpdates ||
+      automaticUpdates !== true
+    )
+      return;
     const timer = setTimeout(() => void updates.check(false), 3500);
     return () => clearTimeout(timer);
   });
@@ -2200,10 +2206,22 @@
       !!layout.custom &&
       !layout.custom.rows.some((row) => row.panels.includes('cues'))}
   />
-  {#if workspace.ready}
+  {#if workspace.ready && preferences.recovery.showNotice}
+    <SettingsNotice
+      recovery={preferences.recovery}
+      disabled={!workspace.canAct}
+      review={() => {
+        preferences.recovery.requested = true;
+        void run('settings');
+      }}
+    />
+  {:else if workspace.ready}
     <UpdateNotice
       session={updates}
-      askForConsent={startVisible && !launching && automaticUpdates == null}
+      askForConsent={startVisible &&
+        !launching &&
+        !preferences.recovery.blocksUpdates &&
+        automaticUpdates == null}
       disabled={!workspace.canAct}
     />
   {/if}
@@ -2247,6 +2265,7 @@
     />
   {/if}
   <WorkspaceDialogs
+    recovery={preferences.recovery}
     {plugins}
     {updates}
     {quality}

@@ -1380,8 +1380,47 @@ removals apply per language to the latest list, including Remember and Forget.
 Ignored words remain session-local. Layout, timing-repair options and update
 consent have dedicated writers.
 
+Packaged betas use `settings-v1-X.Y.Z-beta.json` based on build identity.
+With no pending beta import, a missing beta file reads from
+`settings-v1.json` until the first save without rewriting it. Stable and
+development builds use that file directly.
+The first successful beta write needs a private baseline snapshot of the
+preferences used for that write. Beta iterations share the file pair for the
+same base version. Recent work, update timestamps and plugin choices remain shared.
+
+Packaged stable builds consider beta series up to the running version.
+A new beta profile considers only earlier series. Startup picks the newest
+series above the stable import marker. It locks stable, source beta and
+any new destination in that order, rechecks input bytes and merges independent
+changes against the source baseline. A new series writes the current stable
+snapshot first and then its own merged profile. This keeps inherited edits
+as changes for later promotion and leaves both input files intact. First
+saves check for a pending import under the destination lease so deferring a
+conflict cannot mask the earlier profile.
+
+Quality and timing travel together. The shortcut table, layout and review
+display are each atomic. Shortcut comparison ignores slots empty on both platforms.
+Personal words use the dictionary delta. An update opt-out on either side
+wins. Stable promotion commits its marker and merged data together after a
+private backup. A conflict defers publication. Explicit choices require the
+same input fingerprints under the leases and take effect on restart.
+Settings review waits for any in-flight personal layout write. The layout
+owner checks again after its debounce and suspends writes until restart
+when the merge replaces the active personal layout. Project layouts use
+their own save path.
+
+Disk recovery is separate from strict draft and IPC validation. The reader
+retains unknown JSON members and future shortcut bindings outside the typed
+preferences. Every writer uses the same loaded profile to preserve them.
+Invalid known fields fall back individually or as a coupled group. The first
+repairing save backs up the original bytes. An unreadable or unsupported
+profile never authorizes an ordinary write. The startup report travels
+with the preferences through the existing IPC request. Settings review
+retains it after the nonblocking warning closes. Explicit reset requires a
+matching fingerprint and backup of the affected file.
+
 Every writer resolves the destination and holds the persistent sibling
-`.settings-v1.json.vsf-lock` across read, validation and atomic replacement.
+lock (e.g. `.settings-v1.json.vsf-lock`) across read, validation and atomic replacement.
 Independently opened handles contend within and across processes. The OS
 lease releases on drop. Writers poll contended acquisition at 10 ms intervals
 for up to two seconds so short, overlapping writes can finish. Blocking workers

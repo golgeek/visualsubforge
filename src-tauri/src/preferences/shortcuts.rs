@@ -1,6 +1,6 @@
 //! User bindings are data, validated before persistence or native publication.
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -64,6 +64,17 @@ impl Default for Shortcuts {
         }
     }
 }
+pub(super) fn known_action(action: &str) -> bool {
+    static ACTIONS: std::sync::LazyLock<HashSet<String>> = std::sync::LazyLock::new(|| {
+        let actions: BTreeMap<String, serde_json::Value> = serde_json::from_str(include_str!(
+            "../../../src/lib/workspace/action-descriptions.json"
+        ))
+        .expect("valid bundled action descriptions");
+        actions.into_keys().collect()
+    });
+    ACTIONS.contains(action)
+}
+
 impl Shortcuts {
     // Earlier versions allowed Shift as a separate modifier for comma and period.
     pub fn normalize_saved_punctuation(&mut self) {
@@ -167,19 +178,88 @@ impl Shortcuts {
             }
         }
     }
+    // Repair only saved data. Never choose a winner for an ambiguous chord.
+    pub(super) fn recover(&mut self, warnings: &mut Vec<String>) {
+        if self.validate().is_ok() {
+            return;
+        }
+        if self.bindings.len() > 512 {
+            warnings.push("/shortcuts".into());
+            *self = Self::default();
+            return;
+        }
+        let mut slots = HashSet::new();
+        let mut disabled = HashSet::new();
+        self.bindings.retain(|b| {
+            if slots.insert((b.action.clone(), b.mode)) {
+                true
+            } else {
+                disabled.insert((b.action.clone(), b.mode));
+                false
+            }
+        });
+        let required = [("quit", "CmdOrCtrl+Q"), ("focusWaveform", "Escape")];
+        for (action, key) in required {
+            let slot = Binding {
+                action: action.into(),
+                mode: Mode::Global,
+                key: key.into(),
+                mac_key: None,
+            };
+            if let Some(b) = self
+                .bindings
+                .iter_mut()
+                .find(|b| b.action == action && b.mode == Mode::Global)
+            {
+                if *b == slot {
+                    continue;
+                }
+                *b = slot;
+            } else {
+                self.bindings.push(slot);
+            }
+            warnings.push(format!("/shortcuts/{action}"));
+        }
+        for (index, b) in self.bindings.iter().enumerate() {
+            for mac in [false, true] {
+                let key = b.platform_key(mac);
+                if key.is_empty() {
+                    continue;
+                }
+                if validate_key(b, key).is_err() {
+                    disabled.insert((b.action.clone(), b.mode));
+                }
+                for other in &self.bindings[..index] {
+                    if b.mode.overlaps(other.mode)
+                        && canonical(key) == canonical(other.platform_key(mac))
+                    {
+                        disabled.insert((b.action.clone(), b.mode));
+                        disabled.insert((other.action.clone(), other.mode));
+                    }
+                }
+            }
+        }
+        for b in &mut self.bindings {
+            if disabled.contains(&(b.action.clone(), b.mode)) {
+                warnings.push(format!("/shortcuts/{}", b.action));
+                if b.mode == Mode::Global && required.iter().any(|(action, _)| b.action == *action)
+                {
+                    continue;
+                }
+                b.key.clear();
+                b.mac_key = None;
+            }
+        }
+        self.preset = Preset::Custom;
+    }
     pub fn validate(&self) -> Result<(), String> {
-        let actions: BTreeMap<String, serde_json::Value> = serde_json::from_str(include_str!(
-            "../../../src/lib/workspace/action-descriptions.json"
-        ))
-        .map_err(|e| e.to_string())?;
         if self.bindings.len() > 512 {
             return Err("Too many shortcut bindings".into());
         }
         let mut slots = HashSet::new();
-        for (index, binding) in self.bindings.iter().enumerate() {
-            if !actions.contains_key(&binding.action)
-                || !slots.insert((&binding.action, binding.mode))
-            {
+        let mut assigned: HashMap<(bool, String), Vec<&Binding>> = HashMap::new();
+        for binding in &self.bindings {
+            if !known_action(&binding.action) || !slots.insert((&binding.action, binding.mode)) {
                 return Err("Unknown action or duplicate shortcut mode".into());
             }
             for mac in [false, true] {
@@ -188,15 +268,17 @@ impl Shortcuts {
                     continue;
                 }
                 validate_key(binding, key)?;
-                if let Some(other) = self.bindings[..index].iter().find(|other| {
-                    other.mode.overlaps(binding.mode)
-                        && canonical(other.platform_key(mac)) == canonical(key)
-                }) {
+                let previous = assigned.entry((mac, canonical(key))).or_default();
+                if let Some(other) = previous
+                    .iter()
+                    .find(|other| other.mode.overlaps(binding.mode))
+                {
                     return Err(format!(
                         "{} conflicts with {} on {key} in an overlapping focus mode",
                         binding.action, other.action
                     ));
                 }
+                previous.push(binding);
             }
         }
         for (action, key) in [("quit", "CmdOrCtrl+Q"), ("focusWaveform", "Escape")] {

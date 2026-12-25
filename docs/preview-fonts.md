@@ -2,7 +2,7 @@
 
 ## Check font coverage
 
-In the development build, open **Font attachments** and choose **Check font
+In the development or 0.4.0 beta build, open **Font attachments** and choose **Check font
 coverage**. Use **Include video fonts** to inspect video attachments too.
 Jump to the affected cue to review missing characters. The check samples one
 face per family, preferring embedded, then requested video, then installed
