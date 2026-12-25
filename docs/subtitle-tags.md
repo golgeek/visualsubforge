@@ -12,7 +12,7 @@ implemented within its documented scope.
 
 ## Extended SRT
 
-In development and 0.3.2 beta builds, choose **Tools → Place** and enable extended SRT.
+In development and 0.4.0 beta builds, choose **Tools → Place** and enable extended SRT.
 The [alignment grid](episode-release.md#place-a-sign) accepts modern and
 legacy numbers. Ordinary Save preserves existing spelling. New placement
 uses separate blocks such as `{\an3}{\pos(360,270)}`. The top-left origin

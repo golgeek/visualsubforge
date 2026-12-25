@@ -7,7 +7,7 @@ read-only; Quality, Language and Advanced offer **Customize a copy**. Custom
 profiles remain editable after reopening Settings and retain their identity.
 Plugins are available from Review → Subtitle Plugins.
 
-In development and 0.3.2 beta builds, **Advanced → Text counting** offers **Visible text**
+In development and 0.4.0 beta builds, **Advanced → Text counting** offers **Visible text**
 for styled scripts. Keep **Source (VSS)** for historical results. The
 [episode tools](episode-release.md) use local keys while their controls have
 focus. Use the command palette or shortcut settings to find Export Variants,
@@ -131,7 +131,7 @@ OS-reserved keys retain their owners. Ctrl+Alt character bindings are rejected t
 preserve AltGr typing; composition is never dispatched as a command.
 
 Older saved shortcuts with Shift before a comma or period load without that
-Shift. In 0.3.2 beta and development builds, conflicting assignments are
+Shift. In 0.4.0 beta and development builds, conflicting assignments are
 disabled at startup. [Settings review](#settings-review) identifies the affected
 actions. Reassign them in **Settings → Shortcuts**. Reserved keys keep their
 required actions.
@@ -167,23 +167,23 @@ Look in the application configuration folder for your account.
 - macOS — `~/Library/Application Support/com.golgeek.visualsubforge`
 - Linux — `$XDG_CONFIG_HOME/com.golgeek.visualsubforge`, usually `~/.config/com.golgeek.visualsubforge`
 
-The packaged 0.3.2 beta starts with your stable preferences, or defaults if
-you have never saved any. Its first save creates `settings-v1-0.3.2-beta.json`
-and a starting snapshot named `settings-v1-0.3.2-beta.base.json`. Keep both
-files. Later 0.3.2 betas share them. Reinstalling 0.3.1 uses the original
+The packaged 0.4.0 beta starts with your stable preferences, or defaults if
+you have never saved any. Its first save creates `settings-v1-0.4.0-beta.json`
+and a starting snapshot named `settings-v1-0.4.0-beta.base.json`. Keep both
+files. Later 0.4.0 betas share them. Reinstalling 0.3.1 uses the original
 `settings-v1.json`. Recent files and plugin choices remain shared. Work on
 copies of your files.
 
-When you install stable 0.3.2 or skip ahead to a later stable release, VSF
+When you install stable 0.4.0 or skip ahead to a later stable release, VSF
 considers the newest eligible beta once. For example, your new beta shortcuts
 and a theme you changed in 0.3.1 can both carry over. If either version has
 automatic update checks turned off, they stay off.
 
 You can also skip a stable release. For example, the first time you open
-a 0.3.3 beta after testing a 0.3.2 beta, VSF combines your stable changes
+a 0.4.1 beta after testing a 0.4.0 beta, VSF combines your stable changes
 with the latest eligible beta settings. It saves the result and a snapshot
 of your stable settings in a new pair of files. Both earlier profiles stay
-unchanged. Later 0.3.3 betas use that pair. If you already imported the
+unchanged. Later 0.4.1 betas use that pair. If you already imported the
 earlier beta into stable, VSF starts from stable without repeating the import.
 When the new beta needs a decision, resolve it before saving preferences.
 You can still work on subtitles.
@@ -208,7 +208,7 @@ defaults.
 
 ## Settings review
 
-**Preview in development and 0.3.2 beta builds.** A startup notice offers
+**Preview in development and 0.4.0 beta builds.** A startup notice offers
 **Review settings** if a saved value is unusable. Dismissing it leaves the
 report available in **Settings → Settings review**. This page appears only
 when there is something to review. It lists the affected settings and keys
@@ -232,7 +232,7 @@ to the original settings filename.
 
 ### Interface language
 
-**Preview.** Development and 0.3.2 beta builds include English and French for offline
+**Preview.** Development and 0.4.0 beta builds include English and French for offline
 use. VSF 0.3.1 predates this setting.
 
 1. Open **Settings → Appearance → Interface language**.

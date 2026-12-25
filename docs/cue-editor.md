@@ -2,7 +2,7 @@
 
 ## Cue tools
 
-**Preview in development and 0.3.2 beta builds.**
+**Preview in development and 0.4.0 beta builds.**
 
 The editor’s **Tools** list groups placement and export for SRT, ASS and SSA.
 ASS also offers sequence import, motion and lyrics. For a single styled word,
