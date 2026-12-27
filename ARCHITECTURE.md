@@ -800,7 +800,11 @@ can outlive a cancellation request, so these flows retain an authoritative recei
 4. **Apply All** submits only the review ID and exact checked proposal IDs.
    Rust reconstructs the candidate, checks all cues including unchanged
    neighbours and validates timing claims with the new text. The desktop
-   verifies plugin approvals and package identity before acquiring media,
+   runs approved checks on the exact candidate, including previously clean
+   rules, without invoking their fixers again. This catches opposing rules
+   and cross-checker dependencies after exclusions. A failed checker during
+   preparation is reported separately and its corrections are withheld.
+   The desktop verifies plugin approvals and package identity before acquiring media,
    scene and document guards. It checks the job, revision, quality epoch,
    timing policy, reported draft and original document again. The frontend
    blocks drafts even when draft metrics are disabled.

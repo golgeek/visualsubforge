@@ -53,6 +53,12 @@ impl Prepared {
     }
     pub(crate) fn with_current<T>(&self, commit: impl FnOnce() -> Result<T>) -> Result<T> {
         if self.checked.is_empty() {
+            // A second window may have opted into its first checker since
+            // this native-only plan was prepared. A missing/unreadable
+            // preferences location is already surfaced as an incomplete run.
+            if !self.path.as_os_str().is_empty() && read_automatic(&self.path)? != self.choices {
+                return Err("Checker preferences changed. Check again.".into());
+            }
             return commit();
         }
         // Lock before the final file comparisons, in fixed order. Other VSF

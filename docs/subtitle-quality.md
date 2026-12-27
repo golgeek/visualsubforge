@@ -228,7 +228,7 @@ The Issues & Fixes list and visible cue metrics use bounded pages. **Issues**
 filters the list independently of the Issues & Fixes filters.
 Profile and check actions leave subtitle history, subtitle dirty state and subtitle save policy unchanged.
 
-In a short dock, scroll through the filters independently of the findings.
+In a short dock, choose **Filters** to adjust the list, then return to the findings with **List**.
 **Partial coverage** opens the list of unsupported rules.
 Expand **Check details** for the active profile, scan and language coverage,
 limitations and the control for clearing session-ignored words.

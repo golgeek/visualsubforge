@@ -70,8 +70,15 @@ fn one_group_spans_multiple_pages_without_applying_and_rechecks_permissions() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("automatic.json");
     let choice = grant(dir.path(), "quotes", QUOTES);
-    assert!(prepare(&file, 2).groups.is_empty());
+    let original = prepare(&file, 2);
+    assert!(original.groups.is_empty());
+    original.with_current(|| Ok(())).unwrap();
     fs::write(&file, json!([choice]).to_string()).unwrap();
+    assert!(
+        original
+            .with_current::<()>(|| panic!("new checker ignored"))
+            .is_err()
+    );
     let ready = prepare(&file, 201);
     assert!(
         ready.failures.is_empty(),
