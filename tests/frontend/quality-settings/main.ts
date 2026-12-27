@@ -636,11 +636,14 @@ async function run() {
   set('Custom profile name', '', 'input');
   await page('Timing and snapping');
   const oldEpoch = epoch;
-  button('Apply project rules').click();
-  await tick();
   check(
-    document.activeElement === field('Custom profile name') &&
-      epoch === oldEpoch,
+    field('Custom profile name').validity.valueMissing,
+    'The profile name remains invalid while its page is hidden',
+  );
+  button('Apply project rules').click();
+  await until(() => document.activeElement === field('Custom profile name'));
+  check(
+    field('Custom profile name').matches(':invalid') && epoch === oldEpoch,
     'Apply reveals the invalid quality profile without updating the project',
   );
   set('Custom profile name', 'Interview', 'input');
@@ -655,9 +658,9 @@ async function run() {
     set(label, '');
     await page('Quality profile');
     button('Apply project rules').click();
-    await tick();
+    await until(() => document.activeElement === field(label));
     check(
-      document.activeElement === field(label) &&
+      field(label).validity.valueMissing &&
         field(label).value === '' &&
         epoch === oldEpoch,
       'Apply finds and focuses the empty field: ' + label,
