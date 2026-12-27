@@ -458,7 +458,9 @@ async function run() {
       'Problems did not appear',
     );
     assert(
-      host.textContent!.includes(`${base.findingsCount} findings`),
+      host
+        .querySelector('.review-dock nav')
+        ?.textContent?.includes(`Issues & Fixes · ${base.findingsCount}`),
       'Finding count missing',
     );
     passed(

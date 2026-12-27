@@ -321,6 +321,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 6px;
     padding: 3px 6px;
   }
   nav {
@@ -415,6 +416,9 @@
     nav {
       padding: 0;
       border: 0;
+    }
+    nav button {
+      flex-basis: 0;
     }
     .policy-button {
       margin-inline-start: 0;

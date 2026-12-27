@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  changedCueNumbers,
   orderedPlan,
   projectIssues,
   selectedProposals,
@@ -125,4 +126,28 @@ test('appended checker findings follow cue order and keep stable order on a shar
     ['2', '1', 'extra', '0'],
   );
   assert.equal(view.findings[0]!.id, '1');
+});
+test('one checker finding accounts for every cue the group would change', () => {
+  const group = edit('linked', 'eligible', ['1', '2', '3', '8']);
+  group.findingIds = ['1'];
+  const view = { ...plan, findings: [plan.findings[1]!], proposals: [group] };
+  const projection = projectIssues(view, check);
+  assert.equal(projection.findings.length, 1);
+  assert.equal(projection.affected.size, 4);
+  assert.equal(projection.affected.get('8'), 0);
+  assert.equal(
+    changedCueNumbers(
+      group,
+      new Map([
+        ['1', 10],
+        ['2', 11],
+        ['3', 9],
+        ['8', 17],
+      ]),
+    ),
+    '9–11, 17',
+  );
+  const partial = projectIssues(view, { ...check, scope: [1, 2] });
+  assert.equal(partial.affected.size, 1);
+  assert.equal(partial.eligible.size, 0);
 });

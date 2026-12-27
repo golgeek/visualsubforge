@@ -181,6 +181,25 @@ if (query.has('pages')) {
     );
   }
 }
+if (query.has('joint')) {
+  findings.splice(3, 1);
+  proposals[2]!.findingIds = ['4'];
+}
+if (query.has('manual')) {
+  proposals[0]!.unit = {
+    index: 1,
+    partial: false,
+    tradeOff: false,
+    dependsOn: [],
+    conflictsWith: [],
+    fixed: ['scene_start'],
+    cutTimecodes: [],
+    endpoints: [],
+    effects: [],
+    effectsText: [{ text: 'Outdated timing estimate', warning: false }],
+  };
+  proposals.pop();
+}
 if (query.has('blocked')) {
   proposals[0]!.reason = 'unsafe';
   proposals[1]!.reason = 'conflict';
@@ -236,11 +255,29 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'issue_cancel':
           return;
         case 'issue_prepare':
+          if (host.dataset.delayChecker) {
+            host.dataset.checker = 'waiting';
+            await new Promise((resolve) =>
+              host.addEventListener('checker-ready', resolve, { once: true }),
+            );
+          }
           return {
             id: args.id,
             findings: remaining(applied),
             proposals: proposals.filter((p) => !applied.includes(p.id)),
-            manual: [],
+            manual: query.has('manual')
+              ? [
+                  {
+                    index: 6,
+                    rules: ['overlap'],
+                    blockingCue: 8,
+                    budget: null,
+                    lead: 'Outdated timing estimate',
+                    facts: ['Outdated timing estimate'],
+                    budgetText: 'Outdated timing estimate',
+                  },
+                ]
+              : [],
             failures: query.has('failure')
               ? [{ source: 'Unavailable', message: 'Timed out' }]
               : [],
@@ -273,9 +310,18 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             findingsCount: rows.length,
             filteredCount: rows.length,
             timingFindingsCount: 2,
+            previousCue: '7',
+            nextCue: '2',
           };
         }
         case 'document_action':
+          if (args.action?.kind === 'edit') {
+            host.dataset.edits = String(Number(host.dataset.edits ?? 0) + 1);
+            throw {
+              kind: 'rejected',
+              message: 'Review the draft before applying',
+            };
+          }
           if (args.action?.kind === 'undo') return publish([]);
           if (args.action?.kind === 'redo') return publish(accepted);
           return structuredClone(doc);

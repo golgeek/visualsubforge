@@ -53,6 +53,21 @@ export class IssueReview {
         return null;
     }
   }
+  // The native quality page supports rule and severity, but cannot substitute
+  // for a checker, timing family, fixability or cue scope during a recheck.
+  get waitingForProjection() {
+    if (this.plan.view) return false;
+    if (this.source || this.scope !== 'all' || this.fixable) return true;
+    if (!this.timing) return false;
+    // An all-timing filter is equivalent only when the complete native
+    // report contains exclusively timing findings.
+    const report = this.quality.displayedList ?? this.quality.view;
+    return (
+      this.timing !== 'all' ||
+      !report ||
+      report.timingFindingsCount !== report.findingsCount
+    );
+  }
   get filteredList() {
     return !!(
       this.quality.rule ||
@@ -109,8 +124,10 @@ export class IssueReview {
     this.timing = kind;
     this.scope = current ? 'current' : 'all';
   }
-  private ordered = $derived(
-    this.plan.view && orderedPlan(this.plan.view, this.document.snapshot.cues),
+  private ordered = $derived.by(
+    () =>
+      this.plan.view &&
+      orderedPlan(this.plan.view, this.document.snapshot.cues),
   );
   projection = $derived.by(() => {
     const view = this.ordered;
@@ -139,15 +156,9 @@ export class IssueReview {
           cues.length) %
         cues.length;
       const id = String(cues[index]!.id);
-      if (!projection.affected.has(id) || (allowed && !allowed.has(Number(id))))
-        continue;
-      const row = projection.findings.findIndex(
-        (f) =>
-          f.native?.cueId === id ||
-          f.native?.relatedCueId === id ||
-          f.plugin?.cueId === id,
-      );
-      if (row >= 0) this.page = Math.floor(row / 100);
+      const row = projection.affected.get(id);
+      if (row === undefined || (allowed && !allowed.has(Number(id)))) continue;
+      this.page = Math.floor(row / 100);
       return id;
     }
     return null;

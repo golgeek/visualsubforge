@@ -118,14 +118,18 @@ export class WorkspaceCommands {
       previousScene: scenes.sceneState.previous,
       nextScene: scenes.sceneState.next,
       problems: view.problemsOpen,
-      previousProblem: !!(
-        this.owners.issueReview?.projection?.findings.length ??
-        quality.view?.previousCue
-      ),
-      nextProblem: !!(
-        this.owners.issueReview?.projection?.findings.length ??
-        quality.view?.nextCue
-      ),
+      previousProblem:
+        !this.owners.issueReview?.waitingForProjection &&
+        !!(
+          this.owners.issueReview?.projection?.findings.length ??
+          quality.view?.previousCue
+        ),
+      nextProblem:
+        !this.owners.issueReview?.waitingForProjection &&
+        !!(
+          this.owners.issueReview?.projection?.findings.length ??
+          quality.view?.nextCue
+        ),
       operations: {
         ...(status.loaded &&
           status.runState === 'idle' && {
@@ -328,6 +332,7 @@ export class WorkspaceCommands {
       case 'nextProblem': {
         view.openReview('issues');
         const batch = this.owners.issueReview;
+        if (batch?.waitingForProjection) break;
         const cue = batch?.projection
           ? batch.neighbour(id === 'previousProblem')
           : id === 'previousProblem'

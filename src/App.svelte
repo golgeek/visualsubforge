@@ -743,6 +743,11 @@
   const timingContext = () => String(preferences.qualityContext);
   const shiftContext = () =>
     `${timingContext()}/${scenes.sceneState.qualityKey}`;
+  const reviewPreviewIds = () => [
+    ...new Set(
+      [...tableView.visibleCues, ...timeline.waveCues].map((cue) => cue.id),
+    ),
+  ];
   const timingPreview = $derived(
     workspaceModal.identity === 'shift'
       ? shiftPreview
@@ -765,11 +770,6 @@
       ? timingPreview.ghosts
       : [],
   );
-  const reviewPreviewIds = () => [
-    ...new Set(
-      [...tableView.visibleCues, ...timeline.waveCues].map((cue) => cue.id),
-    ),
-  ];
   review.lineLimit = () => quality.view?.profile.rules.lines.maximumCharacters;
   review.name = () => preferences.preferences.reviewName ?? '';
   review.savedDisplay = () => preferences.preferences.reviewDisplay;

@@ -178,7 +178,9 @@ the total line count and longest line still cover the whole cue.
 
 **Review → Issues & Fixes** opens beside the cue list. In beta.2 the tab
 counts findings, the list counts affected cues, and Apply counts distinct
-proposals. A proposal can address several findings. Select a finding to inspect
+proposals. A proposal can address several findings. The affected-cue count
+includes every cue a visible proposal changes, even when the checker reported
+only one finding. Linked changes list their cue numbers together. Select a finding to inspect
 the cue, see any proposed edits and expand **Measurements and checker details**.
 Drag the divider between Cues and Review or focus it and use the arrow keys.
 Double-click or press Home to restore the default split.
@@ -187,7 +189,9 @@ Narrow the list by rule, severity or source. **Fixable only** shows findings
 with an eligible correction. Use the scope menu for the whole file, selected
 cues, filtered cue rows or the current cue. All matching pages participate,
 including rows outside the 100 visible findings. Partial groups and changes
-that require a hidden prerequisite are excluded.
+that require a hidden prerequisite are excluded. If checking is paused or a
+checker is still running, the list and F4 navigation wait for results matching
+your filters. **Check again** resumes a paused check.
 
 Eligible proposals start checked. Uncheck an edit to exclude it. **Skip**
 excludes that proposal and moves to the next finding. Check an optional

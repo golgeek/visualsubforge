@@ -32,9 +32,8 @@
     {#if proposal.unit.tradeOff}<strong
         >{interfaceText().t('repair:trade')}</strong
       >{/if}
-    {#each proposal.unit.effectsText as effect, index (index)}<span
-        class:warning={effect.warning}>{effect.text}</span
-      >{/each}
+    <!-- Effects from the timing-only search may refer to different text
+         or excluded neighbours. Only the actual field edits belong here. -->
   {/if}
   {#each proposal.changes.slice(start, start + limit) as change (change.cueId)}
     {@const { cueId, before, after } = change}
@@ -84,10 +83,6 @@
     line-height: 1.45;
     overflow-wrap: anywhere;
   }
-  .proposal > span + span::before {
-    content: ' · ';
-  }
-  .warning,
   strong {
     color: var(--warn);
   }

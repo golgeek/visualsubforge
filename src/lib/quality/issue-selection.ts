@@ -33,6 +33,30 @@ export function orderedPlan(
   };
 }
 
+// Compact consecutive file numbers without turning a disjoint set into a
+// misleading range. For a large sparse set the inline preview lists every cue.
+export function changedCueNumbers(
+  p: IssueProposal,
+  numbers: ReadonlyMap<string, number>,
+) {
+  const changed = p.changes
+    .map((c) => numbers.get(c.cueId))
+    .filter((n): n is number => n !== undefined)
+    .sort((a, b) => a - b);
+  const fragments: string[] = [];
+  for (let i = 0; i < changed.length; i++) {
+    if (fragments.length === 5) {
+      fragments.push('…');
+      break;
+    }
+    const start = changed[i]!;
+    while (i + 1 < changed.length && changed[i + 1] === changed[i]! + 1) i++;
+    const end = changed[i]!;
+    fragments.push(start === end ? String(start) : start + '–' + end);
+  }
+  return fragments.join(', ');
+}
+
 export function selectable(p: IssueProposal) {
   return ['eligible', 'decision', 'provisional'].includes(p.reason);
 }
@@ -93,10 +117,23 @@ export function projectIssues(view: IssuePlanView, filter: IssueFilter) {
   const findings = filter.fixable
     ? rows.filter((row) => fixable.has(row.id))
     : rows;
-  const affected = new Set<string>();
-  for (const row of findings) {
-    affected.add(cueId(row));
-    if (row.native?.relatedCueId) affected.add(row.native.relatedCueId);
+  // Index every affected cue to the page that explains it. A checker can
+  // report on one cue and write several, including cues with no finding.
+  const affected = new Map<string, number>();
+  const indexByFinding = new Map<string, number>();
+  for (const [index, row] of findings.entries()) {
+    indexByFinding.set(row.id, index);
+    const id = cueId(row);
+    if (!affected.has(id)) affected.set(id, index);
+    const related = row.native?.relatedCueId;
+    if (related && !affected.has(related)) affected.set(related, index);
+  }
+  for (const p of visible.values()) {
+    const index = indexByFinding.get(p.findingIds[0]!);
+    if (index === undefined) continue;
+    for (const change of p.changes) {
+      if (!affected.has(change.cueId)) affected.set(change.cueId, index);
+    }
   }
   return {
     findings,
