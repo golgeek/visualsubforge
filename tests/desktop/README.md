@@ -692,6 +692,10 @@ The workflow also loads that library into a plain libmpv control with
 software decoding and null video output. It runs twice with the editor's
 one-second high-resolution seek preroll and twice with zero preroll on the
 generated keyframe at 13 seconds. Only the control varies that option.
+Three more controls keep the one-second preroll and use the libmpv OpenGL
+render API on a 640 × 360 GtkGLArea without WebKit or editor commands.
+Each runs twice, in reverse order on the second pass. They use the same
+advanced-control update and nonblocking draw options as the Linux surface.
 Two fresh editor launches exercise the unchanged Lyrics command.
 As in the Linux package check, a separate silent client keeps the virtual
 sink running. The latency logs must show five consecutive observations with
@@ -726,6 +730,16 @@ Inspect the `station-linux-<commit>-<attempt>` artifact within 14 days.
   with each other, the source and the editor. A delay in the null-video control
   can occur without GTK rendering. Server arrival and client events cannot
   measure audible latency. Preserve all traces if the host stalls.
+- `immediate-*` renders at the first GTK idle after notification, without
+  waiting for a paint. `queued-*` waits for GTK paint like the editor.
+  `queued-skip-*` waits for the same paint but tells mpv to skip drawing.
+  The frame CSV records the first pending update, render call start and
+  return (monotonic microseconds), then libmpv's next-frame flags. The
+  summary file gives the monotonic event origin and the draws around each
+  seek. Compare the seek-to-restart interval with the wait before the
+  render call and time inside the call, including draws already pending
+  when the client observed the seek. These host intervals
+  cannot measure GPU completion or display time.
 - `control.json` verifies 960 frames, the 15 audio pulses, mask, motion,
   single-word color and karaoke against FFmpeg/libass. It is an independent
   rendering control. `station/` includes the clip and exported subtitle files.

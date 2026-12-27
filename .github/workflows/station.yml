@@ -74,6 +74,7 @@ jobs:
           echo 'PULSE_SINK=station' >> "$GITHUB_ENV"
           echo "VSF_PROCESS_AUDIO_CAPTURE=$PWD/tests/native/pulse-stream-capture.py" >> "$GITHUB_ENV"
       - name: Compare plain libmpv seeks on the same virtual output
+        id: plain
         run: |
           pactl info > test-results/server.txt
           for pass in default-1 keyframe-1 default-2 keyframe-2; do
@@ -107,6 +108,17 @@ jobs:
         env:
           VSF_AUDIO_ANALYSIS_PYTHON: /usr/bin/python3
         run: xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' dbus-run-session -- bash tests/native/station/ready_sink.sh test-results/audio-latency.log npm run test:desktop -- --native-audio
+      - name: Isolate render API scheduling without the editor or WebKit
+        if: ${{ !cancelled() && steps.plain.outcome == 'success' }}
+        run: |
+          cc -O2 -fPIC -shared -Wall -Werror tests/native/station/gtk_control.c \
+            -o "$RUNNER_TEMP/control.so" "$VSF_EXPECT_MPV" $(pkg-config --libs --cflags gtk+-3.0 epoxy)
+          xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' dbus-run-session -- bash -ec '
+            for pass in immediate-1 queued-1 queued-skip-1 queued-skip-2 queued-2 immediate-2; do
+              bash tests/native/station/ready_sink.sh "test-results/$pass-latency.log" \
+                /usr/bin/python3 tests/native/station/player_control.py \
+                test-results/station/station.mkv "test-results/$pass.f32" 1 "${pass%-*}" "$RUNNER_TEMP/control.so"
+            done'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

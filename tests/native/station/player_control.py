@@ -1,4 +1,5 @@
-"""Stand-alone libmpv control for #470. No VSF window, render API or transport worker."""
+"""Stand-alone libmpv control for #470. No VSF window or transport worker."""
+from concurrent.futures import ThreadPoolExecutor
 import ctypes as ct
 import json
 import os
@@ -36,9 +37,9 @@ class Player:
         if self.lib.mpv_command(self.ctx, data) < 0:
             raise RuntimeError(args)
 
-    def start(self, video, offset):
+    def initialize(self, vo, offset):
         for name, value in {
-            "config": "no", "vo": "null", "ao": "pulse",
+            "config": "no", "vo": vo, "ao": "pulse",
             "hwdec": "no", "vd-lavc-threads": "4", "hr-seek-demuxer-offset": offset,
             "pause": "yes", "keep-open": "yes", "idle": "yes",
         }.items():
@@ -46,6 +47,8 @@ class Player:
                 raise RuntimeError(name)
         if self.lib.mpv_initialize(self.ctx) < 0:
             raise RuntimeError("mpv_initialize failed")
+
+    def start(self, video):
         self.command("loadfile", str(video.resolve()))
         self.wait_restart()
         # Park in silence first, to exclude any queued file-start attack.
@@ -72,6 +75,7 @@ class Player:
                 log.append([event, time.monotonic() - start, self.get("time-pos")])
         self.command("set", "pause", "yes")
         output.with_suffix(".events.json").write_text(json.dumps(log, indent=2))
+        return start, log
 
     def close(self):
         self.lib.mpv_terminate_destroy(self.ctx)
@@ -91,28 +95,84 @@ def compare(raw):
     return result
 
 
-def run(video, raw, offset):
+def capture(player, video, raw):
+    player.start(video)
+    print("Control", raw, player.get("mpv-version"), player.get("current-ao"),
+          player.get("current-vo"), player.get("hr-seek-demuxer-offset"),
+          "sid", player.get("sid"), "video-sync", player.get("video-sync"), flush=True)
+    with subprocess.Popen([sys.executable, HERE.parent / "pulse-stream-capture.py",
+                           str(os.getpid()), "20", raw], stdout=subprocess.PIPE) as monitor:
+        try:
+            if not monitor.stdout.readline().startswith(b"READY "):
+                raise RuntimeError("Pulse monitor failed to start")
+            return player.play(raw)
+        finally:
+            monitor.terminate()
+            if monitor.wait(timeout=5):
+                raise RuntimeError("Pulse capture failed")
+
+
+def render_capture(player, video, raw, mode, library):
+    # Never wait for the client from the advanced-control GL thread.
+    gtk = ct.CDLL(library)
+    gtk.control_init.restype = gtk.control_run.restype = gtk.control_stop.restype = None
+    gtk.control_init(player.ctx, int(mode == "immediate"), int(mode == "queued-skip"),
+                     os.fsencode(raw.with_suffix(".frames.csv")))
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        future = executor.submit(capture, player, video, raw)
+        future.add_done_callback(lambda _: gtk.control_stop())
+        gtk.control_run()
+        return future.result()
+
+
+def timeline(start, events, frame_path):
+    # Both GLib and Python use CLOCK_MONOTONIC on Linux. Log the draw calls
+    # surrounding each client-observed seek, including any queued before it.
+    frames = []
+    if frame_path:
+        frames = np.loadtxt(frame_path, dtype=np.int64, delimiter=",", ndmin=2).tolist()
+        if not len(frames):
+            raise ValueError("No rendered frames")
+    rows = []
+    for (event, seek, _), (following, restart, _) in zip(events, events[1:]):
+        if (event, following) != (20, 21):
+            continue
+        draws = []
+        for ready, begin, end, flags in frames:
+            if (start + seek - .005) * 1e6 <= end and begin <= (start + restart + .005) * 1e6:
+                draws.append(dict(
+                    updateMs=round((ready / 1e6 - start - seek) * 1000, 3),
+                    queueMs=round((begin - ready) / 1000, 3),
+                    renderMs=round((end - begin) / 1000, 3),
+                    flags=int(flags)))
+        rows.append(dict(restartMs=round((restart - seek) * 1000, 3), draws=draws))
+    return rows
+
+
+def run(video, raw, offset, mode="null", library=None):
+    if mode not in ("null", "immediate", "queued", "queued-skip"):
+        raise ValueError(mode)
     player = Player(os.environ["VSF_EXPECT_MPV"])
     try:
-        player.start(video, offset)
-        print("Control", raw, player.get("mpv-version"), player.get("current-ao"),
-              player.get("current-vo"), player.get("hr-seek-demuxer-offset"), flush=True)
-        with subprocess.Popen([sys.executable, HERE.parent / "pulse-stream-capture.py",
-                               str(os.getpid()), "20", raw], stdout=subprocess.PIPE) as monitor:
-            try:
-                if not monitor.stdout.readline().startswith(b"READY "):
-                    raise RuntimeError("Pulse monitor failed to start")
-                player.play(raw)
-            finally:
-                monitor.terminate()
-                if monitor.wait(timeout=5):
-                    raise RuntimeError("Pulse capture failed")
+        player.initialize("null" if mode == "null" else "libmpv", offset)
+        if mode == "null":
+            start, events = capture(player, video, raw)
+        else:
+            start, events = render_capture(player, video, raw, mode, library)
     finally:
         player.close()
-    report = compare(raw)
-    raw.with_suffix(".summary.json").write_text(json.dumps(report, indent=2))
+    report = dict(startMonotonicSeconds=start)
+    report["timeline"] = timeline(start, events,
+                                  raw.with_suffix(".frames.csv") if mode != "null" else None)
+    print(json.dumps(report["timeline"]), flush=True)
+    try:
+        report.update(compare(raw))
+    finally:
+        raw.with_suffix(".summary.json").write_text(json.dumps(report, indent=2))
     print(report["left"], flush=True)
+    if report["left"] != report["right"]:
+        print("Right channel", report["right"], flush=True)
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3])
+    run(Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:])
