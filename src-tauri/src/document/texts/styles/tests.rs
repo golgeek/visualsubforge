@@ -299,3 +299,42 @@ pub(crate) fn ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Valu
         ),
     ]
 }
+
+#[test]
+fn malformed_comment_refuses_rename_without_losing_redo_or_source() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("malformed.ass");
+    let original = crate::document::ass_tests::ASS.replace("Comment: Default,", "Comment Title,");
+    fs::write(&path, &original).unwrap();
+    let docs = Documents::default();
+    action(
+        &docs,
+        Action::Open {
+            path: path.to_string_lossy().into_owned(),
+            discard: false,
+        },
+    );
+    let safe = start(&docs, edit("Fontsize", "42"));
+    assert_eq!(ready(&docs, safe).phase, Phase::Reviewing);
+    docs.style_accept(safe).unwrap();
+    let before = action(&docs, Action::Undo);
+    assert!(before.can_redo);
+    let bad = start(&docs, edit("Name", "Heading"));
+    let review = ready(&docs, bad);
+    assert_eq!(review.phase, Phase::Failed);
+    assert_eq!(
+        review.problem,
+        Some(style_engine::StyleProblem::MalformedComment { line: 17 })
+    );
+    assert!(docs.style_accept(bad).is_err());
+    let after = action(&docs, Action::Status);
+    assert_eq!(after.revision, before.revision);
+    assert!(!after.dirty && !after.can_undo && after.can_redo);
+    assert_eq!(bytes(&docs), original);
+    action(&docs, Action::Redo);
+    assert_eq!(
+        bytes(&docs),
+        original.replace("Title,sans-serif,36,", "Title,sans-serif,42,")
+    );
+    docs.shutdown_texts().unwrap();
+}

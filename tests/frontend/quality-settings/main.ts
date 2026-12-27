@@ -672,7 +672,7 @@ async function run() {
       project.timing.sceneBeforeMs === 18 &&
       project.timing.sceneAfterMs === 19 &&
       project.timing.snapDistancePx === 20 &&
-      project.profile.name === 'Interview',
+      project.profile.name === 'Interview (custom)',
     'Corrected values reach project rules in one Apply',
   );
   let resolve!: (value: QualitySettingsData) => void;
