@@ -710,7 +710,28 @@ pub(crate) fn issue_text(
                 .and_then(|m| m.get("Settings"))
                 .is_some_and(|s| !s.is_empty());
         }
-        if let Some(next) = reflow::row(0, &text, &p, context.profile, false).after {
+        // Reflow balances the visible words. The selected measurement
+        // algorithm can count different text, notably literal ASS escapes.
+        // Do not move an intentional break unless the reported issue clears.
+        let mut fits = |source: &str| -> Result<bool> {
+            let metrics = quality::metrics::for_algorithm(
+                source,
+                context.format,
+                context.profile.text_algorithm,
+                &mut *checkpoint,
+            )?;
+            let limits = &context.profile.rules.lines;
+            Ok(metrics.lines.len() <= limits.maximum_lines as usize
+                && metrics
+                    .lines
+                    .iter()
+                    .all(|&n| n <= limits.maximum_characters)
+                && (metrics.lines.len() != 1 || metrics.lines[0] <= limits.single_line_preferred))
+        };
+        if !fits(&text)?
+            && let Some(next) = reflow::row(0, &text, &p, context.profile, false).after
+            && fits(&next)?
+        {
             text = next;
             ids.extend(lines);
         }

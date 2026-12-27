@@ -343,3 +343,31 @@ fn two_unsafe_checker_shifts_do_not_block_other_default_fixes() {
     assert_eq!(ids.len(), 3);
     plan.select(&ids, || Ok(())).unwrap();
 }
+
+#[test]
+fn reflow_must_clear_the_profiles_actual_line_finding() {
+    let profile = Profile::default();
+    let doc = Document::new(vec![cue(
+        1,
+        0,
+        4000,
+        r"A careful test of\Nsubtitles that are too long for one line.",
+    )])
+    .unwrap();
+    let plan = prepare(
+        doc.clone(),
+        Evaluation {
+            profile: &profile,
+            format: subtitle_formats::Format::Ass,
+            lexicon: None,
+        },
+        &Scenes::NoMedia,
+        Request::default(),
+        &[],
+        || Ok(()),
+    )
+    .unwrap();
+    assert!(plan.findings().iter().any(|f| f.rule == Rule::LineLength));
+    assert!(!plan.proposals.iter().any(|p| p.kind == Kind::Text));
+    assert_eq!(plan.original(), &doc);
+}
