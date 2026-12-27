@@ -73,17 +73,35 @@ jobs:
           pactl set-default-sink station
           echo 'PULSE_SINK=station' >> "$GITHUB_ENV"
           echo "VSF_PROCESS_AUDIO_CAPTURE=$PWD/tests/native/pulse-stream-capture.py" >> "$GITHUB_ENV"
+      - name: Compare plain libmpv seeks on the same virtual output
+        run: |
+          pactl info > test-results/server.txt
+          for pass in default-1 keyframe-1 default-2 keyframe-2; do
+            offset=1
+            if [[ "$pass" == keyframe-* ]]; then offset=0; fi
+            bash tests/native/station/ready_sink.sh "test-results/$pass-latency.log" \
+              /usr/bin/python3 tests/native/station/player_control.py \
+              test-results/station/station.mkv "test-results/$pass.f32" "$offset"
+          done
       - name: Capture the station with the native video surface
         id: playback
         run: |
           xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' dbus-run-session -- bash -ec '
             { glxinfo -B; xdpyinfo | grep resolution; locale; fc-match sans-serif; fc-match :lang=ja; ffmpeg -version; } > test-results/display.txt
-            bash tests/native/station/ready_sink.sh test-results/station-latency.log npm run test:desktop -- --station'
+            for pass in 1 2; do
+              bash tests/native/station/ready_sink.sh "test-results/station-$pass-latency.log" npm run test:desktop -- --station
+            done'
       - name: Compare native sign, motion, mask and lyric pixels
-        run: /usr/bin/python3 tests/native/station/verify_frames.py test-results/desktop-*/station.json
+        run: |
+          for capture in test-results/desktop-*/station.json; do
+            /usr/bin/python3 tests/native/station/verify_frames.py "$capture"
+          done
       - name: Verify captured syllable pulses in the editor stream
         if: ${{ !cancelled() && steps.playback.outcome == 'success' }}
-        run: /usr/bin/python3 tests/native/station/verify_audio.py test-results/desktop-*/station.f32
+        run: |
+          for capture in test-results/desktop-*/station.f32; do
+            /usr/bin/python3 tests/native/station/verify_audio.py "$capture"
+          done
       - name: Check legacy A/B re-entry, EOF and media replacement
         if: ${{ !cancelled() && steps.playback.outcome == 'success' }}
         env:

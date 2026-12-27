@@ -688,11 +688,15 @@ uses this revision's Rust and Svelte code, the 0.3.1 x86-64 Linux package's
 checksum-pinned private playback libraries and a dedicated Xvfb display with
 software GL. The runtime recorder checks the loaded library in the editor
 process. Ubuntu 24.04's libmpv development package supplies the headers.
-The workflow selects the private library only for this test executable.
+The workflow also loads that library into a plain libmpv control with
+software decoding and null video output. It runs twice with the editor's
+one-second high-resolution seek preroll and twice with zero preroll on the
+generated keyframe at 13 seconds. Only the control varies that option.
+Two fresh editor launches exercise the unchanged Lyrics command.
 As in the Linux package check, a separate silent client keeps the virtual
 sink running. The latency logs must show five consecutive observations with
 actual and configured latency at or below 100 ms before the editor starts.
-Only the editor stream is captured. The monitor requests 4 ms blocks for the
+Each monitor captures only the test process by PID. The monitor requests 4 ms blocks for the
 15 ms attacks. This excludes cold sink startup.
 
 To generate the same controls locally, install FFmpeg with libx264, libass
@@ -715,6 +719,13 @@ omit native video. Use the private CI display for automated desktop capture.
 
 Inspect the `station-linux-<commit>-<attempt>` artifact within 14 days.
 
+- `default-*` and `keyframe-*` include raw float stereo PCM, monitor metadata,
+  peak spacings and attack/decay summaries. The first seek starts the run.
+  Later pairs of 20 (seek) and 21 (playback restart) in the events file
+  measure client observation times in monotonic seconds. Compare both launches
+  with each other, the source and the editor. A delay in the null-video control
+  can occur without GTK rendering. Server arrival and client events cannot
+  measure audible latency. Preserve all traces if the host stalls.
 - `control.json` verifies 960 frames, the 15 audio pulses, mask, motion,
   single-word color and karaoke against FFmpeg/libass. It is an independent
   rendering control. `station/` includes the clip and exported subtitle files.
