@@ -588,7 +588,7 @@
         <button
           class="warn"
           title={proposalError + ' · ' + t('verify')}
-          aria-label={proposalError + ' · ' + t('verify')}
+          aria-label={proposalError}
           onclick={async () => {
             toolsOpen = true;
             await tick();

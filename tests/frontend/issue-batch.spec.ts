@@ -80,7 +80,7 @@ test('selection excludes linked writes and stale acceptance is not replayed', as
   );
   await dock.locator('.apply-all').click();
   const warning = dock.getByRole('button', {
-    name: /Check again to refresh suggestions/,
+    name: /The subtitles or draft changed/,
   });
   await expect(warning).toBeInViewport();
   await expect(dock.getByRole('status')).toContainText('findings');
