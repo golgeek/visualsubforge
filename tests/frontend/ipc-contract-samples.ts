@@ -3214,6 +3214,7 @@ export const workspaceActions = [
   'themeDark',
   'themeLight',
   'themeSystem',
+  'timingGroups',
   'timingSettings',
   'translationReference',
   'undo',

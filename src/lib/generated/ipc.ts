@@ -205,6 +205,33 @@ export const commands = {
       request,
     }),
   qualityCancel: (id: number) => __TAURI_INVOKE<null>('quality_cancel', { id }),
+  issueBegin: (generation: number, revision: number) =>
+    __TAURI_INVOKE<number>('issue_begin', { generation, revision }),
+  issuePrepare: (
+    id: number,
+    session: number,
+    input: visualsubforge_timing_review_Input_Deserialize,
+  ) =>
+    __TAURI_INVOKE<visualsubforge_document_issue_review_IssuePlanView_Serialize>(
+      'issue_prepare',
+      { id, session, input },
+    ),
+  issuePage: (id: number, offset: number) =>
+    __TAURI_INVOKE<visualsubforge_document_issue_review_IssuePlanView_Serialize>(
+      'issue_page',
+      { id, offset },
+    ),
+  issuePreview: (id: number, ids: string[]) =>
+    __TAURI_INVOKE<visualsubforge_document_issue_review_IssueCounts>(
+      'issue_preview',
+      { id, ids },
+    ),
+  issueAccept: (id: number, ids: string[]) =>
+    __TAURI_INVOKE<visualsubforge_document_Snapshot_Serialize>('issue_accept', {
+      id,
+      ids,
+    }),
+  issueCancel: (id: number) => __TAURI_INVOKE<null>('issue_cancel', { id }),
   cueFixesStart: (
     session: number,
     generation: number,
@@ -278,6 +305,14 @@ export const commands = {
     baseline: visualsubforge_plugin_choices_PluginChoice[],
     items: visualsubforge_plugin_choices_PluginChoice[],
   ) => __TAURI_INVOKE<null>('plugin_choices_save', { baseline, items }),
+  automaticChoices: () =>
+    __TAURI_INVOKE<visualsubforge_plugin_choices_AutomaticChoice[]>(
+      'automatic_choices',
+    ),
+  automaticChoicesSave: (
+    baseline: visualsubforge_plugin_choices_AutomaticChoice[],
+    items: visualsubforge_plugin_choices_AutomaticChoice[],
+  ) => __TAURI_INVOKE<null>('automatic_choices_save', { baseline, items }),
   pluginStart: (
     session: number,
     generation: number,
@@ -1804,6 +1839,19 @@ export type visualsubforge_media_AudioTrack = {
 
 export type visualsubforge_media_Audition = 'whole' | 'start' | 'end';
 
+export type visualsubforge_plugin_choices_AutomaticChoice = {
+  path: string;
+  name: string;
+  fingerprint: string;
+  trust: visualsubforge_plugin_choices_PluginTrust | null;
+  suggest: boolean;
+  include: boolean;
+  settings: visualsubforge_plugin_choices_PluginOverride[];
+  cps: string;
+  rs: string;
+  filter: string;
+};
+
 export type visualsubforge_batch_timing_BatchRequest = {
   scope: visualsubforge_batch_timing_Scope;
   change: visualsubforge_batch_timing_Change;
@@ -2880,6 +2928,11 @@ export type vsf_application_quality_statistics_Extreme = {
   relatedCueId: string | null;
 };
 
+export type visualsubforge_document_plugins_automatic_Failure = {
+  source: string;
+  message: string;
+};
+
 export type visualsubforge_resync_Failure = {
   code: visualsubforge_resync_FailureCode;
   detail: string;
@@ -3309,9 +3362,69 @@ export type visualsubforge_document_review_exchange_Inspection_Serialize = {
 
 export type vsf_application_text_InvalidPayload = 'srt' | 'webVtt';
 
+export type vsf_application_quality_timing_fix_issue_plan_IssueChange = {
+  cueId: string;
+  before: vsf_application_quality_timing_fix_issue_plan_Value;
+  after: vsf_application_quality_timing_fix_issue_plan_Value;
+};
+
+export type visualsubforge_document_issue_review_IssueCounts = {
+  before: number;
+  after: number;
+};
+
+export type visualsubforge_document_issue_review_IssueFinding =
+  | visualsubforge_document_issue_review_IssueFinding_Serialize
+  | visualsubforge_document_issue_review_IssueFinding_Deserialize;
+
+export type visualsubforge_document_issue_review_IssueFinding_Deserialize = {
+  id: string;
+  native: visualsubforge_quality_check_FindingView_Deserialize | null;
+  plugin: vsf_application_quality_timing_fix_issue_plan_PluginFinding | null;
+};
+
+export type visualsubforge_document_issue_review_IssueFinding_Serialize = {
+  id: string;
+  native: visualsubforge_quality_check_FindingView_Serialize | null;
+  plugin: vsf_application_quality_timing_fix_issue_plan_PluginFinding | null;
+};
+
 export type visualsubforge_quality_check_IssueIndex = {
   violations: string[];
   advisories: string[];
+};
+
+export type visualsubforge_document_issue_review_IssuePlanView =
+  | visualsubforge_document_issue_review_IssuePlanView_Serialize
+  | visualsubforge_document_issue_review_IssuePlanView_Deserialize;
+
+export type visualsubforge_document_issue_review_IssuePlanView_Deserialize = {
+  nextOffset: number | null;
+  id: number;
+  findings: visualsubforge_document_issue_review_IssueFinding_Deserialize[];
+  proposals: vsf_application_quality_timing_fix_issue_plan_IssueProposal[];
+  manual: vsf_application_quality_timing_fix_Manual[];
+  failures: visualsubforge_document_plugins_automatic_Failure[];
+};
+
+export type visualsubforge_document_issue_review_IssuePlanView_Serialize = {
+  nextOffset?: number | null;
+  id: number;
+  findings: visualsubforge_document_issue_review_IssueFinding_Serialize[];
+  proposals: vsf_application_quality_timing_fix_issue_plan_IssueProposal[];
+  manual: vsf_application_quality_timing_fix_Manual[];
+  failures: visualsubforge_document_plugins_automatic_Failure[];
+};
+
+export type vsf_application_quality_timing_fix_issue_plan_IssueProposal = {
+  id: string;
+  kind: vsf_application_quality_timing_fix_issue_plan_Kind;
+  findingIds: string[];
+  dependsOn: string[];
+  conflictsWith: string[];
+  reason: vsf_application_quality_timing_fix_issue_plan_Reason;
+  changes: vsf_application_quality_timing_fix_issue_plan_IssueChange[];
+  unit: vsf_application_quality_timing_fix_Unit | null;
 };
 
 export type visualsubforge_document_translation_JobView = {
@@ -3352,6 +3465,9 @@ export type vsf_application_comparison_Kind =
   | 'style';
 
 export type vsf_application_quality_profile_Kind = 'quality';
+
+export type vsf_application_quality_timing_fix_issue_plan_Kind =
+  'timing' | 'text' | 'plugin';
 
 export type vsf_application_language_Language = 'en-US' | 'fr';
 
@@ -4011,6 +4127,7 @@ export type visualsubforge_preferences_layout_PaneSizes_Deserialize = {
   topPct: number;
   editorPct: number;
   wavePct: number;
+  cuesPct?: number | null;
 };
 
 export type visualsubforge_preferences_layout_PaneSizes_Serialize = {
@@ -4019,6 +4136,7 @@ export type visualsubforge_preferences_layout_PaneSizes_Serialize = {
   topPct: number;
   editorPct: number;
   wavePct: number;
+  cuesPct?: number | null;
 };
 
 export type visualsubforge_preferences_layout_arrangement_Panel =
@@ -4141,6 +4259,13 @@ export type visualsubforge_plugin_choices_PluginChoice = {
   shortcuts: { [key in string]: string };
   gestures:
     { [key in string]: visualsubforge_plugin_choices_GestureMode } | null;
+};
+
+export type vsf_application_quality_timing_fix_issue_plan_PluginFinding = {
+  source: string;
+  message: string;
+  cueId: string;
+  severity: vsf_application_quality_check_Severity;
 };
 
 export type visualsubforge_plugin_choices_PluginFolder = {
@@ -4513,6 +4638,14 @@ export type vsf_application_quality_statistics_RatingCount = {
 export type visualsubforge_document_translation_ReadingWarning =
   | { kind: 'markup'; value: vsf_application_subtitle_markup_MarkupWarning }
   | { kind: 'tooLong'; value: number };
+
+export type vsf_application_quality_timing_fix_issue_plan_Reason =
+  | 'eligible'
+  | 'conflict'
+  | 'outsideScope'
+  | 'decision'
+  | 'unsafe'
+  | 'provisional';
 
 export type visualsubforge_recent_RecentEntry =
   | visualsubforge_recent_RecentEntry_Serialize
@@ -6228,6 +6361,12 @@ export type vsf_application_quality_timing_fix_Unit = {
   tradeOff: boolean;
 };
 
+export type vsf_application_quality_timing_fix_issue_plan_Value = {
+  text: string;
+  startMs: number | null;
+  endMs: number | null;
+};
+
 export type visualsubforge_media_VideoColorWarning =
   'updateDriver' | 'useSoftware' | 'useSdr';
 
@@ -6431,6 +6570,7 @@ export type visualsubforge_desktop_WorkspaceAction =
   | 'layoutBigPicture'
   | 'problems'
   | 'statistics'
+  | 'timingGroups'
   | 'fixAllTiming'
   | 'fixGaps'
   | 'fixReadingSpeed'
