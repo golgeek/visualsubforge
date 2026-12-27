@@ -812,9 +812,7 @@ export async function pluginWorkflow({
         fix(c,h){h.update(c.id,{text:c.text.replace(/[“”]/g,'"')})}
       }`,
       );
-      await writeFile(
-        file,
-        `1
+      const original = `1
 00:00:00,000 --> 00:00:02,000
 One
 
@@ -845,10 +843,79 @@ Seven
 8
 00:00:18,000 --> 00:00:20,000
 Eight
-`,
+`;
+      const inline = join(profile, 'inline.srt');
+      const conflict = join(profile, 'conflict.srt');
+      await writeFile(file, original);
+      await writeFile(inline, original);
+      await writeFile(
+        conflict,
+        original.replace('This line is', 'This “line” is'),
       );
-      browser = await restart([], profile);
+      const waitForBatch = (label) =>
+        until(label, () =>
+          browser.execute(
+            (label) =>
+              document
+                .querySelector('.review-dock .apply-all:enabled')
+                ?.textContent.trim() === label,
+            label,
+          ),
+        );
+      const hit = (selector) =>
+        until(selector, () =>
+          browser.execute((selector) => {
+            const control = document.querySelector(
+              '.review-dock ' + selector + ':enabled',
+            );
+            if (!control) return false;
+            control.click();
+            return true;
+          }, selector),
+        );
+      const openSource = async (path) => {
+        await ready();
+        await menu('openSubtitles');
+        const opened = await documentIs('open ' + path, (d) =>
+          samePath(d.path, path),
+        );
+        await ready();
+        return opened;
+      };
+      // The default profile can shorten the same endpoint for both speed
+      // and spacing. Excluding the small gap trim must also exclude the larger trim.
+      const gap = join(profile, 'gap.srt');
+      await writeFile(
+        gap,
+        '1\n00:00:01,000 --> 00:00:03,700\nNo.\n\n2\n00:00:03,750 --> 00:00:05,550\nNo.\n',
+      );
+      browser = await restart([{ kind: 'subtitles', path: gap }], profile);
+      const pair = await openSource(gap);
+      await menu('fixGaps');
+      await waitForBatch('Apply filtered (1)');
+      await hit('.finding .primary');
+      await until('30 ms gap trim', () =>
+        browser.execute(() =>
+          document
+            .querySelector('.review-dock .proposal')
+            ?.textContent.includes('00:00:03.670'),
+        ),
+      );
+      await hit('.finding input:checked');
+      await click('Reset filters');
+      await click('Apply All (1)');
+      const trimmed = await documentIs(
+        'apply remaining speed fix',
+        (d) => d.revision === pair.revision + 1,
+      );
+      assert.deepEqual(trimmed.cues[0], pair.cues[0]);
+      assert.equal(trimmed.cues[1].endMs, 4850);
+      await click('Undo');
+      await documentIs('gap pair restored', (d) => !d.dirty);
       await ready();
+      await record({
+        step: 'Gap exclusion survived the larger combined speed proposal',
+      });
       const baseline = await invoke('preferences_get');
       const draft = structuredClone(baseline);
       const { epoch } = (await invoke('quality_settings')).current;
@@ -871,6 +938,8 @@ Eight
         [
           { kind: 'subtitles', path: file },
           { kind: 'plugin', path: manifest },
+          { kind: 'subtitles', path: inline },
+          { kind: 'subtitles', path: conflict },
         ],
         profile,
       );
@@ -961,6 +1030,72 @@ Eight
       });
       await record({
         step: 'Integrated checker and native fixes, one Undo and Redo',
+      });
+
+      // Apply one fix in isolation, then finish the file in a single batch.
+      const fresh = await openSource(inline);
+      await hit('.finding[data-index="1"] input:checked');
+      await hit('.finding[data-index="2"] .primary');
+      await click('Apply & next');
+      const single = await documentIs(
+        'inline reflow',
+        (d) => d.revision === fresh.revision + 1,
+      );
+      assert.deepEqual(single.cues[2], accepted.cues[2]);
+      assert.deepEqual(single.cues[1], fresh.cues[1]);
+      await click('Apply All (2)');
+      const rest = await documentIs(
+        'batch without excluded duration',
+        (d) => d.revision === single.revision + 1,
+      );
+      assert.deepEqual(rest.cues, accepted.cues.with(1, fresh.cues[1]));
+      await click('Undo');
+      const rollback = await documentIs(
+        'undo remaining fixes',
+        (d) => d.revision === rest.revision + 1,
+      );
+      assert.deepEqual(rollback.cues, single.cues);
+      await ready();
+      await click('Undo');
+      await documentIs('undo inline fix', (d) => !d.dirty);
+      await record({
+        step: 'Unticked duration survived Apply & next and Apply All',
+      });
+
+      // The checker writes three cues as a unit. One text overlap requires a
+      // choice, but must not prevent correcting the other two quote pairs.
+      const competing = await openSource(conflict);
+      await waitForBatch('Apply All (2)');
+      const reflow = '.finding input[aria-label="Include Cue 3 · Line length"]';
+      await hit(reflow + ':not(:checked)');
+      await waitForBatch('Apply All (3)');
+      await hit('.finding[data-index="3"] input:not(:checked)');
+      assert.equal(
+        await browser.execute(
+          (selector) => document.querySelector(selector).checked,
+          reflow,
+        ),
+        false,
+      );
+      await click('Apply All (3)');
+      const quoted = await documentIs(
+        'checker chosen over reflow',
+        (d) => d.revision === competing.revision + 1,
+      );
+      assert.equal(
+        quoted.cues[2].text,
+        competing.cues[2].text.replace(/[“”]/g, '"'),
+      );
+      assert.deepEqual(quoted.cues.slice(3, 5), accepted.cues.slice(3, 5));
+      await click('Undo');
+      const restored = await documentIs(
+        'undo competing selection',
+        (d) => !d.dirty,
+      );
+      assert.deepEqual(restored.cues, competing.cues);
+      await ready();
+      await record({
+        step: 'Explicit checker choice preserved every linked edit and excluded reflow',
       });
     }
     report.status = 'passed';

@@ -441,6 +441,12 @@ changing-rate or other-platform acceptance. See [native reliability limits](../.
 
 ## Subtitle plugins
 
+The `--plugins-editor` lane also exercises Issues & Fixes with an approved quote
+checker. It checks the mixed batch, exact Undo and Redo, exclusions across
+**Apply & next** and **Reset filters**, and the choice between reflow and a
+linked checker fix on the same text. These cases use real desktop IPC with
+supplied file choices and WebView input.
+
 Use `--plugins` or `--plugins-editor` from the feature table, and
 `--plugin-performance` for the complete scale lane. To test process observation
 independently with a real sibling CLI helper:
