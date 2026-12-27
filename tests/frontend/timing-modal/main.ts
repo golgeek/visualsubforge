@@ -8,6 +8,7 @@ import {
   emptyStatus,
   defaultPreferences,
   type DocumentAction,
+  type IssuePlanView,
   type MediaAction,
   type WorkspaceAction,
 } from '../../../src/lib/client';
@@ -106,6 +107,7 @@ async function fixture(variant: (typeof variants)[number], above = true) {
   const cancels: number[] = [];
   const tickets = new TimingTickets();
   let proposal = 998;
+  let issuePlan = 0;
   let occluded = false;
   let hide: ReturnType<typeof deferred> | null = null;
   let restore: ReturnType<typeof deferred> | null = null;
@@ -163,6 +165,20 @@ async function fixture(variant: (typeof variants)[number], above = true) {
           case 'quality_read':
             return emptyQuality(args);
           case 'quality_cancel':
+            return null;
+          // A debounced read can start while timing acceptance is pending.
+          // Match emptyQuality without admitting issue_accept or other writes.
+          case 'issue_begin':
+            return ++issuePlan;
+          case 'issue_prepare':
+            return {
+              id: args.id!,
+              findings: [],
+              proposals: [],
+              manual: [],
+              failures: [],
+            } satisfies IssuePlanView;
+          case 'issue_cancel':
             return null;
           case 'plugin:event|listen':
             if (args.event !== 'workspace-action') return 2;
@@ -338,7 +354,7 @@ async function blocked(f: Awaited<ReturnType<typeof fixture>>) {
   assert(
     f.calls.length === before &&
       host.querySelector('main')?.getAttribute('aria-busy') !== 'false',
-    'Transition admitted another workspace action',
+    `Transition admitted another workspace action: ${f.calls.slice(before).join(', ')}`,
   );
 }
 async function run() {
