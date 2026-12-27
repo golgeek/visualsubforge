@@ -701,6 +701,9 @@
     container: changes / size;
     overflow-wrap: anywhere;
     scrollbar-gutter: stable;
+    /* Leave room for the focus outline inside the stacked Review pane
+       before the browser scrolls the entire workspace on Tab. */
+    scroll-padding-block: 8px;
     font-variant-numeric: tabular-nums;
   }
   section > .filters {

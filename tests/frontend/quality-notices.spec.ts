@@ -155,6 +155,14 @@ for (const language of layoutLocales) {
         await photo(panel.locator('header'), 'worker');
         expect
           .soft(
+            await panel
+              .locator('.status-slot')
+              .evaluate((el) => el.scrollWidth - el.clientWidth),
+            'reserved status width',
+          )
+          .toBeLessThanOrEqual(1);
+        expect
+          .soft(
             await alert.evaluate((el) => el.scrollHeight - el.clientHeight),
             'worker',
           )

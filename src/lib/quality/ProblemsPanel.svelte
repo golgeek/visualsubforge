@@ -1335,6 +1335,10 @@
     flex: 1 1 9em;
     position: relative;
     display: grid;
+    /* Measure every reserved status at the alert's actual width, even
+       when a translated word is wider than the remaining header space. */
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
     min-width: 0;
   }
   .status-slot::after,
