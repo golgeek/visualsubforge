@@ -87,6 +87,11 @@ test('insertion and refusal preserve panel minima at small and large sizes', () 
 test('cue/review columns clamp at both minima without changing saved proportions', () => {
   const layout = presetArrangement('review', 65, true, false);
   const row = layout.rows[2]!;
+  row.panels = ['review', 'cues'];
+  row.split = 35;
+  const hidden = movePanel(layout, { panel: 'review', kind: 'hide' });
+  assert.equal(hidden.rows[2]!.split, 65);
+  row.panels = ['cues', 'review'];
   row.split = 80;
   assert.equal(refusal(layout, space), null);
   for (const reversed of [false, true]) {

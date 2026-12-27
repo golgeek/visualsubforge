@@ -170,6 +170,15 @@ export function movePanel(
   if (move.kind === 'hide') {
     if (next.rows.flatMap((row) => row.panels).length === 1)
       throw new Error(messages.t('layout:keepOne'));
+    // Reopening Review appends it to the cue row. A reversed pair stored
+    // Review's proportion in the first column, so keep the cue width here.
+    if (
+      source &&
+      move.panel === 'review' &&
+      reviewPair(source) &&
+      source.panels[0] === 'review'
+    )
+      source.split = 100 - source.split;
     if (source)
       source.panels = source.panels.filter((panel) => panel !== move.panel);
   } else {

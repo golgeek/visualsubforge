@@ -37,7 +37,8 @@
     // Resizing must not start WebKit's text-selection/HTML drag operation.
     e.preventDefault();
     const element = e.currentTarget as HTMLButtonElement;
-    element.focus({ preventScroll: true });
+    // Do not commit a cue draft just to move the Review divider.
+    if (!divider) element.focus({ preventScroll: true });
     element.setPointerCapture(e.pointerId);
     pointer = e.pointerId;
     onstart?.();
