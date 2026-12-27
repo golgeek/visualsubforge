@@ -23,11 +23,10 @@ fn grant(root: &Path, name: &str, script: &str) -> Value {
     json!({"name":name,"path":file,"fingerprint":package.fingerprint(),"trust":null,"suggest":true,"include":true,"settings":[],"cps":"","rs":"","filter":"0"})
 }
 
-fn prepare_with(
-    path: &Path,
-    count: usize,
-    helper: fn(engine::Execution, &AtomicBool, Duration) -> ExecutionResult,
-) -> Prepared {
+fn quote_fixture(count: usize) -> String {
+    fn timestamp(s: usize) -> String {
+        format!("{:02}:{:02}:{:02},000", s / 3600, s / 60 % 60, s % 60)
+    }
     let mut srt = String::new();
     for index in 1..=count {
         let text = if index % 2 == 1 {
@@ -36,10 +35,20 @@ fn prepare_with(
             "“Go”"
         };
         srt.push_str(&format!(
-            "{index}\n00:00:01,000 --> 00:00:03,000\n{text}\n\n"
+            "{index}\n{} --> {}\n{text}\n\n",
+            timestamp(3 * index - 2),
+            timestamp(3 * index)
         ));
     }
-    let parsed = subtitle_formats::parse(&srt, None).unwrap();
+    srt
+}
+
+fn prepare_with(
+    path: &Path,
+    count: usize,
+    helper: fn(engine::Execution, &AtomicBool, Duration) -> ExecutionResult,
+) -> Prepared {
+    let parsed = subtitle_formats::parse(&quote_fixture(count), None).unwrap();
     let cancel = AtomicBool::new(false);
     let prepared = Run {
         path,
@@ -342,8 +351,7 @@ fn installed_automatic_checker_keeps_ten_thousand_cues_in_one_group() {
     )
     .unwrap();
     let start = std::time::Instant::now();
-    let ready = prepare_with(&file, 10_000, installed_helper);
-    let elapsed = start.elapsed();
+    let mut ready = prepare_with(&file, 10_000, installed_helper);
     assert!(
         ready.failures.is_empty(),
         "{:?}",
@@ -354,7 +362,32 @@ fn installed_automatic_checker_keeps_ten_thousand_cues_in_one_group() {
     assert_eq!(ready.groups[0].changes.len(), 10_000);
     assert!(!ready.groups[0].conflict);
     ready.with_current(|| Ok(())).unwrap();
-    eprintln!("10k automatic check, fix and conflict check including fixture setup: {elapsed:?}");
+    let parsed = subtitle_formats::parse(&quote_fixture(10_000), None).unwrap();
+    let profile = Profile::default();
+    let cancel = AtomicBool::new(false);
+    let mut plan = vsf_application::quality::issue_plan::prepare(
+        parsed.document,
+        (&profile).into(),
+        &Scenes::NoMedia,
+        Default::default(),
+        &ready.groups,
+        || Ok(()),
+    )
+    .unwrap();
+    ready.validate_defaults(&mut plan, &cancel).unwrap();
+    assert!(
+        ready.failures.is_empty(),
+        "{:?}",
+        ready.failures.first().map(|f| &f.message)
+    );
+    assert_eq!(plan.eligible().len(), 1);
+    let mut selected = plan.select(&plan.eligible(), || Ok(())).unwrap();
+    ready.validate_selection(&mut selected, &cancel).unwrap();
+    assert_eq!((selected.before, selected.after), (10_000, 0));
+    eprintln!(
+        "10k automatic check, fix, default and selection rechecks including fixture setup: {:?}",
+        start.elapsed()
+    );
 }
 
 #[test]
