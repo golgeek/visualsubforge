@@ -56,7 +56,7 @@ static gboolean service(gpointer unused) {
 
 static void ready(void *unused) {
     if (g_atomic_int_compare_and_exchange(&scheduled, 0, 1))
-        g_idle_add_full(G_PRIORITY_HIGH_IDLE, service, &scheduled, NULL);
+        g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, service, &scheduled, NULL);
 }
 
 void control_init(mpv_handle *player, int now, int discard, int scaled, const char *path) {

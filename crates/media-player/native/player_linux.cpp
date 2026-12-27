@@ -81,14 +81,17 @@ void on_main(Surface &surface, std::function<void()> action) {
 
 void *gl_proc(void *, const char *name) { return reinterpret_cast<void *>(eglGetProcAddress(name)); }
 gboolean service(gpointer raw);
-void schedule(Surface &s) {
+void schedule(Surface &s, gint priority = G_PRIORITY_HIGH_IDLE) {
     if (!s.scheduled.exchange(true))
-        g_idle_add_full(G_PRIORITY_HIGH_IDLE, service, &s, nullptr);
+        g_idle_add_full(priority, service, &s, nullptr);
 }
 void frame_ready(void *raw) {
     auto &s = *static_cast<Surface *>(raw);
     s.frame_dirty.store(true);
-    schedule(s);
+    // A slow paint can already have another frame waiting when it returns.
+    // Share this turn with ordinary idles (including on_main) so a continuous
+    // stream cannot keep scheduling high-priority paints ahead of them.
+    schedule(s, G_PRIORITY_DEFAULT_IDLE);
 }
 void unmapped(GtkWidget *, gpointer raw) {
     auto &s = *static_cast<Surface *>(raw);

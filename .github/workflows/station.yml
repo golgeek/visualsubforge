@@ -8,6 +8,8 @@ on:
       - 'tests/desktop/station.test.mjs'
       - 'tests/desktop/native-audio.mjs'
       - 'tests/native/station/**'
+      - 'tests/native/gtk-surface-idle.cpp'
+      - 'crates/media-player/native/player_linux.cpp'
       - 'tests/native/pulse-stream-capture.py'
       - 'tests/native/audio-editor-content*.py'
 permissions:
@@ -44,6 +46,11 @@ jobs:
           cache-bin: false
           key: station-x11
       - run: node --test tests/desktop/station.test.mjs
+      - name: Verify GTK surface scheduling and lifetime
+        run: |
+          g++ -std=c++17 -pthread tests/native/gtk-surface-idle.cpp -o "$RUNNER_TEMP/gtk-idle" \
+            $(pkg-config --cflags --libs webkit2gtk-4.1 gtk+-3.0 mpv epoxy)
+          xvfb-run -a dbus-run-session -- env -u VSF_RENDER_TRACE "$RUNNER_TEMP/gtk-idle"
       - name: Generate the station and verify the independent signal and renderer
         run: |
           export VSF_RELEASE_FIXTURES="$PWD/test-results/station"

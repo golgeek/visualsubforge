@@ -23,6 +23,23 @@ int main(int argc, char **argv) {
     vsf_surface_layout(surface, 0, 0, 200, 200, 1);
     assert(pending() == source);
     while (pending()) g_main_context_iteration(context, TRUE);
+
+    // A new frame can be ready before every paint finishes on a slow GPU.
+    // A default idle (the same priority as on_main) must run by the time
+    // the pending frame service returns, even if notifications coalesce.
+    frame_ready(surface);
+    source = pending();
+    assert(source);
+    frame_ready(surface);
+    assert(pending() == source);
+    bool reached = false;
+    g_idle_add([](gpointer data) -> gboolean {
+        *static_cast<bool *>(data) = true;
+        return G_SOURCE_REMOVE;
+    }, &reached);
+    while (pending()) g_main_context_iteration(context, TRUE);
+    assert(reached);
+
     vsf_surface_layout(surface, 0, 0, 200, 200, 0);
     assert(pending());
     vsf_surface_release(surface);
