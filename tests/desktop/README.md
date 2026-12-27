@@ -755,6 +755,10 @@ Inspect the `station-linux-<commit>-<attempt>` artifact within 14 days.
   requested frames with the current document generation and revision,
   measured seek offsets and observed playback across the 13–15 second loop.
 - `station.frames.json` compares the native video region in X11 captures.
+  For the sign and overlapping dialogue comparisons the Linux driver waits
+  for a fresh submission at the requested time and three consecutive polls
+  at the same render count. This lets the paused redraw finish. The pixel
+  comparison after Cancel and Undo remains exact.
   It checks the word-only change, relative position, unchanged surrounding
   picture after Cancel and Undo, mask, motion, cuts, two white dialogue lines
   at frame 177 and both the white and red portions of the lyrics.

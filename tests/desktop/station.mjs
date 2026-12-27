@@ -101,6 +101,29 @@ export async function observeLyricLoop(session, action) {
   }
 }
 
+// The Linux submission counter advances for both an initial frame and a
+// paused redraw. Wait at the same timestamp until the native surface is
+// quiet. WebKit animation frames alone cannot establish that GTK painted it.
+export function pausedSurface(before, frame) {
+  let last = null;
+  let consecutive = 0;
+  return (media) => {
+    if (
+      !media ||
+      media.renderedFrames <= before ||
+      (media.framePreviewAvailable &&
+        (media.displayedFrameSeconds === null ||
+          Math.round(media.displayedFrameSeconds * 60) !== frame))
+    ) {
+      consecutive = 0;
+      return false;
+    }
+    consecutive = last === media.renderedFrames ? consecutive + 1 : 1;
+    last = media.renderedFrames;
+    return consecutive >= 3;
+  };
+}
+
 export async function stationWorkflow({
   restart,
   root,
@@ -212,18 +235,22 @@ export async function stationWorkflow({
   async function capture(label, frame) {
     const doc = await status();
     const seconds = frame / 60;
+    // Exact image comparisons use the sign and the overlapping dialogue.
+    const settled =
+      process.platform === 'linux' && (frame === 30 || frame === 177)
+        ? pausedSurface((await state()).renderedFrames, frame)
+        : () => true;
     await act({ kind: 'seek', seconds });
     const media = await until(label, async () => {
       const m = await state();
       assert.equal(m.error, null);
       assert.equal(m.subtitlePreviewError, null);
-      return (
+      const ready =
         m.paused &&
         previewAcknowledged(m, session, doc) &&
         m.positionSeconds !== null &&
-        Math.abs(m.positionSeconds - seconds) < 1 / 60 &&
-        m
-      );
+        Math.abs(m.positionSeconds - seconds) < 1 / 60;
+      return settled(ready ? m : null) && ready && m;
     });
     await idle();
     await shot(label);

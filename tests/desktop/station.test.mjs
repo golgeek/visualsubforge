@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { observeLyricLoop } from './station.mjs';
+import { observeLyricLoop, pausedSurface } from './station.mjs';
 
 const start = {
   kind: 'startRun',
@@ -52,4 +52,26 @@ test('report media, session and loop errors and always stop the original run', a
     const result = await observe([{ positionSeconds: 13.1, ...change }]);
     assert.ok(result.failure);
   }
+});
+
+test('require a fresh, settled native submission at the expected frame', () => {
+  const settled = pausedSurface(9, 30);
+  const frame = (renderedFrames, displayedFrameSeconds = 0.5) =>
+    settled({
+      renderedFrames,
+      framePreviewAvailable: true,
+      displayedFrameSeconds,
+    });
+  for (let i = 0; i < 4; ++i) {
+    assert.equal(frame(9), false);
+    assert.equal(frame(10, 0.483), false);
+  }
+  assert.equal(frame(11), false);
+  assert.equal(frame(11), false);
+  assert.equal(frame(12), false);
+  assert.equal(frame(12), false);
+  assert.equal(settled(null), false);
+  assert.equal(frame(12), false);
+  assert.equal(frame(12), false);
+  assert.equal(frame(12), true);
 });
