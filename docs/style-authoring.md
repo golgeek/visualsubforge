@@ -22,7 +22,7 @@ restores the previous style and references.
 
 For one word, use [Format selection](text-editing.md#format-selection).
 For an entire sign, [place its anchor](episode-release.md#place-a-sign)
-or edit the shared alignment. The new controls are in development and 0.4.0 beta builds.
+or edit the shared alignment. These controls are available from VSF 0.4.0.
 
 ## Style, attachment and conversion milestone
 

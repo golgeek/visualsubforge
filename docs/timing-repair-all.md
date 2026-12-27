@@ -1,6 +1,6 @@
 # Fix all timing
 
-In beta.2, **Fix All Timing…** filters [Issues & Fixes](subtitle-quality.md#desktop-checking)
+From VSF 0.4.0, **Fix All Timing…** filters [Issues & Fixes](subtitle-quality.md#desktop-checking)
 to the three timing families. The gap, speed and shot commands filter to one
 family. Check the proposal count and choose **Apply filtered** to commit
 the checked proposals immediately. **Reset filters** brings text and trusted

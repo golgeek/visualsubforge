@@ -48,7 +48,7 @@ The **Fix** count covers the issue groups the whole plan can resolve. A single t
 
 ## Issues & Fixes
 
-**Preview in 0.4.0-beta.2.** Open **Review → Issues & Fixes**. Drag the divider beside the cue list for more room. Each standard layout remembers its width on your computer. Custom rows keep their widths with the saved layout. Select a finding to see its explanation and any suggested correction. The tab counts findings. The affected-cue count includes linked cues. The Apply button counts checked proposals. For example, one checker finding can lead to a single proposal that edits two cues.
+**Available from VSF 0.4.0.** Open **Review → Issues & Fixes**. Drag the divider beside the cue list for more room. Each standard layout remembers its width on your computer. Custom rows keep their widths with the saved layout. Select a finding to see its explanation and any suggested correction. The tab counts findings. The affected-cue count includes linked cues. The Apply button counts checked proposals. For example, one checker finding can lead to a single proposal that edits two cues.
 
 Eligible corrections start checked. Filter by rule, severity, source or **Fixable only** and uncheck anything you want to keep. An unchecked cue end stays unchecked after **Apply & next**, Undo or a filter change, even if a new check suggests a different trim. Tick it again to include it. **Show changes** is optional. **Apply All** commits immediately across all matching pages, with one Undo for the batch. Use **Apply filtered** or **Apply selected** to limit the scope. Finish any pending cue draft before applying. See <a href={sitePath("features/timing-repairs/")}>Timing repairs</a> for rule priority, dependencies and partial changes.
 
@@ -75,7 +75,7 @@ If a trusted fix preview times out, choose **Retry this preview with a 3 s limit
 
 ### Use a checker in Issues & Fixes
 
-**Preview in 0.4.0-beta.2.** Select a trusted checker. For a manifest, use **Run checker** once to verify its version. Select **Check automatically in Issues & Fixes** to check every document, then **Suggest corrections** to see a preview in the list. Enable **Include eligible corrections in Apply All** only if you want those proposals selected by default. These choices save the package version and settings across restarts.
+**Available from VSF 0.4.0.** Select a trusted checker. For a manifest, use **Run checker** once to verify its version. Select **Check automatically in Issues & Fixes** to check every document, then **Suggest corrections** to see a preview in the list. Enable **Include eligible corrections in Apply All** only if you want those proposals selected by default. These choices save the package version and settings across restarts.
 
 One checker can propose a single correction involving several cues. Review all affected cues before applying it. You can clear its checkbox to leave the entire group alone. If a built-in fix and the checker propose different changes to the same line, review the alternatives. Selecting one clears the competing fixes for this batch. After applying a quote correction, you can apply newly eligible line breaks in the next batch. Fixes you explicitly unchecked stay unchecked. Applying a batch takes one Undo step. If the package changes, review it again before enabling automatic checks.
 
@@ -83,7 +83,7 @@ One checker can propose a single correction involving several cues. Review all a
 
 Start with the [trailing spaces checker](https://github.com/golgeek/visualsubforge/tree/main/examples/plugins/trim-trailing). Copy the folder, choose its `manifest.json` in VSF and run it on a subtitle with spaces at the end of a line. In `main.js`, `check` reports a finding and `fix` proposes the change. Use **Preview plugin fixes** to inspect the result before accepting it.
 
-**Preview.** In development and 0.4.0 beta builds, you can translate an existing VSS action without editing its script. Add `locales/fr.json` beside the [selection tools manifest](https://github.com/golgeek/visualsubforge/tree/main/examples/plugins/vss-general) and keep the registered action ID.
+From VSF 0.4.0, you can translate an existing VSS action without editing its script. Add `locales/fr.json` beside the [selection tools manifest](https://github.com/golgeek/visualsubforge/tree/main/examples/plugins/vss-general) and keep the registered action ID.
 
 <div class="plugin-catalog">
 <Terminal prompt={false} label="locales/fr.json" commands={`{

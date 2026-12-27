@@ -3,8 +3,8 @@ export const docs = {
   home: 'Home',
   overview: 'Overview',
   guideLabels: {
-    signs: 'Rich subtitle editing (preview)',
-    exportVariants: 'Export variants (preview)',
+    signs: 'Rich subtitle editing',
+    exportVariants: 'Export variants',
     gettingStarted: 'Getting started',
     timing: 'Timing against the waveform',
     quality: 'Quality checks',

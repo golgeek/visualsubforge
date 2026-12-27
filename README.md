@@ -18,10 +18,10 @@ VisualSubForge is a free, open-source desktop subtitle editor for SRT, ASS/SSA a
 
 ## What it does
 
-- In development and 0.4.0 beta builds, [choose English or French for the desktop interface](docs/settings-shortcuts.md#interface-language) or select **Automatic** to follow your system language. Both languages work offline. [Contribute a translation](TRANSLATING.md) on GitHub.
+- From VSF 0.4.0, [choose English or French for the desktop interface](docs/settings-shortcuts.md#interface-language) or select **Automatic** to follow your system language. Both languages work offline. [Contribute a translation](TRANSLATING.md) on GitHub.
 - Drag cue edges on the waveform, loop a line to hear it again, and snap its end to a shot change.
 - [Edit cues together](docs/cue-editor.md). Copy, paste or merge a selection, or shift its timing as a group.
-- Check reading speed, line length and gaps against your team’s profile. In 0.4.0 beta.2, [Issues & Fixes](docs/subtitle-quality.md#desktop-checking) brings timing, text and trusted checker suggestions together. Apply the checked fixes in one Undo step.
+- Check reading speed, line length and gaps against your team’s profile. From VSF 0.4.0, [Issues & Fixes](docs/subtitle-quality.md#desktop-checking) brings timing, text and trusted checker suggestions together. Apply the checked fixes in one Undo step.
 - Compare two subtitle versions line by line. Exchange comments and revisions in an [offline review package](docs/review-packages.md).
 - Translate with a [read-only reference](docs/manual-translation.md#workflow) beside the line you’re writing.
 - [Extract an embedded subtitle track](docs/subtitle-extraction.md) and edit it with the video open.
@@ -29,7 +29,7 @@ VisualSubForge is a free, open-source desktop subtitle editor for SRT, ASS/SSA a
 
 ## Rich subtitle editing
 
-**Requires a development or 0.4.0 beta build.** [Try the station example](docs/episode-release.md) to
+**Available from VSF 0.4.0.** [Try the station example](docs/episode-release.md) to
 format one word, drag a sign into position and check two speakers without
 moving the sign. ASS and SSA carry named styles. ASS also supports the new
 motion and lyric tools. Ordinary SRT still works without any setup.
@@ -38,7 +38,7 @@ See the [rich subtitle editing guide](https://visualsubforge.app/guides/signs/).
 
 ## Export variants
 
-**Requires a development or 0.4.0 beta build.** [Export variants](https://visualsubforge.app/guides/export-variants/) prepares an ASS
+**Available from VSF 0.4.0.** [Export variants](https://visualsubforge.app/guides/export-variants/) prepares an ASS
 master, an extended SRT with player-dependent positioning and an SRT without
 extra tags. The default names group these files and the optional ANSI copy
 under the same prefix in your chosen folder, for example `E03.export.ass`
@@ -69,7 +69,7 @@ Check a subtitle file against the default quality profile with the `vsf` CLI.
 vsf check --subtitles bluray.en.srt --profile vsf-default
 ```
 
-**Preview in development and 0.4.0 beta builds.** For older SRT, ASS or SSA files, `vsf check` and `vsf stats` report encoding
+**Available from VSF 0.4.0.** For older SRT, ASS or SSA files, `vsf check` and `vsf stats` report encoding
 guesses on standard error. Use `--encoding windows-1250`, `windows-1251`,
 `windows-1252`, `iso-8859-15` or `cp932` for a known code page. WebVTT requires UTF-8.
 

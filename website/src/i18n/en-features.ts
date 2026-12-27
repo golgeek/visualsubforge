@@ -64,9 +64,9 @@ export const featureGroups: {
         cli: true,
       },
       {
-        title: 'Interface language (preview)',
+        title: 'Interface language',
         description:
-          'Use the desktop editor in English or French, even offline. Choose your language in Settings → Appearance and restart. Your subtitle text stays the same.',
+          'From VSF 0.4.0, use the desktop editor in English or French, even offline. Choose your language in Settings → Appearance and restart. Your subtitle text stays the same.',
         guide: 'getting-started/#choose-the-interface-language',
       },
     ],
@@ -145,16 +145,16 @@ export const featureGroups: {
           'Edit SRT, ASS/SSA and WebVTT. Review a loss report before converting between SRT and ASS/SSA.',
       },
       {
-        title: 'Rich subtitle editing (preview)',
+        title: 'Rich subtitle editing',
         guide: 'signs/',
         description:
-          'Style individual words, position a sign on a paused frame and review its motion.',
+          'From VSF 0.4.0, style individual words, position a sign on a paused frame and review its motion.',
       },
       {
-        title: 'Export variants (preview)',
+        title: 'Export variants',
         guide: 'export-variants/',
         description:
-          'Create ASS and SRT copies in one pass. Review formatting loss and choose an encoding for each player.',
+          'From VSF 0.4.0, create ASS and SRT copies in one pass. Review formatting loss and choose an encoding for each player.',
       },
       {
         title: 'Styles and fonts',

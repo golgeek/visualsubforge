@@ -48,7 +48,7 @@ separate desktop observation; headless tests do not establish those properties.
 
 ## Desktop workflow
 
-In beta 2, choose **File → Extract Subtitles from Current Video…** or search
+From VSF 0.4.0, choose **File → Extract Subtitles from Current Video…** or search
 the command palette for “current video”. You can reopen the chooser after
 dismissing the offer, cancelling or opening another subtitle document.
 The command is available once VSF detects tracks, including unsupported

@@ -7,7 +7,7 @@ read-only; Quality, Language and Advanced offer **Customize a copy**. Custom
 profiles remain editable after reopening Settings and retain their identity.
 Plugins are available from Review → Subtitle Plugins.
 
-In development and 0.4.0 beta builds, **Advanced → Text counting** offers **Visible text**
+From VSF 0.4.0, **Advanced → Text counting** offers **Visible text**
 for styled scripts. Keep **Source (VSS)** for historical results. The
 [episode tools](episode-release.md) use local keys while their controls have
 focus. Use the command palette or shortcut settings to find Export Variants,
@@ -131,7 +131,7 @@ OS-reserved keys retain their owners. Ctrl+Alt character bindings are rejected t
 preserve AltGr typing; composition is never dispatched as a command.
 
 Older saved shortcuts with Shift before a comma or period load without that
-Shift. In 0.4.0 beta and development builds, conflicting assignments are
+Shift. From VSF 0.4.0, conflicting assignments are
 disabled at startup. [Settings review](#settings-review) identifies the affected
 actions. Reassign them in **Settings → Shortcuts**. Reserved keys keep their
 required actions.
@@ -208,7 +208,7 @@ defaults.
 
 ## Settings review
 
-**Preview in development and 0.4.0 beta builds.** A startup notice offers
+**Available from VSF 0.4.0.** A startup notice offers
 **Review settings** if a saved value is unusable. Dismissing it leaves the
 report available in **Settings → Settings review**. This page appears only
 when there is something to review. It lists the affected settings and keys
@@ -232,7 +232,7 @@ to the original settings filename.
 
 ### Interface language
 
-**Preview.** Development and 0.4.0 beta builds include English and French for offline
+From VSF 0.4.0, the desktop editor includes English and French for offline
 use. VSF 0.3.1 predates this setting.
 
 1. Open **Settings → Appearance → Interface language**.

@@ -2,7 +2,7 @@
 
 ## Cue tools
 
-**Preview in development and 0.4.0 beta builds.**
+**Available from VSF 0.4.0.**
 
 The editor’s **Tools** list groups placement and export for SRT, ASS and SSA.
 ASS also offers sequence import, motion and lyrics. For a single styled word,

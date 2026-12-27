@@ -179,7 +179,7 @@ Draft calculations use the same full-document overlap policy, but never replace
 accepted findings or enter Undo history. Line details show at most 20 lengths;
 the total line count and longest line still cover the whole cue.
 
-**Review → Issues & Fixes** opens beside the cue list. In beta.2 the tab
+**Review → Issues & Fixes** opens beside the cue list. From VSF 0.4.0, the tab
 counts findings, the list counts affected cues, and Apply counts distinct
 proposals. A proposal can address several findings. The affected-cue count
 includes every cue a visible proposal changes, even when the checker reported
