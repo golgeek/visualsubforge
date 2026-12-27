@@ -42,16 +42,17 @@ For a single word, <a href={sitePath('guides/signs/#change-one-word')}>format th
 
 Choose <Action id="fonts" mode="menu" /> or **Manage fonts…** in the cue editor. Select **Check font coverage**. Look for the family used by **Title**. If you have a video with attached fonts, choose **Include video fonts** to check those too. This check leaves the subtitle file unchanged.
 
-VSF checks one face per family. It looks first in the script, then in the video if requested, then on your computer. Your results depend on the fonts available.
+In the sample, **Title** and **Default** both request `sans-serif`. VSF checks one face per family. It looks first in the script, then in the video if requested, then on your computer. Your results depend on the fonts available.
 
 - **Family not found** means the requested family wasn't available. Check the spelling and the font's internal family name.
+- **Possible substitute** names a family your system suggests instead. Another player may choose a different one.
 - **Missing** lists characters the face can't draw. Use the cue button to inspect the text. A fallback font on your computer may hide the problem.
 
 <Screenshot scene="richCoverage" variant="docs" caption="A separate example where an embedded font lacks 東 and 京. Go to cue 2 opens the affected line in this file." />
 
 ## Attach a font to the ASS file
 
-Choose **Add font…** in **Manage fonts…** and select a font that includes the missing characters. To use a font from a video, choose **Embed Fonts from Video…**, select one font and choose **Preview font embedding**.
+Choose **Add font…** in **Manage fonts…** and select a font that includes the missing characters. You can attach up to 32 individual TTF or OTF files, up to 4 MiB each and 8 MiB in total. To use a font from a video, choose **Embed Fonts from Video…**, select one font and choose **Preview font embedding**.
 
 Review the family and file size, then choose **Accept font change**. Each accepted attachment takes one Undo step. Attaching a font leaves the style names and font choices unchanged. If you added a different family, edit **Title**, enter its name in **Font family** and review the change as before.
 

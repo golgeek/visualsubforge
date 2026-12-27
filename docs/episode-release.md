@@ -138,10 +138,11 @@ Choose **Review files**. Compare the same sample cue across all three.
 ![The export dialog compares the sign in ASS, extended SRT and SRT with bold text only](../website/public/media/ui-rich-variants-light-1020.webp)
 
 Inspect the findings, especially overlaps, names, unsupported effects and
-character loss. Try the optional `E03.export.ansi.srt` in Windows-1252. The Tokyo characters
-block writing. Enter **Tokyo** for 東京 in that file and choose **Review
-substitution**. Compare the before and after text. You can undo that change,
-choose CP932 instead or uncheck the fourth file. Review again and choose
+character loss. Try the optional `E03.export.ansi.srt` in Windows-1252. The
+characters 東京 block writing. Cue 5 already includes the word **Tokyo**.
+Enter `Station:` for 東京 in that file and choose **Review substitution**.
+Check that the result reads **Station: Tokyo**. You can undo that change,
+choose CP932 if the player supports it or uncheck the fourth file. Review again and choose
 **Write files**. Check any remaining losses before you continue.
 
 For repeated song markers, enter a replacement for ♪ and choose **Replace

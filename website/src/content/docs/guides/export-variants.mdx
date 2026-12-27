@@ -38,7 +38,9 @@ Starting from SRT? **Exact** blocks ASS times that fall between 10 ms steps. Sel
 
 ## Make an ANSI copy for an older player
 
-Use UTF-8 unless the player needs a specific code page. For an “ANSI” device, enable **E03.export.ansi.srt** and check the required code page in the player manual. For example, Windows-1252 cannot encode 東京. For that output, enter **Tokyo** and choose **Review substitution**. Compare the original with the proposed text. Only this file changes. You can also choose another encoding or uncheck the file. If the warning concerns a style name or a tag, choose an encoding that preserves it.
+Use UTF-8 unless the player needs a specific code page. For an “ANSI” device, enable **E03.export.ansi.srt** and check the required code page in the player manual.
+
+Try Windows-1252. It cannot encode 東京 in cue 5. The sign already includes the word **Tokyo**, so enter `Station:` for 東京 and choose **Review substitution**. Check that the sign now reads **Station: Tokyo**. Only this output changes. To keep both scripts, choose CP932 if the player supports it. You can also uncheck the file. If a warning concerns a style name or a tag, choose an encoding that preserves it.
 
 For repeated characters in lyrics, enter a replacement and choose **Replace all “♪” in this file**. Check the count and review another sample cue. Your choices stay in place as you change samples.
 
