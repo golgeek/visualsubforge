@@ -80,6 +80,12 @@ Select a trusted checker. For a manifest, first use **Run checker** to review it
 
 Check **Source** to isolate one checker. A fix can span several cues or pages. Its changes stay together, including changes to neighbours. A selection must cover all affected cues. If the fixer needs a playhead or changes protected markup, use **Preview plugin fixes** in this dialog to review it separately. A failed checker leaves other results available. Use **Check again** after correcting the problem.
 
+If a checker changes the same text as a built-in fix, expand the alternatives.
+For example, choose between reflowing a long line and replacing quotation
+marks across several cues. Selecting one unchecks the competing fixes.
+If the checker is excluded from automatic selection, the built-in fix can
+still start checked. Opposing checkers can require manual editing.
+
 VSF checks the selected changes again before applying them. If you exclude a correction that another checker needs, adjust the selection or edit manually. VSF never runs a second round of fixes on the proposed text.
 
 Automatic checks allow one second per helper and ten seconds per checking or validation pass. VSF reports incomplete results if a checker times out or a whole group cannot fit within the combined 50,000-row and 16 MiB limits. Try fewer checkers or review a slow package separately.

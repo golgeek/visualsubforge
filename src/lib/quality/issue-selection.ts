@@ -47,8 +47,28 @@ export function changedCueNumbers(
   p: IssueProposal,
   numbers: ReadonlyMap<string, number>,
 ) {
-  const changed = p.changes
-    .map((c) => numbers.get(c.cueId))
+  return cueNumbers(
+    p.changes.map((c) => c.cueId),
+    numbers,
+  );
+}
+
+export function alternativeNumbers(
+  p: IssueProposal,
+  projection: Projection,
+  numbers: ReadonlyMap<string, number>,
+) {
+  const cues = new Set<string>();
+  for (const id of p.conflictsWith) {
+    for (const change of projection.byId.get(id)?.changes ?? [])
+      cues.add(change.cueId);
+  }
+  return cueNumbers([...cues], numbers);
+}
+
+function cueNumbers(ids: string[], numbers: ReadonlyMap<string, number>) {
+  const changed = ids
+    .map((id) => numbers.get(id))
     .filter((n): n is number => n !== undefined)
     .sort((a, b) => a - b);
   const fragments: string[] = [];
@@ -72,6 +92,14 @@ export function selectable(p: IssueProposal) {
 // A filtered list is an admission boundary, not just a visual preference.
 // Work on the complete index and page only after checking grouped claims.
 export function projectIssues(view: IssuePlanView, filter: IssueFilter) {
+  // A replan can fix a gap by moving the other cue. Keep the affected
+  // pair stable even when the changed endpoint and finding ID both move.
+  const pairs = new Map<string, string>();
+  for (const { id, native } of view.findings) {
+    if (native?.relatedCueId && timingFamily(native.rule) === 'gap') {
+      pairs.set(id, 'pair:' + native.cueId + ':' + native.relatedCueId);
+    }
+  }
   const scope = filter.scope && new Set(filter.scope.map(String));
   const rows = view.findings.filter(({ native, plugin }) => {
     const f = native ?? plugin;
@@ -147,9 +175,11 @@ export function projectIssues(view: IssuePlanView, filter: IssueFilter) {
     findings,
     affected,
     byFinding,
+    pairs,
     byId,
     visible,
     eligible,
+    fixable,
     manual: findings.filter((row) => !fixable.has(row.id)).length,
   };
 }
@@ -173,11 +203,78 @@ function prune(map: Map<string, IssueProposal>) {
 }
 
 export type Projection = ReturnType<typeof projectIssues>;
-// Proposal IDs belong to a single plan. Only exact, unchanged edits may
-// carry exclusions through a refreshed scope in the same document revision.
-export function exclusionKey(p: IssueProposal) {
-  return JSON.stringify([p.kind, p.changes]);
+// Negative choices follow the fields the user declined, even when another
+// filter proposes a different value or folds that field into a larger fix.
+// Keep native and checker alternatives distinct, even on the same field.
+// A linked group stays unchecked if any of its writes was declined.
+export function exclusionKeys(p: IssueProposal, projection: Projection) {
+  const keys: string[] = [];
+  for (const { cueId, before, after } of p.changes) {
+    const field = p.kind + ':' + cueId;
+    if (before.startMs !== after.startMs) keys.push(field + ':start');
+    if (before.endMs !== after.endMs) keys.push(field + ':end');
+    if (before.text !== after.text) keys.push(field + ':text');
+  }
+  for (const id of p.findingIds) {
+    const pair = projection.pairs.get(id);
+    if (pair) keys.push(pair);
+  }
+  return keys;
 }
+
+// Update private copies of both sets before publishing the next selection.
+// A decision approval lasts one plan. A rejection lasts one document.
+export function toggleProposals(
+  projection: Projection,
+  items: readonly IssueProposal[],
+  checked: boolean,
+  excluded: Set<string>,
+  opted: Set<string>,
+) {
+  function exclude(p: IssueProposal) {
+    for (const key of exclusionKeys(p, projection)) excluded.add(key);
+    opted.delete(p.id);
+  }
+  if (!checked) {
+    // Skip can reject a linked change even if the group is out of scope.
+    for (const item of items) exclude(item);
+    return;
+  }
+  // All eligible already includes every prerequisite. Walk the dependency
+  // chain only for a single explicit choice.
+  const all =
+    items.length === projection.eligible.size &&
+    items.every((p) => projection.eligible.has(p.id));
+  const include = all
+    ? items
+    : items.flatMap((p) =>
+        withDependencies(p.id, projection.visible).map((id) =>
+          projection.visible.get(id)!,
+        ),
+      );
+  // A rival requiring a decision can become a default when scope narrows.
+  // Exclude each displaced group once, even for thousands of reflows.
+  const displaced = new Set<string>();
+  for (const p of include) {
+    for (const other of p.conflictsWith) {
+      if (displaced.has(other)) continue;
+      displaced.add(other);
+      const conflict = projection.byId.get(other);
+      if (conflict) exclude(conflict);
+    }
+  }
+  for (const p of include) {
+    // A partial timing alternative can share an endpoint with the default.
+    // Opting in must leave that default blocked. Explicitly restoring the
+    // default clears the endpoint rejection after displacing the partial.
+    if (p.reason === 'eligible') {
+      for (const key of exclusionKeys(p, projection)) excluded.delete(key);
+    } else {
+      opted.add(p.id);
+    }
+  }
+}
+
 export function selectedProposals(
   projection: Projection,
   excluded: ReadonlySet<string>,
@@ -186,12 +283,37 @@ export function selectedProposals(
   const chosen = new Map(
     [...projection.visible].filter(
       ([id, p]) =>
-        (opted.has(id) || projection.eligible.has(id)) &&
-        (!excluded.size || !excluded.has(exclusionKey(p))),
+        opted.has(id) ||
+        (projection.eligible.has(id) &&
+          (!excluded.size ||
+            !exclusionKeys(p, projection).some((key) => excluded.has(key)))),
     ),
   );
   prune(chosen);
   return chosen;
+}
+
+export function selectionCounts(
+  projection: Projection | null | undefined,
+  selected: ReadonlyMap<string, IssueProposal> | undefined,
+) {
+  const counts = {
+    timing: 0,
+    text: 0,
+    plugin: 0,
+    manual: projection?.manual ?? 0,
+  };
+  if (!projection || !selected) return counts;
+  const decisions = new Set<string>();
+  for (const p of selected.values()) {
+    counts[p.kind]++;
+    if (p.reason === 'eligible') continue;
+    for (const id of p.findingIds) {
+      if (!projection.fixable.has(id)) decisions.add(id);
+    }
+  }
+  counts.manual -= decisions.size;
+  return counts;
 }
 
 export function withDependencies(

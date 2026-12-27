@@ -796,6 +796,13 @@ can outlive a cancellation request, so these flows retain an authoritative recei
    500. It publishes a complete index only after the last chunk. Presentation
    filters and exclusions operate on this index before the UI paginates.
    A proposal spanning multiple findings requires every finding in scope.
+   Negative choices follow cue IDs and changed fields within the document
+   generation. A rejected gap also records the pair in case the next plan
+   moves the other endpoint. No subtitle text is retained for these choices.
+   Explicit approval of a decision belongs only to the current plan. A native
+   fix and an overlapping checker group can be offered as alternatives.
+   Checking one deselects its rivals. Rust rejects selecting both and still
+   validates either choice against the complete proposed document.
    Checkboxes and the optional preview have no editor side effects.
 4. **Apply All** submits only the review ID and exact checked proposal IDs.
    Rust reconstructs the candidate, checks all cues including unchanged

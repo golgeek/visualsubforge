@@ -196,7 +196,15 @@ checker is still running, the list and F4 navigation wait for results matching
 your filters. **Check again** resumes a paused check.
 
 Eligible proposals start checked. Uncheck an edit to exclude it. **Skip**
-excludes that proposal and moves to the next finding. Check an optional
+excludes that proposal and moves to the next finding. While this file stays
+open, exclusions survive **Apply & next**, edits, Undo, Redo and filter changes.
+For example, if you decline a trim, a different trim to the same cue end
+stays unchecked. Tick it again to include it. **All eligible fixes** selects
+eligible corrections across the current scope, including ones you unchecked.
+
+When a built-in fix and a checker propose different edits to the same text,
+you can choose one if both pass the safety checks. Selecting one clears the
+other. A checker group stays together across all its cues. Check an optional
 decision only after reading the explanation. **Show changes** previews the
 selected edits without changing the subtitles. **Apply All**, **Apply filtered**
 or **Apply selected** immediately commits the checked changes together.

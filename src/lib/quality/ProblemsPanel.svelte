@@ -17,8 +17,10 @@
   import type { QualitySession } from './quality-session.svelte';
   import type { IssueReview } from './issue-review.svelte';
   import {
+    alternativeNumbers,
     changedCueNumbers,
     checkerSources,
+    selectionCounts,
     withDependencies,
   } from './issue-selection';
   import ProposalChanges from './ProposalChanges.svelte';
@@ -239,11 +241,7 @@
     if (compact) toolsOpen = false;
     void onapply?.(ids, origin);
   }
-  const changes = $derived.by(() => {
-    const kinds = { timing: 0, text: 0, plugin: 0 };
-    if (batch) for (const p of batch.selected.values()) kinds[p.kind]++;
-    return kinds;
-  });
+  const changes = $derived(selectionCounts(projection, batch?.selected));
   const manuals = $derived(
     new Map((batch?.plan.view?.manual ?? []).map((item) => [item.index, item])),
   );
@@ -915,7 +913,7 @@
         {changes.timing} · {t('textFix')}
         {changes.text} · {t('pluginFix')}
         {changes.plugin} · {t('manualCount', {
-          total: projection.manual,
+          total: changes.manual,
         })}</small
       >
       {#if blockFix}<div>{interfaceText().t('timing:dirty')}</div>{/if}
@@ -1102,10 +1100,14 @@
                 })}</span
               >
             {/if}
-            {#if p.reason !== 'eligible'}<small>{t(p.reason)}</small>
-            {:else if !projection?.visible.has(p.id)}<small
-                >{t('outsideScope')}</small
-              >{/if}
+            {#if projection?.visible.has(p.id) && p.conflictsWith.length}
+              <small>{t('chooseAlternative')}</small>
+            {/if}
+            {#if !projection?.visible.has(p.id) && (p.reason === 'eligible' || p.reason === 'decision')}
+              <small>{t('outsideScope')}</small>
+            {:else if p.reason !== 'eligible' && !(p.reason === 'decision' && p.conflictsWith.length)}
+              <small>{t(p.reason)}</small>
+            {/if}
           {/each}
           {#if expanded && projection && batch}
             {#each proposals as p (p.id)}
@@ -1117,14 +1119,13 @@
                       ) ?? '—',
                   })}</small
                 >{/each}
-              {#each p.conflictsWith as id (id)}<small
+              {#if p.conflictsWith.length}
+                <small
                   >{t('alternative', {
-                    number:
-                      numbers.get(
-                        projection.byId.get(id)?.changes[0]?.cueId ?? '',
-                      ) ?? '—',
+                    number: alternativeNumbers(p, projection, numbers),
                   })}</small
-                >{/each}
+                >
+              {/if}
               <ProposalChanges proposal={p} {numbers} {onnavigate} />
               {#if projection.visible.has(p.id)}
                 {@const ids = withDependencies(p.id, projection.visible)}

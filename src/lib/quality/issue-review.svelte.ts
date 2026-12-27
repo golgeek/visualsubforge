@@ -1,11 +1,10 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- Sets and maps are immutable projections, replaced as a whole to avoid one reactive write per finding. */
 import { IssuePlan, type IssueProposal } from './issue-plan.svelte';
 import {
-  exclusionKey,
   orderedPlan,
   projectIssues,
   selectedProposals,
-  withDependencies,
+  toggleProposals,
 } from './issue-selection';
 import type { QualitySession } from './quality-session.svelte';
 import type { TimingKind } from '../workspace/workspace-view.svelte';
@@ -28,7 +27,7 @@ export class IssueReview {
   private excluded = $state.raw<ReadonlySet<string>>(new Set());
   private opted = $state.raw<ReadonlySet<string>>(new Set());
   private selectionPlan = $state(0);
-  private version = '';
+  private generation: number | undefined;
   private filtered: () => number[];
   private document: DocumentSession;
   private quality: QualitySession;
@@ -92,11 +91,13 @@ export class IssueReview {
     options: TimingFixOptions,
   ) {
     const { generation, revision } = this.document.snapshot;
-    const version = generation + '/' + revision;
-    if (version !== this.version) {
+    // A revision (including Apply & next or Undo) replaces the plan,
+    // but only opening another document ends this review. Positive choices
+    // are still scoped to the exact plan ID, never carried into a recheck.
+    if (generation !== this.generation) {
       this.excluded = new Set();
       this.opted = new Set();
-      this.version = version;
+      this.generation = generation;
     }
     this.plan.configure({
       generation,
@@ -179,34 +180,7 @@ export class IssueReview {
     if (!view || !projection || this.plan.accepting) return;
     const excluded = new Set(this.excluded);
     const opted = new Set(this.selectionPlan === view.id ? this.opted : []);
-    // Select-all already includes each eligible dependency. Avoid traversing
-    // the same chain once per proposal on a large document.
-    const all =
-      checked &&
-      items.length === projection.eligible.size &&
-      items.every((p) => projection.eligible.has(p.id));
-    for (const p of items) {
-      // A visible finding can describe a linked edit outside the current
-      // scope. Skip still excludes that exact edit if the scope widens.
-      if (checked && !projection.visible.has(p.id)) continue;
-      if (!checked) {
-        excluded.add(exclusionKey(p));
-        opted.delete(p.id);
-      } else {
-        for (const id of all
-          ? [p.id]
-          : withDependencies(p.id, projection.visible)) {
-          const item = projection.visible.get(id)!;
-          excluded.delete(exclusionKey(item));
-          if (item.reason !== 'eligible') opted.add(id);
-          for (const other of item.conflictsWith) {
-            const conflict = projection.byId.get(other);
-            if (conflict) excluded.add(exclusionKey(conflict));
-            opted.delete(other);
-          }
-        }
-      }
-    }
+    toggleProposals(projection, items, checked, excluded, opted);
     this.selectionPlan = view.id;
     this.opted = opted;
     this.excluded = excluded;

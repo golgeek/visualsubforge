@@ -35,6 +35,8 @@ const original: DocumentSnapshot = {
     endMs: index === 6 ? 37050 : 24500 + index * 2000,
   })),
 };
+if (query.has('competing'))
+  original.cues[2]!.text = 'An incredibly “long” subtitle needs another line.';
 if (query.has('pages')) {
   for (let id = 9; id <= 113; id++) {
     original.cues.push({
@@ -218,6 +220,20 @@ if (query.has('manual')) {
   };
   proposals.pop();
 }
+if (query.has('competing')) {
+  const reflow = proposals[1]!;
+  const quotes = proposals[2]!;
+  if (!query.has('optional')) reflow.reason = 'decision';
+  reflow.conflictsWith = [quotes.id];
+  quotes.reason = 'decision';
+  quotes.conflictsWith = [reflow.id];
+  reflow.changes[0] = change(3, {
+    text: 'An incredibly “long” subtitle\nneeds another line.',
+  });
+  quotes.changes.unshift(
+    change(3, { text: 'An incredibly "long" subtitle needs another line.' }),
+  );
+}
 if (query.has('blocked')) {
   proposals[0]!.reason = 'unsafe';
   proposals[1]!.reason = 'conflict';
@@ -260,8 +276,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     async invoke(
       command: string,
       args: {
-        action?: { kind: string };
+        action?: { kind: string; cueId?: number; text?: string };
         layout?: typeof defaultPreferences.layout;
+        input: { families: { speed: boolean }; scope: number[] | null };
         id: number;
         ids: string[];
       },
@@ -273,6 +290,21 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'issue_cancel':
           return;
         case 'issue_prepare':
+          if (query.has('competing') && args.input.scope?.length === 1) {
+            proposals[1]!.reason = 'eligible';
+            proposals[1]!.conflictsWith = [];
+            proposals[2]!.reason = 'outsideScope';
+            proposals[2]!.conflictsWith = [];
+          }
+          if (query.has('replan')) {
+            const endMs = args.input.families.speed ? 35100 : 36920;
+            proposals[3] = proposal(
+              'overlap',
+              'timing',
+              ['d'],
+              [change(7, { endMs })],
+            );
+          }
           if (host.dataset.order) {
             for (const { plugin } of findings) {
               if (plugin)
@@ -358,6 +390,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             host.dataset.assigned = 'true';
           if (args.action?.kind === 'edit') {
             host.dataset.edits = String(Number(host.dataset.edits ?? 0) + 1);
+            if (
+              query.has('typo') &&
+              args.action.cueId === 1 &&
+              args.action.text
+            ) {
+              original.cues[0]!.text = args.action.text;
+              return publish(applied);
+            }
             throw {
               kind: 'rejected',
               message: 'Review the draft before applying',

@@ -207,6 +207,46 @@ test('keyboard inspection, Skip and Apply & next preserve unresolved findings', 
   await expect(rows).toHaveCount(5);
   await expect(rows.nth(1).locator('.primary')).toBeFocused();
   await expect(rows.first()).toContainText('Cue 2');
+  await expect(rows.first().locator('input')).not.toBeChecked();
+  await expect(dock.locator('.apply-all')).toHaveText('Apply All (2)');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(dock.locator('.apply-all')).toHaveText('Apply All (3)');
+  await expect(rows.first().locator('input')).not.toBeChecked();
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect(dock.locator('.apply-all')).toHaveText('Apply All (2)');
+  await dock.locator('.apply-all').click();
+  await expect(page.locator('#test')).toHaveAttribute(
+    'data-accepted',
+    'line,quotes,overlap',
+  );
+});
+
+test('resetting a timing family never reselects a larger trim to a rejected endpoint', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 970 });
+  await page.goto('/tests/frontend/issue-batch/?replan');
+  const dock = page.locator('.review-dock');
+  const action = dock.locator('.apply-all');
+  await expect(action).toBeEnabled();
+  await page.keyboard.press('Control+k');
+  const search = page.getByLabel('Search actions or cues');
+  await search.fill('Fix Gaps and Overlaps');
+  await search.press('Enter');
+  await expect(action).toHaveText('Apply filtered (1)');
+  const row = dock.locator('.finding[data-index="6"]');
+  await row.locator('.primary').click();
+  await expect(row).toContainText('00:00:36.920');
+  await row.locator('input').uncheck();
+  await dock.getByRole('button', { name: 'Reset filters' }).click();
+  await expect(row).toContainText('00:00:35.100');
+  await expect(row.locator('input')).not.toBeChecked();
+  await expect(action).toHaveText('Apply All (3)');
+  await action.click();
+  await expect(page.locator('#test')).toHaveAttribute(
+    'data-accepted',
+    'shot,line,quotes',
+  );
 });
 test('an older preview cannot replace a newer selection and drafts prevent writing', async ({
   page,
@@ -557,4 +597,103 @@ test('French checker failures show recovery advice and disclose runtime text on 
   await expect(message).toBeVisible();
   await expect(alert.getByRole('button')).toBeEnabled();
   await expect(dock.locator('.apply-all')).toBeEnabled();
+});
+
+test('choose the complete checker group or reflow, never both', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1440, height: 970 });
+  await page.goto('/tests/frontend/issue-batch/?competing');
+  const dock = page.locator('.review-dock');
+  const action = dock.locator('.apply-all');
+  await expect(action).toHaveText('Apply All (2)');
+  const reflow = dock.locator('.finding[data-index="2"]');
+  const group = dock.locator('.finding[data-index="3"]');
+  const linked = dock.locator('.finding[data-index="4"] input');
+  await expect(group).toContainText(
+    'Selecting this fix unchecks competing fixes',
+  );
+  await group.locator('input').check();
+  await expect(linked).toBeChecked();
+  await expect(action).toHaveText('Apply All (3)');
+  await reflow.locator('input').check();
+  await expect(linked).not.toBeChecked();
+  await expect(group.locator('input')).not.toBeChecked();
+  await reflow.locator('.primary').click();
+  await expect(reflow).toContainText('Cues affected by the alternatives: 3–5');
+  await dock.screenshot({ path: info.outputPath('choose-fix.png') });
+  await linked.check();
+  await expect(reflow.locator('input')).not.toBeChecked();
+  await expect(dock.locator('.breakdown')).toContainText('2 manual');
+  await action.click();
+  await expect(page.locator('#test')).toHaveAttribute(
+    'data-accepted',
+    'shot,quotes,overlap',
+  );
+});
+
+test('a checker outside Apply All stays optional and yields to explicit select all', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 970 });
+  await page.goto('/tests/frontend/issue-batch/?competing&optional');
+  const dock = page.locator('.review-dock');
+  const action = dock.locator('.apply-all');
+  await expect(action).toHaveText('Apply All (3)');
+  const native = dock.locator('.finding[data-index="2"] input');
+  const group = dock.locator('.finding[data-index="3"] input');
+  await expect(native).toBeChecked();
+  await group.check();
+  await expect(native).not.toBeChecked();
+  await dock.getByLabel('Source', { exact: true }).selectOption('builtIn');
+  await expect(native).not.toBeChecked();
+  await dock.getByLabel('All eligible fixes').check();
+  await dock.getByRole('button', { name: 'Reset filters' }).click();
+  await expect(native).toBeChecked();
+  await expect(group).not.toBeChecked();
+  await action.click();
+  await expect(page.locator('#test')).toHaveAttribute(
+    'data-accepted',
+    'shot,line,overlap',
+  );
+});
+
+test('narrowing scope does not restore the fix displaced by a checker choice', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 970 });
+  await page.goto('/tests/frontend/issue-batch/?competing');
+  const dock = page.locator('.review-dock');
+  const native = dock.locator('.finding[data-index="2"] input');
+  await native.check();
+  await dock.locator('.finding[data-index="3"] input').check();
+  await expect(native).not.toBeChecked();
+  await page.locator('[data-cue-id="3"]').click();
+  await dock.getByLabel('Issues & Fixes scope').selectOption('selected');
+  await expect(dock.locator('.finding')).toHaveCount(1);
+  await expect(native).toBeVisible();
+  await expect(native).not.toBeChecked();
+  await expect(dock.locator('.apply-all')).toBeDisabled();
+  await native.check();
+  await dock.locator('.apply-all').click();
+  await expect(page.locator('#test')).toHaveAttribute('data-accepted', 'line');
+});
+
+test('correcting a typo preserves declined fields and linked checker exclusions', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 970 });
+  await page.goto('/tests/frontend/issue-batch/?typo');
+  const dock = page.locator('.review-dock');
+  const host = page.locator('#test');
+  const action = dock.locator('.apply-all');
+  await expect(action).toBeEnabled();
+  await dock.locator('.finding[data-index="1"] input').uncheck();
+  await dock.locator('.finding[data-index="3"] input').uncheck();
+  await page.getByLabel('Subtitle text', { exact: true }).fill('Introduction');
+  await expect(host).toHaveAttribute('data-cues', /Introduction/);
+  await expect(action).toHaveText('Apply All (2)');
+  await action.click();
+  await expect(host).toHaveAttribute('data-accepted', 'line,overlap');
+  await expect(host).toHaveAttribute('data-cues', /Introduction/);
 });

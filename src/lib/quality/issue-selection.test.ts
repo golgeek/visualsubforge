@@ -5,8 +5,9 @@ import {
   orderedPlan,
   projectIssues,
   selectedProposals,
-  exclusionKey,
+  exclusionKeys,
   withDependencies,
+  toggleProposals,
 } from './issue-selection.ts';
 import type { IssuePlanView, IssueProposal } from '../client';
 
@@ -71,7 +72,7 @@ test('grouped claims across pages count once, excluded and dependent changes sta
     [
       ...selectedProposals(
         projection,
-        new Set([exclusionKey(plan.proposals[0]!)]),
+        new Set(exclusionKeys(plan.proposals[0]!, projection)),
         new Set(),
       ).keys(),
     ],
@@ -151,4 +152,94 @@ test('one checker finding accounts for every cue the group would change', () => 
   const partial = projectIssues(view, { ...check, scope: [1, 2] });
   assert.equal(partial.affected.size, 1);
   assert.equal(partial.eligible.size, 0);
+});
+
+test('declining a cue field protects it through replanning without excluding unrelated edits', () => {
+  const prior = projectIssues(plan, check);
+  const excluded = new Set(exclusionKeys(plan.proposals[3]!, prior));
+  const changed = edit('regrouped', 'eligible', ['4', '5']);
+  changed.changes[0]!.after.text = 'Different text';
+  const timing = edit('retimed', 'eligible', ['4']);
+  const cue = timing.changes[0]!;
+  cue.after = { ...cue.before, startMs: 200 };
+  const projection = projectIssues(
+    {
+      ...plan,
+      proposals: [changed, timing, edit('unrelated', 'eligible', ['6'])],
+    },
+    check,
+  );
+  const selected = selectedProposals(projection, excluded, new Set());
+  assert.deepEqual([...selected.keys()], ['retimed', 'unrelated']);
+});
+
+test('rejecting a gap also excludes a replan that moves the other side of the same pair', () => {
+  const pair = {
+    id: 'gap',
+    plugin: null,
+    native: {
+      cueId: '1',
+      relatedCueId: '2',
+      cueIndex: 0,
+      rule: 'gap' as const,
+      severity: 'violation' as const,
+      measured: 50,
+      expected: '80 ms',
+      explanation: 'Short gap',
+      language: null,
+      expectation: null,
+    },
+  };
+  const trim = edit('trim', 'eligible', ['gap']);
+  trim.kind = 'timing';
+  const left = trim.changes[0]!;
+  left.cueId = '1';
+  left.after = { ...left.before, endMs: 970 };
+  const first = projectIssues(
+    { ...plan, findings: [pair], proposals: [trim] },
+    check,
+  );
+  const excluded = new Set(exclusionKeys(trim, first));
+  const shift = edit('shift', 'eligible', ['gap-after-edit']);
+  shift.kind = 'timing';
+  const right = shift.changes[0]!;
+  right.cueId = '2';
+  right.after = { ...right.before, startMs: 30 };
+  const next = projectIssues(
+    {
+      ...plan,
+      findings: [{ ...pair, id: 'gap-after-edit' }],
+      proposals: [shift],
+    },
+    check,
+  );
+  assert.equal(next.eligible.size, 1);
+  assert.equal(selectedProposals(next, excluded, new Set()).size, 0);
+});
+
+test('timing alternatives sharing an endpoint can be switched in either direction', () => {
+  const full = edit('full', 'eligible', ['1']);
+  full.kind = 'timing';
+  full.conflictsWith = ['partial'];
+  const first = full.changes[0]!;
+  first.after = { ...first.before, endMs: 2000 };
+  const partial = structuredClone(full);
+  partial.id = 'partial';
+  partial.reason = 'decision';
+  partial.conflictsWith = ['full'];
+  partial.changes[0]!.after.endMs = 1500;
+  const projection = projectIssues(
+    { ...plan, proposals: [full, partial] },
+    check,
+  );
+  const excluded = new Set<string>();
+  const opted = new Set<string>();
+  const chosen = () => [
+    ...selectedProposals(projection, excluded, opted).keys(),
+  ];
+  assert.deepEqual(chosen(), ['full']);
+  toggleProposals(projection, [partial], true, excluded, opted);
+  assert.deepEqual(chosen(), ['partial']);
+  toggleProposals(projection, [full], true, excluded, opted);
+  assert.deepEqual(chosen(), ['full']);
 });
