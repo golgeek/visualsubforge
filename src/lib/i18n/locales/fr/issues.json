@@ -101,6 +101,7 @@
   "provisionalTiming": "Calage provisoire",
   "remaining": "À vérifier : {{value}}",
   "fixesChanged": "Les sous-titres ou le brouillon ont changé. Vérifiez à nouveau les corrections.",
+  "selectionConflict": "Ces corrections sont incompatibles. Vérifiez les sous-titres liés ou modifiez la sélection.",
   "fixesApplied": "Corrections sûres appliquées au sous-titre",
   "fixesExpired": "Corrections expirées. Relancez la vérification.",
   "missingIndex": "Index des problèmes absent",

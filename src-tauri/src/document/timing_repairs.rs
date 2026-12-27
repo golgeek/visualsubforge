@@ -318,7 +318,7 @@ impl State {
         Ok(id)
     }
 }
-fn planning_checkpoint(cancel: &AtomicBool) -> impl FnMut() -> engine::Result<()> {
+pub(super) fn planning_checkpoint(cancel: &AtomicBool) -> impl FnMut() -> engine::Result<()> {
     let start = Instant::now();
     move || {
         if cancel.load(Ordering::Relaxed) {

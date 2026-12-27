@@ -66,6 +66,9 @@ impl Drop for Worker {
     }
 }
 impl Checks {
+    pub(super) fn has_draft(&self) -> bool {
+        self.draft.is_some()
+    }
     fn prepared_draft(&self) -> Option<&Draft> {
         self.draft.as_ref()?.as_ref().ok()
     }
@@ -309,6 +312,7 @@ impl Store {
                 self.timing_metrics = None;
             }
             self.checks.synchronize(key);
+            self.issues.invalidate(key);
             self.statistics.invalidate(key);
             self.timing_repairs.invalidate(key);
             self.texts.invalidate(key);
@@ -505,6 +509,7 @@ impl Documents {
         let worker = {
             let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
             store.checks.closed = true;
+            store.issues.close();
             store.checks.cancel_worker();
             store.checks.worker.take()
         };

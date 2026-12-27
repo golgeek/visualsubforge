@@ -9,6 +9,14 @@ to reproduce suites and what their results can establish.
 The [release checklist](releases.md#cutting-a-release)
 covers package verification and outstanding desktop acceptance.
 
+[Issues & Fixes](subtitle-quality.md#desktop-checking) prepares timing, text
+and opted-in checker proposals across the file. Explicit Apply commits
+one checked batch. Spelling choices, unresolved conflicts and writes outside
+the chosen scope stay out of automatic corrections. The detailed timing
+review and manual plugin tools remain available. Physical lyric playback,
+display scaling and external player comparisons still need separate platform
+acceptance. See the [station guide](../tests/desktop/README.md#native-station-playback).
+
 Cue-list columns, widths and 24/32 px density save per layout preset. Issues and
 Text stay visible; text/file-number and Issues filters preserve original cue
 indices. Metrics come from Rust's checker, and ASS/SSA also expose Style/Actor.

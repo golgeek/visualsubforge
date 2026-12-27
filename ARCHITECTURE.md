@@ -776,6 +776,39 @@ Conversion and legacy-project publication instead write separate files. Their
 success does not adopt a document or alter its undo history. A successful write
 can outlive a cancellation request, so these flows retain an authoritative receipt.
 
+### Apply a mixed selection in Issues & Fixes
+
+1. [IssueReview](src/lib/quality/issue-review.svelte.ts) supplies the accepted
+   revision, media and settings context, timing families and cue scope.
+   [IssuePlan](src/lib/quality/issue-plan.svelte.ts) debounces requests and
+   withdraws obsolete job IDs. Navigation, filter changes within a scope and
+   typing in a draft do not change the accepted document.
+2. The [document owner](src-tauri/src/document/issue_review.rs) reserves one
+   cancellable review. A separate worker gate serializes planning and subset
+   checks so a background scan cannot take over a manual timing review.
+   The worker releases the document lock before checker IO and evaluation.
+   The [shared planner](crates/vsf-application/src/quality/timing_fix/issue_plan.rs)
+   indexes findings and edits on the original cues. It reuses the timing
+   planner's claims, dependencies and geometry, the text engine's guarded
+   source replacements and reflow, and validated checker groups. Identical
+   changes share an identity. Incompatible writes stay out of the selection.
+3. The client receives findings, proposals and manual details in chunks of
+   500. It publishes a complete index only after the last chunk. Presentation
+   filters and exclusions operate on this index before the UI paginates.
+   A proposal spanning multiple findings requires every finding in scope.
+   Checkboxes and the optional preview have no editor side effects.
+4. **Apply All** submits only the review ID and exact checked proposal IDs.
+   Rust reconstructs the candidate, checks all cues including unchanged
+   neighbours and validates timing claims with the new text. The desktop
+   verifies plugin approvals and package identity before acquiring media,
+   scene and document guards. It checks the job, revision, quality epoch,
+   timing policy, reported draft and original document again. The frontend
+   blocks drafts even when draft metrics are disabled.
+5. One `Edit::UpdateBatch` goes through normal format validation and history.
+   DocumentSession adopts the accepted snapshot, or reads the document back
+   after a lost reply without retrying the write. Undo and Redo each change
+   the revision and cause a fresh read-only check.
+
 ## Work scheduling and resource lifetime
 
 Blocking IO, analysis and helper execution run off the UI thread. Tauri handlers

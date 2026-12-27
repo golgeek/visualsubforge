@@ -22,6 +22,7 @@ import {
   resyncAccept,
   timingFixAccept,
   cueFixesAccept,
+  issueAccept,
   batchTimingAccept,
   textAccept,
   styleAccept,
@@ -60,6 +61,7 @@ const client = {
   resyncAccept,
   timingFixAccept,
   cueFixesAccept,
+  issueAccept,
   batchTimingAccept,
   textAccept,
   styleAccept,
@@ -489,6 +491,34 @@ export class DocumentSession {
     return this.update(() =>
       (this.client.timingFixAccept ?? timingFixAccept)(id),
     );
+  }
+  async acceptIssues(id: number, ids: string[], expected: DocumentSnapshot) {
+    if (
+      this.accepted !== expected ||
+      this.dirty ||
+      !this.stateConfirmed ||
+      !ids.length
+    )
+      throw new Error(interfaceText().t('issues:fixesChanged'));
+    const selected = this.selection;
+    let sent = false;
+    try {
+      return await this.update(() => {
+        sent = true;
+        return issueAccept(id, ids);
+      });
+    } catch (error) {
+      // An IPC rejection can follow a committed edit. Read back, never replay.
+      if (sent && this.alive && this.accepted === expected) {
+        this.stateConfirmed = false;
+        await this.refreshExclusively(expected, selected, false).catch(
+          () => {},
+        );
+        if (!this.stateConfirmed)
+          this.editError = interfaceText().t('editor:confirmFixes');
+      }
+      throw error;
+    }
   }
   async acceptCueFixes(
     id: number,

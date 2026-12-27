@@ -1265,3 +1265,13 @@ function commentFailureText(cause: unknown) {
   // author to repost until they have checked the refreshed discussion.
   return t('unconfirmed');
 }
+
+export const issueBegin = commands.issueBegin;
+export const issuePrepare = commands.issuePrepare;
+export const issuePage = commands.issuePage;
+export const issuePreview = commands.issuePreview;
+export const issueAccept = commands.issueAccept;
+export const issueCancel = commands.issueCancel;
+export type IssuePlanView = Awaited<ReturnType<typeof issuePrepare>>;
+export type IssueProposal = IssuePlanView['proposals'][number];
+export type IssueFinding = IssuePlanView['findings'][number];

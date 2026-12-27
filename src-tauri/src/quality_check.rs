@@ -141,9 +141,9 @@ impl From<&CueMetrics> for Metric {
 #[derive(Serialize, specta::Type)]
 pub(crate) struct FindingView<'a> {
     #[serde(flatten)]
-    finding: &'a Finding,
+    pub(crate) finding: &'a Finding,
     #[serde(skip_serializing_if = "Option::is_none")]
-    expectation: Option<&'a vsf_application::quality::Expectation>,
+    pub(crate) expectation: Option<&'a vsf_application::quality::Expectation>,
 }
 
 pub(crate) fn serialize_findings<S: serde::Serializer>(

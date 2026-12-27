@@ -23,8 +23,9 @@ pub(crate) mod cue_clipboard;
 pub(crate) mod cue_end_fit;
 pub(crate) mod extraction;
 pub(crate) mod group_actions;
+pub(crate) mod issue_review;
 mod marker_history;
-mod plugins;
+pub(crate) mod plugins;
 #[cfg(test)]
 pub(crate) use plugins::ipc_samples as plugin_ipc_samples;
 pub(crate) mod review;
@@ -242,6 +243,7 @@ struct Store {
     recovery_error: Option<RecoveryFailure>,
     quality: quality::State,
     checks: checks::Checks,
+    issues: issue_review::State,
     timing_metrics: Option<timing_metrics::Prepared>,
     statistics: statistics::State,
     timing_repairs: timing_repairs::State,

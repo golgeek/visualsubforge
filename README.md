@@ -21,7 +21,7 @@ VisualSubForge is a free, open-source desktop subtitle editor for SRT, ASS/SSA a
 - In development and 0.4.0 beta builds, [choose English or French for the desktop interface](docs/settings-shortcuts.md#interface-language) or select **Automatic** to follow your system language. Both languages work offline. [Contribute a translation](TRANSLATING.md) on GitHub.
 - Drag cue edges on the waveform, loop a line to hear it again, and snap its end to a shot change.
 - [Edit cues together](docs/cue-editor.md). Copy, paste or merge a selection, or shift its timing as a group.
-- Check reading speed, line length and gaps against your team’s profile. [Review timing fixes](docs/timing-repair-all.md) and choose which to apply.
+- Check reading speed, line length and gaps against your team’s profile. In 0.4.0 beta.2, [Issues & Fixes](docs/subtitle-quality.md#desktop-checking) brings timing, text and trusted checker suggestions together. Apply the checked fixes in one Undo step.
 - Compare two subtitle versions line by line. Exchange comments and revisions in an [offline review package](docs/review-packages.md).
 - Translate with a [read-only reference](docs/manual-translation.md#workflow) beside the line you’re writing.
 - [Extract an embedded subtitle track](docs/subtitle-extraction.md) and edit it with the video open.

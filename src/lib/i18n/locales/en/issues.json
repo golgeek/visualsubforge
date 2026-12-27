@@ -96,6 +96,7 @@
   "provisionalTiming": "Provisional timing",
   "remaining": "{{value}} left to review",
   "fixesChanged": "The subtitles or draft changed. Check the fixes again.",
+  "selectionConflict": "These fixes cannot be applied together. Check linked cues or change the selection.",
   "fixesApplied": "Safe cue fixes applied",
   "fixesExpired": "Cue fixes expired. Check again.",
   "missingIndex": "Missing issue index",
