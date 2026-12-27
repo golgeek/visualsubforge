@@ -523,6 +523,9 @@ async function run() {
       for (const name of ['vss-speed', 'broken', 'duration'])
         list.choose('/fixtures/' + name + '/manifest.json', true);
       list.active = 0;
+    } else if (params.has('manifest')) {
+      await list.reload();
+      list.choose(pickerPath, false);
     } else if (singlePreview || changesPreview) {
       list.choose(pickerPath, false);
     } else if (language && params.has('hooks')) {

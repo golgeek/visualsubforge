@@ -925,8 +925,10 @@ older readers of the strict VSS preferences schema compatible. Imported grants
 also require matching saved VSS enablement, trust and settings. In the Issues
 & Fixes worker, `document/plugins/automatic.rs` loads the exact fingerprint
 before every invocation. It uses the ordinary bounded helper, request builder
-and proposal validator, without a cursor or selection. General packages and
-actions are excluded. A read-only pass over proposed edits detects opposing
+and proposal validator, without a cursor or selection. Manual, live and
+automatic requests share a cancellable admission gate for one desktop helper.
+Automatic checks have a ten-second aggregate budget and each helper retains
+its one-second cap. General packages and actions are excluded. A read-only pass over proposed edits detects opposing
 rules, including a checker with no findings on the original cues. The shared
 planner receives each validated group intact. Apply rechecks the packages
 and holds preference leases while the accepted document owner verifies the

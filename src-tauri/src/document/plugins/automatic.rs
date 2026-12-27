@@ -5,6 +5,7 @@ use super::*;
 use crate::plugin_choices::{AutomaticChoice, read_automatic};
 use std::collections::{HashMap, HashSet};
 use subtitle_core::{Cue, Document};
+use vsf_application::plugin_files::FileIdentity;
 use vsf_application::quality::{
     Profile, Severity,
     issue_plan::{PluginFinding, PluginGroup},
@@ -22,10 +23,22 @@ pub(crate) struct Prepared {
     path: PathBuf,
     choices: Vec<AutomaticChoice>,
     // Store lightweight references, never N copies of the subtitle document.
-    checked: Vec<usize>,
+    checked: Vec<(usize, Vec<FileIdentity>)>,
 }
 
 impl Prepared {
+    fn unavailable(message: String) -> Self {
+        Self {
+            groups: vec![],
+            failures: vec![Failure {
+                source: "Plugins".into(),
+                message,
+            }],
+            path: PathBuf::new(),
+            choices: vec![],
+            checked: vec![],
+        }
+    }
     pub(crate) fn with_current<T>(&self, commit: impl FnOnce() -> Result<T>) -> Result<T> {
         if self.checked.is_empty() {
             return commit();
@@ -41,7 +54,7 @@ impl Prepared {
         let _imported = self
             .checked
             .iter()
-            .any(|&i| self.choices[i].trust.is_some())
+            .any(|(i, _)| self.choices[*i].trust.is_some())
             .then(|| lease(&self.path.with_file_name("vss-plugins-v1.json")))
             .transpose()?;
         if read_automatic(&self.path)? != self.choices {
@@ -49,10 +62,12 @@ impl Prepared {
         }
         let cancel = AtomicBool::new(false);
         let budget = Budget::new(&cancel, OPERATION_TIMEOUT);
-        for &i in &self.checked {
-            let choice = &self.choices[i];
+        for (i, files) in &self.checked {
+            let choice = &self.choices[*i];
             choice.check(&self.path)?;
-            load(choice, &budget)?;
+            if load(choice, &budget)?.files() != files.as_slice() {
+                return Err("Checker files changed. Check again.".into());
+            }
         }
         commit()
     }
@@ -84,6 +99,7 @@ struct Run<'a> {
     key: Key,
     scenes: &'a Scenes,
     cancel: &'a AtomicBool,
+    budget: Budget<'a>,
     helper: fn(engine::Execution, &AtomicBool, Duration) -> ExecutionResult,
 }
 impl Run<'_> {
@@ -92,10 +108,10 @@ impl Run<'_> {
         document: &Document,
         choice: &AutomaticChoice,
         mode: view::Mode,
-    ) -> Result<engine::Proposal> {
-        let budget = Budget::new(self.cancel, OPERATION_TIMEOUT);
+    ) -> Result<(engine::Proposal, Vec<FileIdentity>)> {
+        let budget = &self.budget;
         let check = || budget.check().map_err(|e| e.to_string());
-        let package = load(choice, &budget)?;
+        let package = load(choice, budget)?;
         let mut input = choice.input()?;
         input.mode = mode;
         let request = request_for(document, self.profile, self.key, &input, self.scenes)?;
@@ -107,12 +123,15 @@ impl Run<'_> {
             check,
         )?;
         let execution = capture.execution(check)?.report_missing_inputs();
+        let guard = reserve_helper(self.cancel, budget.remaining().map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
         choice.check(self.path)?;
         let limit = budget
             .remaining()
             .map_err(|e| e.to_string())?
             .min(Duration::from_secs(1));
         let value = (self.helper)(execution, self.cancel, limit).map_err(|e| e.to_string())?;
+        drop(guard);
         if let Some(missing) = capture.missing_input(&value) {
             return Err(match missing {
                 engine::MissingInput::Cursor => "This checker needs the playhead. Use Run checker.",
@@ -124,9 +143,9 @@ impl Run<'_> {
             .into());
         }
         let proposal = capture.validate(value, check)?;
-        package.verify(&budget).map_err(|e| e.to_string())?;
+        package.verify(budget).map_err(|e| e.to_string())?;
         choice.check(self.path)?;
-        Ok(proposal)
+        Ok((proposal, package.files().to_vec()))
     }
 
     fn preview(
@@ -135,7 +154,7 @@ impl Run<'_> {
         choice: &AutomaticChoice,
         group: &mut PluginGroup,
     ) -> Result<()> {
-        let proposal = self.invoke(document, choice, view::Mode::Fix)?;
+        let (proposal, _) = self.invoke(document, choice, view::Mode::Fix)?;
         if proposal.rows().is_empty() {
             return Ok(());
         }
@@ -177,13 +196,7 @@ impl Run<'_> {
         };
         prepared.choices = match read_automatic(self.path) {
             Ok(list) => list,
-            Err(message) => {
-                prepared.failures.push(Failure {
-                    source: "Plugins".into(),
-                    message,
-                });
-                return Ok(prepared);
-            }
+            Err(message) => return Ok(Prepared::unavailable(message)),
         };
         // Bound aggregate retained text and rows, in addition to each helper's
         // own transport limits. Never truncate a group or accept part of one.
@@ -198,7 +211,7 @@ impl Run<'_> {
                 source: source.clone(),
                 message,
             };
-            let checked = match self.invoke(document, choice, view::Mode::Check) {
+            let (checked, files) = match self.invoke(document, choice, view::Mode::Check) {
                 Ok(proposal) => proposal,
                 Err(message) => {
                     prepared.failures.push(failure(message));
@@ -206,6 +219,18 @@ impl Run<'_> {
                 }
             };
             let can_fix = checked.can_fix() && choice.suggest;
+            let count = checked.findings().len();
+            let size = checked
+                .findings()
+                .iter()
+                .map(|f| f.message.len() + source.len())
+                .sum::<usize>();
+            if count > remaining_rows || size > remaining_bytes {
+                prepared.failures.push(failure(
+                    "Combined checker results are too large. Enable fewer checkers.".into(),
+                ));
+                continue;
+            }
             let findings = checked
                 .findings()
                 .iter()
@@ -230,12 +255,7 @@ impl Run<'_> {
             {
                 prepared.failures.push(failure(message));
             }
-            let size = group
-                .findings
-                .iter()
-                .map(|f| f.message.len() + f.source.len())
-                .sum::<usize>()
-                + group.changes.iter().map(|c| c.text().len()).sum::<usize>();
+            let size = size + group.changes.iter().map(|c| c.text().len()).sum::<usize>();
             let count = group.findings.len().max(group.changes.len());
             if size > remaining_bytes || count > remaining_rows {
                 prepared.failures.push(failure(
@@ -245,10 +265,13 @@ impl Run<'_> {
             }
             remaining_rows -= count;
             remaining_bytes -= size;
-            prepared.checked.push(i);
+            prepared.checked.push((i, files));
             prepared.groups.push(group);
         }
         self.verify_candidate(document, &mut prepared)?;
+        if self.cancel.load(Ordering::Relaxed) {
+            return Err("Cancelled".into());
+        }
         Ok(prepared)
     }
 
@@ -286,16 +309,16 @@ impl Run<'_> {
                 .collect(),
         )?;
         let mut conflicts = HashSet::new();
-        for (&index, group) in prepared.checked.iter().zip(&mut prepared.groups) {
+        for ((index, _), group) in prepared.checked.iter().zip(&mut prepared.groups) {
             if self.cancel.load(Ordering::Relaxed) {
                 return Err("Cancelled".into());
             }
-            let choice = &prepared.choices[index];
+            let choice = &prepared.choices[*index];
             if !choice.suggest {
                 continue;
             }
             let result = match self.invoke(&candidate, choice, view::Mode::Check) {
-                Ok(p) => p,
+                Ok((p, _)) => p,
                 Err(message) => {
                     prepared.failures.push(Failure {
                         source: group.source.clone(),
@@ -325,7 +348,7 @@ impl Run<'_> {
 }
 
 pub(crate) fn run(
-    path: &Path,
+    path: Result<PathBuf>,
     document: &Document,
     source: &Source,
     profile: &Profile,
@@ -333,14 +356,19 @@ pub(crate) fn run(
     scenes: &Scenes,
     cancel: &AtomicBool,
 ) -> Result<Prepared> {
+    let path = match path {
+        Ok(path) => path,
+        Err(message) => return Ok(Prepared::unavailable(message)),
+    };
     Run {
-        path,
+        path: &path,
         source,
         profile,
         key,
         scenes,
         cancel,
-        helper: execute,
+        budget: Budget::new(cancel, OPERATION_TIMEOUT),
+        helper: execute_admitted,
     }
     .prepare(document)
 }

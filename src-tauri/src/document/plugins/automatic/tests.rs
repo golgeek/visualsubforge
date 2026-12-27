@@ -53,6 +53,7 @@ fn prepare_with(
         },
         scenes: &Scenes::NoMedia,
         cancel: &cancel,
+        budget: Budget::new(&cancel, OPERATION_TIMEOUT),
         helper,
     }
     .prepare(&parsed.document)
@@ -201,4 +202,133 @@ fn imported_checker_requires_saved_enablement_and_exact_parameters() {
             .with_current::<()>(|| panic!("stale invocation committed"))
             .is_err()
     );
+}
+
+#[test]
+fn invalid_configuration_leaves_native_review_available() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("automatic.json");
+    fs::write(&file, "{broken").unwrap();
+    let result = prepare_with(&file, 2, |_, _, _| panic!("invalid configuration executed"));
+    assert!(result.groups.is_empty());
+    assert_eq!(result.failures.len(), 1);
+    assert_eq!(result.with_current(|| Ok(42)).unwrap(), 42);
+}
+
+#[test]
+fn real_checker_shares_a_single_undo_with_native_fixes() {
+    use vsf_application::quality::{issue_plan, timing_fix::Request};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("automatic.json");
+    let quotes = grant(dir.path(), "quotes", QUOTES);
+    fs::write(&path, json!([quotes]).to_string()).unwrap();
+    let fixture = "1\n00:00:00,000 --> 00:00:02,000\nOne\n\n2\n00:00:03,000 --> 00:00:03,300\nTwo\n\n3\n00:00:05,000 --> 00:00:08,500\nThis line is too long to fit on a single line of text.\n\n4\n00:00:09,000 --> 00:00:10,500\n“Ready?”\n\n5\n00:00:11,000 --> 00:00:12,500\n“Go”\n\n6\n00:00:13,000 --> 00:00:15,000\nZzyyxx\n\n7\n00:00:16,000 --> 00:00:18,100\nSeven\n\n8\n00:00:18,000 --> 00:00:20,000\nEight\n";
+    let parsed = subtitle_formats::parse(fixture, None).unwrap();
+    let mut profile = Profile::default().custom("mixed".into(), "Mixed".into());
+    profile.rules.speed.enabled = false;
+    profile.timing.scene_before_ms = 0;
+    profile.timing.scene_after_ms = 0;
+    profile.language_tools.spelling = true;
+    let cancel = AtomicBool::new(false);
+    let run = Run {
+        path: &path,
+        source: &parsed.source,
+        profile: &profile,
+        key: Key {
+            generation: 1.try_into().unwrap(),
+            revision: 0.try_into().unwrap(),
+            epoch: 1.try_into().unwrap(),
+            loaded: true,
+        },
+        scenes: &Scenes::NoMedia,
+        cancel: &cancel,
+        budget: Budget::new(&cancel, OPERATION_TIMEOUT),
+        helper: super::super::tests::local_engine,
+    };
+    let prepared = run.prepare(&parsed.document).unwrap();
+    assert!(prepared.failures.is_empty());
+    let plan = issue_plan::prepare(
+        parsed.document.clone(),
+        (&profile).into(),
+        run.scenes,
+        Request::default(),
+        &prepared.groups,
+        || Ok(()),
+    )
+    .unwrap();
+    let ids = plan
+        .proposals
+        .iter()
+        .filter(|p| p.reason == issue_plan::Reason::Eligible)
+        .map(|p| p.id.clone())
+        .collect::<Vec<_>>();
+    assert_eq!(ids.len(), 4);
+    let accepted = plan.select(&ids, || Ok(())).unwrap();
+    assert_eq!((accepted.before, accepted.after), (6, 1));
+    let mut editor = Editor::new(parsed.document.clone());
+    prepared
+        .with_current(|| {
+            editor.apply_edit(0, accepted.edit, |doc| {
+                vsf_application::subtitle_file::validate_document(doc, &parsed.source)
+            })?;
+            Ok(())
+        })
+        .unwrap();
+    let fixed = editor.document().clone();
+    assert_eq!(fixed.cues()[3].text(), r#""Ready?""#);
+    assert_eq!(fixed.cues()[4].text(), r#""Go""#);
+    assert!(run.prepare(&fixed).unwrap().groups[0].findings.is_empty());
+    assert!(editor.undo(1).unwrap());
+    assert_eq!(editor.document(), &parsed.document);
+    assert!(editor.redo(2).unwrap());
+    assert_eq!(editor.document(), &fixed);
+}
+
+#[test]
+fn admission_wait_is_cancellable_and_bounded() {
+    let running = AtomicBool::new(false);
+    let _guard = reserve_helper(&running, Duration::from_secs(5)).unwrap();
+    assert!(matches!(
+        reserve_helper(&AtomicBool::new(true), Duration::from_secs(5)),
+        Err(vsf_plugin_host::Failure::Cancelled)
+    ));
+    assert!(matches!(
+        reserve_helper(&running, Duration::from_millis(2)),
+        Err(vsf_plugin_host::Failure::Timeout)
+    ));
+}
+
+#[test]
+#[ignore = "Requires a freshly built vsf CLI next to VSF_PLUGIN_DESKTOP_EXECUTABLE"]
+fn installed_automatic_checker_keeps_ten_thousand_cues_in_one_group() {
+    fn installed_helper(
+        execution: engine::Execution,
+        cancel: &AtomicBool,
+        timeout: Duration,
+    ) -> ExecutionResult {
+        let desktop = std::env::var_os("VSF_PLUGIN_DESKTOP_EXECUTABLE")
+            .expect("Supply a desktop executable path alongside the freshly built CLI");
+        execute_from(Path::new(&desktop), execution, cancel, timeout)
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("automatic.json");
+    fs::write(
+        &file,
+        json!([grant(dir.path(), "quotes", QUOTES)]).to_string(),
+    )
+    .unwrap();
+    let start = std::time::Instant::now();
+    let ready = prepare_with(&file, 10_000, installed_helper);
+    let elapsed = start.elapsed();
+    assert!(
+        ready.failures.is_empty(),
+        "{:?}",
+        ready.failures.first().map(|f| &f.message)
+    );
+    assert_eq!(ready.groups.len(), 1);
+    assert_eq!(ready.groups[0].findings.len(), 10_000);
+    assert_eq!(ready.groups[0].changes.len(), 10_000);
+    assert!(!ready.groups[0].conflict);
+    ready.with_current(|| Ok(())).unwrap();
+    eprintln!("10k automatic check, fix and conflict check including fixture setup: {elapsed:?}");
 }

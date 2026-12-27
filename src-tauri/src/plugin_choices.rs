@@ -208,6 +208,7 @@ fn validate_automatic(items: &[AutomaticChoice]) -> Result<()> {
     if items.len() > MAX_PACKAGES
         || items.iter().any(|item| {
             !Path::new(&item.path).is_absolute()
+                || item.name.len() > 1024
                 || item.path.len() > 32768
                 || !paths.insert(&item.path)
                 || item.settings.len() > 64

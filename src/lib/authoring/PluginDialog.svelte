@@ -247,6 +247,11 @@
       {list.storageError.message}
     </p>
   {/if}
+  {#if list.automaticError}
+    <p role="alert" title={list.automaticError.detail || undefined}>
+      {list.automaticError.message}
+    </p>
+  {/if}
   {#if preview}
     <p class="note source" title={preview.action.plugin.path}>
       {preview.action.source} · {preview.action.plugin.path}
@@ -388,7 +393,7 @@
         >{session.path || t('pickManifest')}</span
       >
     </div>
-    {#if root || list.storageError}
+    {#if root || list.storageError || list.automatic || list.automaticError}
       <div class="actions">
         {#if root}
           <button
@@ -533,7 +538,7 @@
       {/if}
       <fieldset disabled={!session.canStart}>
         <legend>{t('runOptions')}</legend>
-        {#if session.path && list.current.trust?.entry !== 'general/general_plugin.js' && !general}
+        {#if session.path && !list.automaticError && list.current.trust?.entry !== 'general/general_plugin.js' && !general}
           <div class="automatic">
             <label
               ><input

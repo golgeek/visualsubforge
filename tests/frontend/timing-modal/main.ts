@@ -148,6 +148,8 @@ async function fixture(variant: (typeof variants)[number], above = true) {
         },
       ) => {
         switch (command) {
+          case 'plugin_choices':
+          case 'automatic_choices':
           case 'recent_list':
           case 'recent_capture':
           case 'recent_forget':

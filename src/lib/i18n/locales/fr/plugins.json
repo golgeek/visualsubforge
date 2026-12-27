@@ -261,5 +261,6 @@
   "suggest": "Proposer des corrections",
   "include": "Inclure les corrections admissibles dans Tout appliquer",
   "automaticHint": "Cette version et ses réglages seront mémorisés pour tous les documents. L’extension pourra lire tous les sous-titres. Seul le bouton Appliquer les modifie.",
-  "checkFirst": "Choisissez Lancer la vérification pour vérifier cette version avant d’activer les vérifications automatiques."
+  "checkFirst": "Choisissez Lancer la vérification pour vérifier cette version avant d’activer les vérifications automatiques.",
+  "automaticLoadFailed": "Chargement des autorisations de vérification automatique impossible. Rechargez les choix enregistrés pour réessayer."
 }

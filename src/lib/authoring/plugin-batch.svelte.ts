@@ -65,6 +65,17 @@ export class PluginList {
     Pick<AutomaticChoice, 'fingerprint' | 'name' | 'suggest' | 'include'>
   >();
   private automaticBaseline: AutomaticChoice[] = [];
+  private automaticFailure = $state.raw<{ cause: unknown } | null>(null);
+  automaticError = $derived(
+    this.automaticFailure
+      ? new DiagnosticError(
+          interfaceText().t('plugins:automaticLoadFailed'),
+          this.automaticFailure.cause,
+        )
+      : null,
+  );
+  // Keep filesystem paths and settings out of the frequently compared plan key.
+  private automaticGeneration = 0;
   automaticKey = $state('');
   get automatic() {
     return this.grants.get(this.current.path);
@@ -72,6 +83,7 @@ export class PluginList {
   get canApprove() {
     const checker = this.current;
     return (
+      !this.automaticFailure &&
       checker.enabled &&
       (checker.trust
         ? checker.trust.entry !== 'general/general_plugin.js'
@@ -338,10 +350,15 @@ export class PluginList {
     this.loading = true;
     try {
       await this.writing;
-      const [saved, automatic] = await Promise.all([
-        pluginChoices(),
-        automaticChoices(),
-      ]);
+      const saved = await pluginChoices();
+      // A malformed grants file must not disable the existing VSS manager.
+      let automatic: AutomaticChoice[] = [];
+      try {
+        automatic = await automaticChoices();
+        this.automaticFailure = null;
+      } catch (cause) {
+        this.automaticFailure = { cause };
+      }
       const restored = automatic
         .filter((a) => !a.trust && !saved.some((c) => c.path === a.path))
         .map(({ path, name, settings, cps, rs, filter }) => ({
@@ -363,8 +380,9 @@ export class PluginList {
         return;
       }
       this.baseline = structuredClone(saved);
+      if (JSON.stringify(this.automaticBaseline) !== JSON.stringify(automatic))
+        this.automaticKey = String(++this.automaticGeneration);
       this.automaticBaseline = structuredClone(automatic);
-      this.automaticKey = JSON.stringify(automatic);
       this.reviewed.clear();
       this.grants.clear();
       this.items =
@@ -435,7 +453,8 @@ export class PluginList {
     const automatic = $state.snapshot(this.automaticChoices());
     const changed = JSON.stringify(next) !== JSON.stringify(this.baseline);
     const key = JSON.stringify(automatic);
-    const automaticChanged = key !== JSON.stringify(this.automaticBaseline);
+    const automaticChanged =
+      !this.automaticFailure && key !== JSON.stringify(this.automaticBaseline);
     if (this.writing || (!changed && !automaticChanged)) return;
     this.writing = (
       changed ? pluginChoicesSave(this.baseline, next) : Promise.resolve()
@@ -445,7 +464,7 @@ export class PluginList {
         if (automaticChanged) {
           await automaticChoicesSave(this.automaticBaseline, automatic);
           this.automaticBaseline = automatic;
-          this.automaticKey = key;
+          this.automaticKey = String(++this.automaticGeneration);
         }
       })
       .catch((e) => {

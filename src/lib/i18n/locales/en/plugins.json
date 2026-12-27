@@ -259,5 +259,6 @@
   "suggest": "Suggest corrections",
   "include": "Include eligible corrections in Apply All",
   "automaticHint": "This version and its settings will be saved for all documents. The checker can read every cue. Only Apply edits subtitles.",
-  "checkFirst": "Use Run checker to verify this version before enabling automatic checks."
+  "checkFirst": "Use Run checker to verify this version before enabling automatic checks.",
+  "automaticLoadFailed": "VSF couldn’t load automatic checker permissions. Reload saved choices to try again."
 }
