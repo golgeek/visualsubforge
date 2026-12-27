@@ -33,6 +33,7 @@ export class IssuePlan {
   validationError = $state('');
   private serial = 0;
   private validation = 0;
+  private validating: Promise<unknown> | null = null;
   private signature = '';
   private input: Input | null = null;
   private id: number | null = null;
@@ -99,7 +100,13 @@ export class IssuePlan {
     this.validationError = '';
     if (!view) return null;
     try {
-      const result = await this.client.issuePreview(view.id, ids);
+      // Coalesce rapid toggles behind one whole-document read. A superseded
+      // selection must never queue work ahead of a newer Apply.
+      if (this.validating) await this.validating.catch(() => {});
+      if (serial !== this.validation || this.accepting) return null;
+      const request = this.client.issuePreview(view.id, ids);
+      this.validating = request;
+      const result = await request;
       return serial === this.validation ? result : null;
     } catch (error) {
       if (serial === this.validation) {
@@ -107,6 +114,8 @@ export class IssuePlan {
         this.detail = diagnosticDetail(error);
       }
       return null;
+    } finally {
+      if (serial === this.validation) this.validating = null;
     }
   }
 
@@ -126,15 +135,23 @@ export class IssuePlan {
       expected.revision !== this.input.revision
     )
       return false;
+    this.validation++;
     this.accepting = true;
     try {
       return await document.acceptIssues(view.id, ids, expected);
     } catch (error) {
-      if (view === this.view) {
+      if (
+        this.input?.generation === expected.generation &&
+        this.input.revision === expected.revision &&
+        document.snapshot.generation === expected.generation &&
+        document.snapshot.revision === expected.revision
+      ) {
+        // A reconciliation read can temporarily change stateConfirmed. Retain
+        // the failed signature so only Check again or a new context restarts.
+        this.retire();
         this.error = interfaceText().t('issues:fixesChanged');
         this.detail = diagnosticDetail(error);
-        this.view = null;
-        this.cancel(view.id);
+        this.validationError = '';
       }
       return false;
     } finally {
@@ -144,15 +161,19 @@ export class IssuePlan {
   private cancel(id: number) {
     void this.client.issueCancel(id).catch(() => {});
   }
-  dispose() {
+  private retire() {
     this.serial++;
     this.validation++;
     clearTimeout(this.timer);
     if (this.id !== null) this.cancel(this.id);
     this.id = null;
-    this.input = null;
-    this.signature = '';
+    this.validating = null;
     this.pending = false;
     this.view = null;
+  }
+  dispose() {
+    this.retire();
+    this.input = null;
+    this.signature = '';
   }
 }
