@@ -6,6 +6,7 @@ import {
 } from './create-project.mjs';
 import { commitCue } from './editor-input.mjs';
 import { chooseCommand } from './commands.mjs';
+import { settingsPathForEditor } from './settings-path.mjs';
 // Real native webview, production Rust commands and isolated files. DOM-generated
 // events are not physical input or GPU presentation evidence.
 import assert from 'node:assert/strict';
@@ -107,7 +108,6 @@ export async function languageTools({
       const d = await status();
       return check(d) && d;
     });
-  const settings = join(root, 'settings-v1.json');
   async function spellingFilter() {
     await ready();
     if (
@@ -390,6 +390,7 @@ export async function languageTools({
         await findings(1);
         const beforeWords = await invoke('language_words');
         const backup = join(root, `settings-${key}.backup`);
+        const settings = await settingsPathForEditor(root, invoke);
         await rename(settings, backup);
         await mkdir(settings);
         await click('Add personal word');
