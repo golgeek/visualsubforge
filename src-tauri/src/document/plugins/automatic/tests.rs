@@ -173,6 +173,12 @@ fn read_only_suggestions_failures_and_timeouts_remain_independent() {
         Err(vsf_plugin_host::Failure::Timeout)
     });
     assert_eq!(timed_out.failures.len(), 2);
+    assert!(
+        timed_out
+            .failures
+            .iter()
+            .all(|f| f.advice == Advice::Timeout)
+    );
     assert!(timed_out.groups.is_empty());
 }
 

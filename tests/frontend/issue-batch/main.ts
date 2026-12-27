@@ -279,7 +279,13 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 ]
               : [],
             failures: query.has('failure')
-              ? [{ source: 'Unavailable', message: 'Timed out' }]
+              ? [
+                  {
+                    source: 'Unavailable',
+                    advice: 'timeout',
+                    message: 'Plugin execution exceeded its deadline',
+                  },
+                ]
               : [],
           } satisfies IssuePlanView;
         case 'issue_preview':

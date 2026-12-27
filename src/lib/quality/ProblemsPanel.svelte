@@ -29,6 +29,26 @@
   } from '../client';
   import { qualityRules, timingFamily, sceneCoverage } from './quality-display';
   const t = $derived(interfaceText().getFixedT(null, 'findings'));
+  function checkerAdvice(
+    advice: import('../client').IssuePlanView['failures'][number]['advice'],
+  ) {
+    switch (advice) {
+      case 'readingSpeed':
+        return interfaceText().t('plugins:provideRs');
+      case 'scenes':
+        return interfaceText().t('plugins:scanScenes');
+      case 'cursor':
+        return t('checker_cursor');
+      case 'timeout':
+        return t('checker_timeout');
+      case 'limit':
+        return t('checker_limit');
+      case 'preview':
+        return t('checker_preview');
+      default:
+        return t('checker_check');
+    }
+  }
   let {
     session,
     batch,
@@ -884,10 +904,18 @@
       {#if blockFix}<div>{interfaceText().t('timing:dirty')}</div>{/if}
       {#each batch.plan.view?.failures ?? [] as failure, i (i)}
         <div role="alert">
-          {t('pluginFailure', failure)}
+          {t('pluginFailure', {
+            source: failure.source,
+            message: checkerAdvice(failure.advice),
+          })}
           <button {disabled} onclick={() => session.restart()}
             >{t('again')}</button
           >
+          {#if failure.message}<details>
+              <summary>{t('checkerDetails')}</summary><bdi
+                >{failure.message}</bdi
+              >
+            </details>{/if}
         </div>
       {/each}
       {#if batch.show}

@@ -11,8 +11,56 @@ use vsf_application::quality::{
     issue_plan::{IssuePlan, PluginFinding, PluginGroup, SelectionResult},
 };
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Advice {
+    Check,
+    Cursor,
+    ReadingSpeed,
+    Scenes,
+    Timeout,
+    Preview,
+    Limit,
+}
+
+struct Problem {
+    advice: Advice,
+    detail: String,
+}
+impl From<String> for Problem {
+    fn from(detail: String) -> Self {
+        Self {
+            advice: Advice::Check,
+            detail,
+        }
+    }
+}
+impl From<vsf_plugin_host::Failure> for Problem {
+    fn from(error: vsf_plugin_host::Failure) -> Self {
+        let advice = if matches!(error, vsf_plugin_host::Failure::Timeout) {
+            Advice::Timeout
+        } else {
+            Advice::Check
+        };
+        Self {
+            advice,
+            detail: error.to_string(),
+        }
+    }
+}
+impl Problem {
+    fn report(self, source: &str) -> Failure {
+        Failure {
+            source: source.to_owned(),
+            message: self.detail,
+            advice: self.advice,
+        }
+    }
+}
+
 #[derive(Clone, Serialize, specta::Type)]
 pub(crate) struct Failure {
+    pub advice: Advice,
     pub source: String,
     pub message: String,
 }
@@ -44,6 +92,7 @@ impl Prepared {
             groups: vec![],
             failures: vec![Failure {
                 source: "Plugins".into(),
+                advice: Advice::Check,
                 message,
             }],
             path: PathBuf::new(),
@@ -126,7 +175,7 @@ impl Run<'_> {
         document: &Document,
         choice: &AutomaticChoice,
         mode: view::Mode,
-    ) -> Result<(engine::Proposal, Vec<FileIdentity>)> {
+    ) -> std::result::Result<(engine::Proposal, Vec<FileIdentity>), Problem> {
         let budget = &self.budget;
         let check = || budget.check().map_err(|e| e.to_string());
         let package = load(choice, budget)?;
@@ -141,24 +190,24 @@ impl Run<'_> {
             check,
         )?;
         let execution = capture.execution(check)?.report_missing_inputs();
-        let guard = reserve_helper(self.cancel, budget.remaining().map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())?;
+        let guard = reserve_helper(self.cancel, budget.remaining().map_err(|e| e.to_string())?)?;
         choice.check(self.path)?;
         let limit = budget
             .remaining()
             .map_err(|e| e.to_string())?
             .min(Duration::from_secs(1));
-        let value = (self.helper)(execution, self.cancel, limit).map_err(|e| e.to_string())?;
+        let value = (self.helper)(execution, self.cancel, limit)?;
         drop(guard);
         if let Some(missing) = capture.missing_input(&value) {
-            return Err(match missing {
-                engine::MissingInput::Cursor => "This checker needs the playhead. Use Run checker.",
-                engine::MissingInput::RsTarget => {
-                    "Set the reading speed target in Subtitle Plugins."
-                }
-                engine::MissingInput::Scenes => "Scan the video for scene changes.",
-            }
-            .into());
+            let advice = match missing {
+                engine::MissingInput::Cursor => Advice::Cursor,
+                engine::MissingInput::RsTarget => Advice::ReadingSpeed,
+                engine::MissingInput::Scenes => Advice::Scenes,
+            };
+            return Err(Problem {
+                advice,
+                detail: String::new(),
+            });
         }
         let proposal = capture.validate(value, check)?;
         package.verify(budget).map_err(|e| e.to_string())?;
@@ -171,7 +220,7 @@ impl Run<'_> {
         document: &Document,
         choice: &AutomaticChoice,
         group: &mut PluginGroup,
-    ) -> Result<()> {
+    ) -> std::result::Result<(), Problem> {
         let (proposal, _) = self.invoke(document, choice, view::Mode::Fix)?;
         if proposal.rows().is_empty() {
             return Ok(());
@@ -184,16 +233,23 @@ impl Run<'_> {
             .map(|f| (&f.cue_id, &f.message))
             .eq(group.findings.iter().map(|f| (&f.cue_id, &f.message)))
         {
-            return Err("Checker and fix results differ. Use Preview plugin fixes.".into());
+            return Err(Problem {
+                advice: Advice::Preview,
+                detail: String::new(),
+            });
         }
         let mut changes = Vec::new();
         for row in proposal.rows() {
             if let Some(warning) = row.warning {
-                return Err(warning.diagnostic());
+                return Err(Problem {
+                    advice: Advice::Preview,
+                    detail: warning.diagnostic(),
+                });
             }
             let old = &document.cues()[row.cue_index];
             let new = &row.after;
-            let mut cue = Cue::new(new.id, new.start, new.end, new.text.clone())?
+            let mut cue = Cue::new(new.id, new.start, new.end, new.text.clone())
+                .map_err(|e| e.to_string())?
                 .with_assignment(old.assignment());
             if let Some(metadata) = old.metadata() {
                 cue = cue.with_metadata(metadata.clone());
@@ -227,14 +283,15 @@ impl Run<'_> {
                 return Err("Cancelled".into());
             }
             let source = format!("{}. {}", i + 1, choice.name);
-            let failure = |message| Failure {
+            let limit = || Failure {
                 source: source.clone(),
-                message,
+                message: String::new(),
+                advice: Advice::Limit,
             };
             let (checked, files) = match self.invoke(document, choice, view::Mode::Check) {
                 Ok(proposal) => proposal,
                 Err(message) => {
-                    prepared.failures.push(failure(message));
+                    prepared.failures.push(message.report(&source));
                     continue;
                 }
             };
@@ -246,9 +303,7 @@ impl Run<'_> {
                 .map(|f| f.message.len() + source.len())
                 .sum::<usize>();
             if count > remaining_rows || size > remaining_bytes {
-                prepared.failures.push(failure(
-                    "Combined checker results are too large. Enable fewer checkers.".into(),
-                ));
+                prepared.failures.push(limit());
                 continue;
             }
             let findings = checked
@@ -273,14 +328,12 @@ impl Run<'_> {
                 && !group.findings.is_empty()
                 && let Err(message) = self.preview(document, choice, &mut group)
             {
-                prepared.failures.push(failure(message));
+                prepared.failures.push(message.report(&source));
             }
             let size = size + group.changes.iter().map(|c| c.text().len()).sum::<usize>();
             let count = group.findings.len().max(group.changes.len());
             if size > remaining_bytes || count > remaining_rows {
-                prepared.failures.push(failure(
-                    "Combined checker results are too large. Enable fewer checkers.".into(),
-                ));
+                prepared.failures.push(limit());
                 continue;
             }
             remaining_rows -= count;
@@ -346,15 +399,13 @@ impl Prepared {
                         return Err("Cancelled".into());
                     }
                     let Some(failures) = failures.as_deref_mut() else {
-                        return Err(message);
+                        return Err(if message.detail.is_empty() {
+                            "Checker inputs changed. Check again.".into()
+                        } else {
+                            message.detail
+                        });
                     };
-                    failures.push((
-                        *index,
-                        Failure {
-                            source: group.source.clone(),
-                            message,
-                        },
-                    ));
+                    failures.push((*index, message.report(&group.source)));
                     continue;
                 }
             };
