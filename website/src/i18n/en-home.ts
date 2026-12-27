@@ -74,16 +74,16 @@ export const home = {
       ],
     },
     {
-      eyebrow: 'Quality',
+      eyebrow: 'Quality · 0.4.0-beta.3 preview',
       id: 'quality',
-      title: 'Check quality',
+      title: 'Review issues and apply fixes',
       body: 'Reading speed, duration, line length and gaps are checked as you work, against your team’s profile.',
-      action: 'Review timing fixes…',
+      action: 'Apply All',
       detail:
-        'plans every gap, reading-speed and shot-change repair in one review: tick what you want, see each trade-off, then Apply, with one Undo.',
+        'applies the checked changes immediately. One Undo restores the whole batch.',
       bullets: [
-        'CPS and reading speed per cue, with the limit it broke. Select a finding to fix that cue alone, or review its timing first.',
-        'Repairs that need another cue’s change say which one. English and French spelling and typography rules are included.',
+        'Open a finding to compare the original line or timing with the suggested fix.',
+        'Filter by rule, severity or checker. Leave a name for manual review while you fix the timing.',
       ],
       keys: ['problems', 'nextProblem'],
       links: [
@@ -92,7 +92,7 @@ export const home = {
         ['guides/quality/', 'Guide: Quality checks'],
       ],
       caption:
-        'The extracted French track has 60 findings. Cue 4 can be fixed on its own.',
+        'Four fixes cover five of the six findings. The two quote changes stay together. The name Zoë still needs a decision.',
     },
     {
       eyebrow: 'Translation',

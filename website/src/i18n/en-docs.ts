@@ -4,6 +4,8 @@ export const docs = {
   overview: 'Overview',
   guideLabels: {
     signs: 'Rich subtitle editing (preview)',
+    stylesFonts: 'Styles and fonts (preview)',
+    lyrics: 'Lyric timing (preview)',
     exportVariants: 'Export variants (preview)',
     gettingStarted: 'Getting started',
     timing: 'Timing against the waveform',

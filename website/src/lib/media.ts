@@ -28,6 +28,9 @@ function preview(stem: string, width: number, height: number): Scene {
 }
 
 export const scenes: Record<string, Scene> = {
+  richStyle: preview('rich-style', 583, 486),
+  richCoverage: preview('rich-coverage', 723, 309),
+  richLyrics: preview('rich-lyrics', 780, 644),
   richWord: preview('rich-selection', 630, 480),
   richPosition: preview('rich-placement', 920, 630),
   richMotion: preview('rich-motion', 1024, 704),
@@ -76,7 +79,10 @@ export const scenes: Record<string, Scene> = {
     height: 1176,
     sizes: '(min-width: 1200px) 258px, (min-width: 861px) 21vw, 38vw',
   },
-  q1: { stem: 'q1-issues', themes: both, widths: [800, 1395], height: 868 },
+  issues: preview('issues', 637, 567),
+  inlineFix: preview('inline', 637, 433),
+  checkedFixes: preview('checked', 637, 505),
+  timingFix: preview('timing', 637, 373),
   q2: { stem: 'q2-timing', themes: both, widths: full, height: 1511 },
   l1: {
     stem: 'l1-translate',

@@ -1,0 +1,63 @@
+---
+title: Styles and fonts
+description: Resize a shared ASS style, find missing characters and attach a font for another player. About 10 minutes.
+prev:
+  label: Rich subtitle editing (preview)
+  link: ../signs/
+next:
+  label: Lyric timing (preview)
+  link: ../lyrics/
+---
+
+import Action from '../../../components/Action.astro';
+import Callout from '../../../components/Callout.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+import { sitePath } from '../../../lib/paths.ts';
+
+<Callout kind="need" title="What you'll need">
+  <p><strong>Preview.</strong> Use a development build or a 0.4.0 beta. Open a working copy of <a href="https://github.com/golgeek/visualsubforge/blob/a264bbf82833ad1581d231d3f7ce3c57b9e7f366/tests/fixtures/subtitles/station.ass">station.ass</a>. For the optional attachment step, use a TTF or OTF font that you have permission to redistribute.</p>
+</Callout>
+
+The station name appears over the dialogue and again on a moving sign. Make both signs larger, leave the dialogue alone and check whether another viewer will see the Japanese characters.
+
+## Resize both signs
+
+1. Select the first cue, **West Gate**. Choose <Action id="styles" mode="menu" /> or **Inspect styles…** in the cue editor. Under **Inspect style**, select **Title** and choose **Edit style**.
+2. Check **Direct assignments**. There are three. Expand **Sample cues and times** to see why. Cues 1 and 5 are signs and cue 4 is a drawing.
+3. Change **Size** from 36 to 42. Compare the two signs in the sample. With a video loaded, check the moving sign at the start, middle and end of the cue.
+
+<Screenshot scene="richStyle" variant="docs" caption="Title at size 42. The sample estimates the result. Tags in individual cues can override these settings." />
+
+Choose **Preview style changes**. Check that only **Fontsize** changed, then choose **Accept style changes**. One <Action id="undo" /> restores the original style everywhere.
+
+Check cue 5 at 10 seconds. **東京** should grow, while **Tokyo** keeps its size. The tag `\rDefault` switches back to the dialogue style partway through the cue. Check that the first two speakers still fit below **West Gate**.
+
+## Change just one sign
+
+If only **West Gate** needs a larger size, start from the original style and choose **Copy style**. Give the copy a unique name such as **Entrance** under **Exact field values**. Change its size, preview and accept. In the cue editor, set **Style** to **Entrance** for cue 1. The moving sign still uses **Title**.
+
+For a single word, <a href={sitePath('guides/signs/#change-one-word')}>format the selection</a> instead.
+
+## Check for missing characters
+
+Choose <Action id="fonts" mode="menu" /> or **Manage fonts…** in the cue editor. Select **Check font coverage**. Look for the family used by **Title**. If you have a video with attached fonts, choose **Include video fonts** to check those too. This check leaves the subtitle file unchanged.
+
+In the sample, **Title** and **Default** both request `sans-serif`. VSF checks one face per family. It looks first in the script, then in the video if requested, then on your computer. Your results depend on the fonts available.
+
+- **Family not found** means the requested family wasn't available. Check the spelling and the font's internal family name.
+- **Possible substitute** names a family your system suggests instead. Another player may choose a different one.
+- **Missing** lists characters the face can't draw. Use the cue button to inspect the text. A fallback font on your computer may hide the problem.
+
+<Screenshot scene="richCoverage" variant="docs" caption="A separate example where an embedded font lacks 東 and 京. Go to cue 2 opens the affected line in this file." />
+
+## Attach a font to the ASS file
+
+Choose **Add font…** in **Manage fonts…** and select a font that includes the missing characters. You can attach up to 32 individual TTF or OTF files, up to 4 MiB each and 8 MiB in total. To use a font from a video, choose **Embed Fonts from Video…**, select one font and choose **Preview font embedding**.
+
+Review the family and file size, then choose **Accept font change**. Each accepted attachment takes one Undo step. Attaching a font leaves the style names and font choices unchanged. If you added a different family, edit **Title**, enter its name in **Font family** and review the change as before.
+
+Run the coverage check again. Save and reopen the ASS file, then play both signs in the intended player. Check the moving text for missing characters and clipping. An <a href={sitePath('guides/export-variants/')}>SRT copy</a> carries no fonts.
+
+<Callout kind="caution" title="If the preview switches to installed fonts">
+  <p>The styled preview has a 4 MiB limit for the whole track. If the track fits only without embedded fonts, VSF uses installed fonts for the preview. If it still exceeds the limit, styled preview is unavailable. You can save the ASS file with its attachments in either case.</p>
+</Callout>

@@ -81,12 +81,28 @@ from the 0.2.2 development build. Their source components are
 `WorkspaceToolbar.svelte` (Git blob `12cd24081e37c8d8e81aaf84c059f79b8c4288ae`)
 and `CreateProjectDialog.svelte` (Git blob `a3b609206d4fa0b869612756b49772cb0ee21f81`).
 
-The four `ui-rich-*` series show the development frontend at
+The `ui-rich-style-*`, `ui-rich-coverage-*` and `ui-rich-lyrics-*` close-ups
+show the editor at `255552ee903a237ae4e8db05e1ae4742691ce3f5` in Chromium
+156.0.8078.79 on Linux. Playwright used the style-authoring, font-authoring
+and lyrics fixtures with modeled desktop responses. The signs and lyric
+come from the repository's synthetic `tests/fixtures/subtitles/station.ass`.
+The coverage example uses the fixture's fictional font and cue number.
+The waveform is synthetic. No video, audio or embedded font was loaded.
+
+The original four `ui-rich-*` series show the development frontend at
 `cefcfefafd1e90bd250058d258627c82719c9c65` in Chromium on Linux.
 The selection, placement, motion and variants fixtures provide the original
 station text, geometric SVG backgrounds, modeled local font list and sample
 release summaries. The sizes, paths and counts in these examples are
 illustrative. No native video or third-party media was used.
+
+The `ui-issues`, `ui-inline`, `ui-checked`, `ui-timing` and refreshed `ui-palette`
+series show the frontend at `255552ee903a237ae4e8db05e1ae4742691ce3f5` in Chromium
+156.0.8078.79 on Linux. The issue-batch and cue-editor fixtures supply fictional
+cues with modeled IPC. Before rendering, name the sample checker “Quotes”,
+use “Replace curly quotes with straight quotes.” as its diagnostic and
+“Cues 7 and 8 overlap by 50 ms.” for the overlap explanation. No plugin ran.
+The feature examples are separate from the packaged French walkthrough.
 
 The remaining browser `ui-*.webp` close-ups show the VisualSubForge frontend at revision
 `63a10129f48583f0b7bb4fd49df6b74be4d5817d`. Playwright captured both app

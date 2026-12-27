@@ -78,7 +78,7 @@ export const featureGroups: {
       {
         title: 'Quality checks and profiles',
         description:
-          "Reading speed, duration, gaps and line length against your team's profile, as you work.",
+          "Check reading speed, duration, gaps and line length against your team's profile. Preview Issues & Fixes in 0.4.0-beta.3.",
         slug: 'quality',
         cli: true,
       },
@@ -157,9 +157,16 @@ export const featureGroups: {
           'Create ASS and SRT copies in one pass. Review formatting loss and choose an encoding for each player.',
       },
       {
-        title: 'Styles and fonts',
+        title: 'Styles and fonts (preview)',
+        guide: 'styles-fonts/',
         description:
-          'Create and edit ASS styles, manage attached fonts, and preview with the real renderer.',
+          'Edit shared ASS styles, check for missing characters and attach fonts to the subtitle file.',
+      },
+      {
+        title: 'Lyric timing (preview)',
+        guide: 'lyrics/',
+        description:
+          'Time words or syllables against the audio, add rests and preview the highlight in ASS.',
       },
       {
         title: 'VisualSubSync projects',

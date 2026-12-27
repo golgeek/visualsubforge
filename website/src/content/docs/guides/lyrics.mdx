@@ -1,0 +1,59 @@
+---
+title: Lyric timing
+description: Move a word boundary, add a rest and check the highlight in a two-second ASS cue. About 5 minutes.
+prev:
+  label: Styles and fonts (preview)
+  link: ../styles-fonts/
+next:
+  label: Export variants (preview)
+  link: ../export-variants/
+---
+
+import Action from '../../../components/Action.astro';
+import Callout from '../../../components/Callout.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+import { sitePath } from '../../../lib/paths.ts';
+
+<Callout kind="need" title="What you'll need">
+  <p><strong>Preview.</strong> Use a development build or a 0.4.0 beta. Open a working copy of <a href="https://github.com/golgeek/visualsubforge/blob/a264bbf82833ad1581d231d3f7ce3c57b9e7f366/tests/fixtures/subtitles/station.ass">station.ass</a>. You can complete the example without media. To practice tapping along, use your own subtitles and matching video.</p>
+</Callout>
+
+The last cue reads **Next train** from 13 to 15 seconds. Suppose the second word starts a little later than the highlight. Move the highlight and leave both cue times in place.
+
+## Move the boundary
+
+1. Select cue 6. Choose <Action id="editLyrics" mode="menu" /> or **Tools → Time lyrics** in the cue editor. **Next** lasts 500 ms and **train** lasts 1,500 ms.
+2. Select **Next**. Drag the orange handle under **End in phrase** to 600 ms. For precise adjustments, focus the handle and use the arrow keys in 10 ms steps.
+3. Select **train**. Its duration should now be 1,400 ms. Leave **Sweep (kf)** checked so the highlight travels across the word. With Sweep off, the whole segment changes color at once.
+4. Move the slider below the text sample to 1,300 ms. The highlight should be halfway through **train**. This slider previews the effect without moving a boundary.
+
+<Screenshot scene="richLyrics" variant="docs" caption="The sample shows the sweep at 1,300 ms. The lower ruler marks the end of the selected word. A waveform appears when audio analysis is ready." />
+
+## Leave a beat of silence
+
+With **train** selected, choose **Insert rest**. A blank segment takes 100 ms from the beginning of that word. Check the three segments against the original cue.
+
+| Segment | Duration | Starts in the video |
+| --- | --- | --- |
+| Next | 600 ms | 13.000 s |
+| Rest | 100 ms | 13.600 s |
+| train | 1,300 ms | 13.700 s |
+
+To fold the pause into the first word, select **Next** and choose **Join next**. To keep the pause, leave all three segments in place.
+
+Check for **Fits cue** before choosing **Apply lyrics**. The cue should still end at 15 seconds. One <Action id="undo" /> restores the original word timings.
+
+<Callout kind="tip" title="If the totals don't match">
+  <p><strong>Duration (cs)</strong> changes a single segment. Each centisecond is 10 ms. For example, entering 60 sets a duration of 600 ms. If you see a gap or an overrun, adjust the durations until they add up to the cue length.</p>
+</Callout>
+
+## Tap along to your own recording
+
+Start with plain ASS text or separate `\k` and `\kf` segments. If a cue mixes timing with other effects, keep those commands in the source editor.
+
+1. For plain text, place the cursor between words or syllables and choose **Split at cursor**. Keep the spaces between words. Repeat for each break.
+2. Select the first segment and choose **Loop phrase**. With focus outside the input fields, press **T** at the end of each segment or choose **Tap end (T)**. Each tap sets an end time and selects the next segment.
+3. Choose **Stop loop**, refine the boundaries with the arrow keys and check the total. If timing is locked, check <Action id="timingGroups" mode="menu" /> before trying to change durations.
+4. Apply the edit, save the ASS master and play the phrase in the intended player. An <a href={sitePath('guides/export-variants/')}>SRT export</a> keeps the words and cue times but loses the moving highlight.
+
+On Linux, a loop can pause briefly as it restarts. If the first beat sounds late, play through the phrase from a little before the cue to check it before moving the boundary.

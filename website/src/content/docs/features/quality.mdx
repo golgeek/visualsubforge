@@ -15,11 +15,11 @@ import { featureCommands } from "../../../i18n/en-features";
   <span class="av cli">CLI · <code>vsf check</code>, <code>vsf stats</code></span>
 </div>
 
-<Screenshot scene="q1" variant="docs" caption="The earlier Issues tab shows the rule, measured value and limit for each finding." />
+<Screenshot scene="issues" variant="docs" caption="Six findings affect seven cues. The Quotes checker proposes one linked fix for cues 4 and 5. Zoë needs manual review." />
 
 ## How it works
 
-Open <Action id="problems" mode="menu" /> to see findings and affected cues. The two counts can differ because one cue can break several rules and some findings involve a neighboring cue. Filter by rule or severity. Select a finding to frame its cue, or use <Action id="nextProblem" mode="keys" /> and <Action id="previousProblem" mode="keys" /> to visit affected cues in order.
+Open <Action id="problems" mode="menu" /> to see findings and affected cues. The two counts can differ because one cue can break several rules and some findings involve a neighboring cue. Filter by rule, severity or source. Select a finding to frame its cue, or use <Action id="nextProblem" mode="keys" /> and <Action id="previousProblem" mode="keys" /> to visit affected cues in order.
 
 | Check | What the profile controls |
 | --- | --- |
@@ -48,9 +48,13 @@ The **Fix** count covers the issue groups the whole plan can resolve. A single t
 
 ## Issues & Fixes
 
-**Preview in 0.4.0-beta.2.** Open **Review → Issues & Fixes**. Drag the divider beside the cue list for more room. Each standard layout remembers its width on your computer. Custom rows keep their widths with the saved layout. Select a finding to see its explanation and any suggested correction. The tab counts findings. The affected-cue count includes linked cues. The Apply button counts checked proposals. For example, one checker finding can lead to a single proposal that edits two cues.
+**Preview in 0.4.0-beta.3.** Open **Review → Issues & Fixes**. Drag the divider beside the cue list for more room. Each standard layout remembers its width on your computer. Custom rows keep their widths with the saved layout. Select a finding to see its explanation and any suggested correction. The tab counts findings. The affected-cue count includes linked cues. The Apply button counts checked proposals. For example, one checker finding can lead to a single proposal that edits two cues.
 
 Eligible corrections start checked. Filter by rule, severity, source or **Fixable only** and uncheck anything you want to keep. An unchecked cue end stays unchecked after **Apply & next**, Undo or a filter change, even if a new check suggests a different trim. Tick it again to include it. **Show changes** is optional. **Apply All** commits immediately across all matching pages, with one Undo for the batch. Use **Apply filtered** or **Apply selected** to limit the scope. Finish any pending cue draft before applying. See <a href={sitePath("features/timing-repairs/")}>Timing repairs</a> for rule priority, dependencies and partial changes.
+
+<Screenshot scene="inlineFix" caption="Open the line-length finding to see where the line would break. Apply & next keeps you in the list." />
+
+Choose **Skip** to move on and keep the fix out of the batch. **All eligible fixes** selects everything eligible in the current scope, including fixes you unchecked. If two edits compete for the same text, choose the one you want first. After it runs, VSF checks the edited text again. A newly eligible fix starts checked unless you excluded it.
 
 ## Run your own checkers
 
@@ -75,7 +79,7 @@ If a trusted fix preview times out, choose **Retry this preview with a 3 s limit
 
 ### Use a checker in Issues & Fixes
 
-**Preview in 0.4.0-beta.2.** Select a trusted checker. For a manifest, use **Run checker** once to verify its version. Select **Check automatically in Issues & Fixes** to check every document, then **Suggest corrections** to see a preview in the list. Enable **Include eligible corrections in Apply All** only if you want those proposals selected by default. These choices save the package version and settings across restarts.
+**Preview in 0.4.0-beta.3.** Select a trusted checker. For a manifest, use **Run checker** once to verify its version. Select **Check automatically in Issues & Fixes** to check every document, then **Suggest corrections** to see a preview in the list. Enable **Include eligible corrections in Apply All** only if you want those proposals selected by default. These choices save the package version and settings across restarts.
 
 One checker can propose a single correction involving several cues. Review all affected cues before applying it. You can clear its checkbox to leave the entire group alone. If a built-in fix and the checker propose different changes to the same line, review the alternatives. Selecting one clears the competing fixes for this batch. After applying a quote correction, you can apply newly eligible line breaks in the next batch. Fixes you explicitly unchecked stay unchecked. Applying a batch takes one Undo step. If the package changes, review it again before enabling automatic checks.
 

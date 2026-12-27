@@ -1,6 +1,6 @@
 ---
 title: Quality checks, profiles and repairs
-description: Choose a profile, trace a fast cue to its cause and review a timing repair before saving. About 10 minutes.
+description: Choose a profile, inspect a fast cue and apply a batch of fixes with one Undo. About 10 minutes.
 checkedWith: "0.1.0"
 prev:
   label: Timing against the waveform
@@ -39,9 +39,27 @@ The summary beside **Fix** covers the whole cue. Read it before applying a chang
 
 <Screenshot scene="fix" caption="In this separate example, Fix 2 issues would reflow the text and extend the end by 500 ms. Spelling still needs review." />
 
-## Review and apply a repair
+## Choose what to fix
 
-In 0.4.0-beta.2, open **Issues & Fixes**. Choose **Review timing fixes…** for the detailed timing policy. The review shows the proposed changes, the before and after finding counts, and work that still needs manual attention. Find cue 4, expand its row and check how the new end time affects its reading speed. Follow the cue into the waveform to see the proposed endpoint against the neighbouring cues.
+In 0.4.0-beta.3, open <Action id="problems" mode="menu" />. Drag the divider beside the cue list if you need more room. Suggestions appear as checking finishes. Your subtitles remain unchanged until you apply a fix.
+
+<Screenshot scene="issues" caption="This separate example has six findings on seven cues. Four fixes cover five findings because the Quotes checker handles cues 4 and 5 together." />
+
+1. In the French sample, open the finding for cue 4. Compare the original timing with the suggestion and listen to the next line. Choose **Skip** to leave this proposal out of the batch and keep cue 4 for the timing exercise below. When you want to accept a proposal right away, **Apply &amp; next** commits it and its required changes in a separate Undo step.
+2. To work through a batch, choose **Whole file** or **Selected cues**. Narrow the list by rule, severity or source. **Fixable only** hides items that still need a decision. Turn it off again before your final pass.
+3. Uncheck any correction you disagree with. Linked checker changes stay together. Unticking a fix keeps it excluded as you change filters or apply other fixes in the open file. Choose **All eligible fixes** to check them again within the current scope.
+
+## Check the batch and apply
+
+**Show changes** is optional. Try it before applying your first batch. Read the proposed edits and the expected number of remaining findings.
+
+<Screenshot scene="checkedFixes" caption="After excluding the shot change on cue 2, three fixes remain checked. They would leave the shot change and the spelling of Zoë for review." />
+
+**Apply All**, **Apply filtered** and **Apply selected** act immediately on checked proposals across every matching page. The number on the button counts fixes. Use **Undo** once to restore the text and timings changed by this batch, then **Redo** to bring the batch back. Clear the filters and check what remains. For a flagged name, confirm the spelling before adding it to your personal dictionary.
+
+## Inspect the timing policy
+
+For a closer look at timing, use **Review timing fixes…** (the clock button) before applying the batch, or after undoing it. This detailed review has its own selection and shows the proposed changes, the before and after finding counts, and work that still needs manual attention. Find cue 4, expand its row and check how the new end time affects its reading speed. Follow the cue into the waveform to see the proposed endpoint against the neighbouring cues.
 
 <Screenshot scene="g6" caption="The dashed outlines show the proposed end times. Cue 4 can stay on screen longer, giving viewers time to read it." />
 

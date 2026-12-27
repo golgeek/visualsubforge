@@ -15,11 +15,13 @@ import { featureCommands } from "../../../i18n/en-features";
   <span class="av cli">CLI · <code>vsf fix timing</code></span>
 </div>
 
-<Screenshot scene="q2" variant="docs" caption="The review shows proposed changes and projects the selected timings on the waveform and cue list before Apply." />
+<Screenshot scene="timingFix" caption="The filter leaves one matching finding. Apply filtered moves cue 2 away from the cut and leaves other findings alone." />
 
 ## How it works
 
-In 0.4.0-beta.2, <Action id="fixAllTiming" mode="menu" /> filters **Issues & Fixes** to timing rules. **Apply filtered** commits checked changes immediately. Choose **Review timing fixes…** for the detailed timing policy and a separate selection of timing proposals. The single-family entries <Action id="fixGaps" mode="menu" />, <Action id="fixReadingSpeed" mode="menu" /> and <Action id="snapShots" mode="menu" /> open the same review with one family selected. From a finding, **Review cue timing…** starts with the current cue and family. You can scope the review to the whole file, a row selection or the filtered findings.
+In 0.4.0-beta.3, <Action id="fixAllTiming" mode="menu" /> filters **Issues & Fixes** to timing rules. Choose <Action id="fixGaps" mode="menu" />, <Action id="fixReadingSpeed" mode="menu" /> or <Action id="snapShots" mode="menu" /> to narrow the list to one family. **Apply filtered** commits checked changes immediately.
+
+Choose **Review timing fixes…** (the clock button) for the detailed timing policy and a separate selection of timing proposals. From a finding, **Review cue timing…** starts with the current cue and family. You can scope the review to the whole file, a row selection or the filtered findings.
 
 ## How it chooses endpoints
 
@@ -37,6 +39,8 @@ A speed trade-off is offered only when speed and the corresponding spacing famil
 One repair can affect two neighbors or resolve several findings. Selecting a repair also selects its prerequisites. Clearing a prerequisite clears the related selections that need it. A partial improvement starts unchecked and can replace another repair using the same endpoint. **Restore default selection** retrieves the initial proposal.
 
 Click a row to see the proposed timings, including dashed outlines on the waveform. Apply commits the selected repairs together. The findings list then checks the accepted timings again. Save the subtitles separately.
+
+<Screenshot scene="q2" variant="docs" caption="In the detailed timing review, compare the proposed timings on the waveform and cue list before applying." />
 
 ## Check which cues are selected
 

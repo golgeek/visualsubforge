@@ -41,6 +41,11 @@ export default defineConfig({
             { slug: 'guides/review', label: docs.guideLabels.review },
             { slug: 'guides/signs', label: docs.guideLabels.signs },
             {
+              slug: 'guides/styles-fonts',
+              label: docs.guideLabels.stylesFonts,
+            },
+            { slug: 'guides/lyrics', label: docs.guideLabels.lyrics },
+            {
               slug: 'guides/export-variants',
               label: docs.guideLabels.exportVariants,
             },

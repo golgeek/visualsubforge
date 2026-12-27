@@ -59,7 +59,7 @@ const downloadPath = sitePath('download/');
           <p>
             {workflow.body}
             {workflow.id === 'cues' && <> <Action id="shiftCues" mode="keys" /> {workflow.opens} <strong><Action id="shiftCues" mode="label" /></strong> {workflow.preview}</>}
-            {workflow.id === 'quality' && <> In Issues, <strong>{workflow.action}</strong> {workflow.detail}</>}
+            {workflow.id === 'quality' && <> In <strong>Issues &amp; Fixes</strong>, <strong>{workflow.action}</strong> {workflow.detail}</>}
           </p>
           {workflow.bullets && <ul>{workflow.bullets.map((bullet) => <li>{bullet}</li>)}</ul>}
           {workflow.command && <p>{workflow.command} · <code>vsf compare</code></p>}
@@ -76,7 +76,7 @@ const downloadPath = sitePath('download/');
           <figcaption><strong>{sources.earlier} · </strong>{workflow.caption}</figcaption>
         </figure>}
         {workflow.id === 'review' && <MiniReview />}
-        {workflow.id === 'quality' && <Screenshot scene="q1" variant="workflow" caption={workflow.caption} />}
+        {workflow.id === 'quality' && <Screenshot scene="issues" variant="workflow" caption={workflow.caption} />}
         {workflow.id === 'translate' && <Screenshot scene="reference" variant="workflow" caption={workflow.caption} />}
         {workflow.id === 'extract' && <Screenshot scene="tracks" variant="workflow" caption={workflow.caption} />}
       </div>
