@@ -18,7 +18,7 @@ uses `s1-shift-`.
 | T1 | Home: timing | Screenshot (waveform strip) | Cue 4's end edge mid-drag; the ruler shows live duration, RS, CPS and the offset | Dark | "The waveform while the end of cue 4 is dragged. The ruler reads its new duration, reading speed and CPS." |
 | M1 | Home: many cues | Screenshot (crop) | Five cues selected in the list with the context menu open: Copy, Paste, Paste at Cursor, Shift / Align Cues… (5 cues), Merge, Merge as dialog (disabled, with its reason), Delete 5 cues | Dark | "Five selected cues with their context menu open." |
 | M2 | Home: many cues | Screenshot (crop) | Shift / Align Cues on the same five cues, 400 ms, each cue's old and new times, Apply 5 changes | Dark | "The Shift / Align Cues dialog previewing a 400 ms shift of five cues." |
-| Q1 | Home: quality | Screenshot (crop of the Review dock) | Issues tab on the French track: 60 findings on 38 cues, **Review timing fixes…** visible, the cue 4 finding selected with **Review cue timing…** and **Fix cue** | Light + dark | "The Issues tab: findings with rule, measured value and limit; the selected finding offers to review or fix that cue." |
+| Q1 | Earlier Home quality example, superseded by issues | Screenshot (crop of the Review dock) | Issues tab on the French track: 60 findings on 38 cues, **Review timing fixes…** visible, the cue 4 finding selected with **Review cue timing…** and **Fix cue** | Light + dark | "The Issues tab: findings with rule, measured value and limit; the selected finding offers to review or fix that cue." |
 | Q2 | Feature: Timing repairs | Screenshot | The timing review inside Issues on the same track: **Back to Issues**, scope, the three rules ticked with before → after counts, proposed changes with CPS and RS before and after, dashed chips in the cue list, dashed outlines on the waveform, **Apply 32 changes** | Light + dark | "The timing review lists proposed repairs with checkboxes; the waveform and cue list show the new timings before they're applied." |
 | L1 | Feature: Translation | Screenshot (a still; **no loop**, owner 2026-12-08). The ID keeps its L prefix so scene references stay stable | French track of Tears of Steel in the Translation layout, English track attached as the reference: cue 4 selected, the matching English cue in the reference panel, the French line half typed in the cue editor with RS, CPS and line lengths showing. Default window size (about 1100×720), the reference panel scrolled so its file path is out of view. `l1-translate-dark-<width>.webp` | Dark | "Cue 4 of the French track is typed under the matching English reference; reading speed and line lengths update as you type." |
 | C1 | Home: compare | Live HTML | Mini change list (no image needed) | both | n/a |
@@ -88,6 +88,9 @@ The two dialogue overrides supply text through the fixture data before render.
 
 | Name | Route and viewport | Interaction and framing |
 | --- | --- | --- |
+| rich-style | `style-authoring/?language=en`, 1160×1040 | Set the modeled document cues to the six Dialogue rows in `tests/fixtures/subtitles/station.ass` in order, preserving style, times and text. Discard cue draft, choose Edit style on Title and set Size to 42. Capture Visual controls with 8 px around it. |
+| rich-coverage | `font-authoring/?language=en`, 1160×1040 | Discard cue draft, then choose Check font coverage. Capture Font coverage with 8 px around it. |
+| rich-lyrics | `lyrics/?language=en`, 1160×1040 | Supply the last cue text in `station.ass` and return “Next ” for 50 cs followed by “train” for 150 cs with sweep in the modeled lyric review. Move End in phrase for Next to 600 ms, select train and set Highlight preview to 1,300 ms. Capture the dialog. |
 | rich-selection | `selection/?language=en`, 1160×1040 | Keep West selected, choose Font family, enter Noto Sans and wait for Available locally. Capture the dialog. |
 | rich-placement | `placement/?language=en`, 1160×1040 | Enable extended SRT, choose Bottom right, keep Anchor shortcuts collapsed and set X to 360 and Y to 270. Capture the dialog. |
 | rich-motion | `motion/?language=en`, 1160×1040 | Check Rectangular clip, set X2 to 420, Rotation Z to 7.5 and Tilt X to 15. Check the shadow and review boxes. Capture the dialog. |
@@ -97,7 +100,11 @@ The two dialogue overrides supply text through the fixture data before render.
 | first-cue | `extraction/?firstCue=tracks`, 1560×720 | Open the video, wait for the waveform and drag from 2.4 to 6.4 seconds. Include the ruler, marked range, playback controls through Timing and empty list actions. |
 | tracks | Same as first-cue | Choose track and capture the dialog with French SRT selected and English PGS disabled. |
 | playback | `cue-editor/?groupMenu&assAudition`, 1280×755 | Double-click cue 1, play the cue and pause. Capture Resume through the Paused and Cursor times. |
-| palette | `cue-editor/?groupMenu`, 1150×755 | Open the command palette and enter `issues`. Capture the dialog with the Issues command selected. |
+| palette | `cue-editor/?groupMenu`, 1150×755 | Open the command palette and enter `issues`. Capture the dialog with Issues & Fixes selected. |
+| issues | `issue-batch/?theme=light` or `dark`, 1540×1580 | Use the sample checker and overlap text in the provenance notes. Capture the first 637×567 px of the dock after Apply All (4) enables. |
+| inline | Same as issues | Expand the line-length finding for cue 3. Capture the first 637×433 px through its details. |
+| checked | Same as inline | Uncheck cue 2 and choose Show changes. Capture the first 637×505 px through the cue 7 change. |
+| timing | Same as checked | Hide changes, check cue 2 again, filter to Start near shot change and expand cue 2. Capture the first 637×373 px. |
 | find | `text-editing/?find=basic`, 840×720 | Supply “Été après été, la gare se vide.” and “L’été dernier.” as the two cue texts. Find `été` and press Enter twice. Include the search bar and both rows. |
 | fix | `cue-editor/?explanations&coupled&readDelay=0`, 800×760 | Select cue 3 (ID 35), then Too fast. Capture the issue buttons, explanation and proposed fixes. |
 | comment | `version-comparison/?draftSafety&reviewDrafts&threads`, 1440×940 | Open Changes, choose Comment on cue 2 and fill the form with Sam (QC) and “Could we keep the pause before the second line?” Capture only the unposted form. |

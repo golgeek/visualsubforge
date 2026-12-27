@@ -5,6 +5,12 @@ export const sources = {
 };
 
 export const alt = {
+  richStyle:
+    'Three cues use Title. The sample shows West Gate in bold red at size 42 with top center alignment.',
+  richCoverage:
+    'The embedded font lacks 東 and 京. A warning says the preview will use installed fonts because of the track size.',
+  richLyrics:
+    'Next lasts 600 ms and train lasts 1,400 ms. Sweep is checked and the two segments fill the 2,000 ms cue.',
   richWord:
     'The sample shows West in Noto Sans. The source keeps the italic override before West Gate.',
   richPosition:
@@ -18,7 +24,7 @@ export const alt = {
   tracks:
     'Open Subtitles from Video offers a French SRT track. The English picture track needs OCR.',
   palette:
-    'The command palette highlights Issues above two cues containing the word “issues”.',
+    'The command palette highlights Issues & Fixes above two cues containing the word “issues”.',
   playback:
     'Paused playback with Resume, Play cue, Stop, Loop range, First 500 ms, Last 500 ms and Replay 2 s.',
   find: 'Find highlights the second occurrence of “été” in cue 1. The counter reads 2 of 3.',
@@ -44,7 +50,14 @@ export const alt = {
   t1: 'The waveform while the end of cue 4 is dragged. The ruler reads its new duration, reading speed and CPS.',
   m1: 'Five selected cues with their context menu open.',
   m2: 'The Shift / Align Cues dialog previewing a 400 ms shift of five cues.',
-  q1: 'The Issues tab: findings with rule, measured value and limit; the selected finding offers to review or fix that cue.',
+  issues:
+    'Issues & Fixes lists six findings on seven affected cues. Four fixes are checked. The two quote changes are linked and Zoë needs manual review.',
+  inlineFix:
+    'Cue 3 has 47 characters on one line. The proposed break after “subtitle” splits it into two lines. Apply & next, Edit manually and Skip are available.',
+  checkedFixes:
+    'With cue 2 unchecked, Show changes lists the new line break, two quote replacements and the earlier end of cue 7. Three fixes would leave two findings.',
+  timingFix:
+    'The Start near shot change filter shows one checked fix. Cue 2 would start at 24.870 seconds instead of 25.000 seconds.',
   q2: 'The timing review lists proposed repairs with checkboxes; the waveform and cue list show the new timings before they’re applied.',
   l1: 'Cue 4 of the French track is typed under the matching English reference; reading speed and line lengths update as you type.',
   x1: 'Open Subtitles from Video lists the film’s 20 subtitle tracks by language; French is selected.',
