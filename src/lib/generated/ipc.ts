@@ -1657,6 +1657,15 @@ export type visualsubforge_document_Action_Serialize =
       text?: never;
     });
 
+export type visualsubforge_document_plugins_automatic_Advice =
+  | 'check'
+  | 'cursor'
+  | 'readingSpeed'
+  | 'scenes'
+  | 'timeout'
+  | 'preview'
+  | 'limit';
+
 export type vsf_application_quality_statistics_Aggregate = {
   count: number;
   minimum: vsf_application_quality_statistics_Extreme | null;
@@ -2929,6 +2938,7 @@ export type vsf_application_quality_statistics_Extreme = {
 };
 
 export type visualsubforge_document_plugins_automatic_Failure = {
+  advice: visualsubforge_document_plugins_automatic_Advice;
   source: string;
   message: string;
 };
