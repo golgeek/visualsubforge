@@ -42,7 +42,10 @@ pub fn document(document: &Document, source: &Source) -> Result<Option<Track>, P
                 Ok(format!(
                     "{index},{},{},{},{},{},{},{},{}",
                     if ssa { "" } else { get("Layer", "0") },
-                    get("Style", "Default"),
+                    metadata
+                        .get("Style")
+                        .map(subtitle_core::ass_style_name)
+                        .unwrap_or("Default"),
                     get("Name", ""),
                     get("MarginL", "0"),
                     get("MarginR", "0"),

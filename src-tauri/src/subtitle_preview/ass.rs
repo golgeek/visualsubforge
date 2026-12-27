@@ -217,6 +217,16 @@ mod tests {
             }));
             assert!(contains("Second line\\N世界"));
             assert_eq!(parsed.source.serialize(&parsed.document).unwrap(), text);
+
+            let padded = text.replace("Title,", " \tTitle ,");
+            let parsed = subtitle_formats::parse(&padded, None).unwrap();
+            let preview = serialize_document(&parsed.document, parsed.source.ass().unwrap())
+                .unwrap()
+                .unwrap();
+            let bytes = decode_url(&preview.url);
+            let style = b",Title ,actor,";
+            assert!(bytes.windows(style.len()).any(|w| w == style));
+            assert_eq!(parsed.source.serialize(&parsed.document).unwrap(), padded);
         }
     }
 
