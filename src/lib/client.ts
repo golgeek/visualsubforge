@@ -1267,11 +1267,51 @@ function commentFailureText(cause: unknown) {
 }
 
 export const issueBegin = commands.issueBegin;
-export const issuePrepare = commands.issuePrepare;
-export const issuePage = commands.issuePage;
+type WireIssuePlan = Awaited<ReturnType<typeof commands.issuePrepare>>;
+type WireProposal = WireIssuePlan['proposals'][number];
+type WireChange = WireProposal['changes'][number];
+type IssueValue = { text: string; startMs: number; endMs: number };
+export type IssueProposal = Omit<WireProposal, 'changes'> & {
+  changes: (Omit<WireChange, 'before' | 'after'> & {
+    before: IssueValue;
+    after: IssueValue;
+  })[];
+};
+export type IssuePlanView = Omit<WireIssuePlan, 'proposals'> & {
+  proposals: IssueProposal[];
+};
+
+// Serialized floating-point schema accepts null. A proposed subtitle time
+// must always be integral milliseconds, including for a text-only change.
+function checkedIssuePlan(view: WireIssuePlan): IssuePlanView {
+  for (const p of view.proposals) {
+    for (const c of p.changes) {
+      for (const v of [c.before, c.after]) {
+        if (
+          v.startMs === null ||
+          v.endMs === null ||
+          !Number.isSafeInteger(v.startMs) ||
+          !Number.isSafeInteger(v.endMs) ||
+          v.startMs < 0 ||
+          v.endMs < v.startMs
+        )
+          throw new Error('Invalid issue proposal time');
+      }
+    }
+  }
+  return view as IssuePlanView;
+}
+export async function issuePrepare(
+  ...args: Parameters<typeof commands.issuePrepare>
+) {
+  return checkedIssuePlan(await commands.issuePrepare(...args));
+}
+export async function issuePage(
+  ...args: Parameters<typeof commands.issuePage>
+) {
+  return checkedIssuePlan(await commands.issuePage(...args));
+}
 export const issuePreview = commands.issuePreview;
 export const issueAccept = commands.issueAccept;
 export const issueCancel = commands.issueCancel;
-export type IssuePlanView = Awaited<ReturnType<typeof issuePrepare>>;
-export type IssueProposal = IssuePlanView['proposals'][number];
 export type IssueFinding = IssuePlanView['findings'][number];
