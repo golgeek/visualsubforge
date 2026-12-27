@@ -26,6 +26,7 @@ import type { CueMenu } from '../cues/cue-menu.svelte';
 import type { CueClipboard } from '../cues/cue-clipboard-session';
 interface Owners {
   projectAttached: () => boolean;
+  currentVideoTracks: () => boolean;
   clipboard: CueClipboard;
   preferences: WorkspacePreferences;
   layout: WorkspaceLayout;
@@ -98,6 +99,7 @@ export class WorkspaceCommands {
       busy: workspace.busy || timeline.interacting || !!cueMenu.context,
       document: doc.loaded,
       media: status.loaded,
+      currentVideoTracks: this.owners.currentVideoTracks(),
       failedMedia: status.session > 0 && !!status.error,
       available: status.available,
       projectAttached: this.owners.projectAttached(),

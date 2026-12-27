@@ -3136,6 +3136,7 @@ export const workspaceActions = [
   'exportComparisonReport',
   'exportReviewPackage',
   'exportVariants',
+  'extractCurrentVideo',
   'extractSubtitles',
   'find',
   'fitWaveform',

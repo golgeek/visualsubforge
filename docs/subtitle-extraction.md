@@ -48,7 +48,13 @@ separate desktop observation; headless tests do not establish those properties.
 
 ## Desktop workflow
 
-Choose **File → Open Subtitles from Video…**, or search the command palette for
+In beta 2, choose **File → Extract Subtitles from Current Video…** or search
+the command palette for “current video”. You can reopen the chooser after
+dismissing the offer, cancelling or opening another subtitle document.
+The command is available once VSF detects tracks, including unsupported
+tracks. It is disabled without a video or when no tracks are detected.
+
+To pick another video, choose **File → Open Subtitles from Video…**, or search the command palette for
 extract, embedded, mkv or track. The chooser lists every subtitle stream and
 preselects a usable default. Save/Discard/Cancel protection runs before extraction.
 Use **Cancel** or Escape while reading or extracting a track. Once **Opening

@@ -155,6 +155,7 @@ export interface ActionContext {
   document: boolean;
   projectAttached?: boolean;
   media: boolean;
+  currentVideoTracks?: boolean;
   failedMedia?: boolean;
   available: boolean;
   cue: boolean;
@@ -195,6 +196,12 @@ export function unavailable(
       return state.document ? null : t('subtitles');
     case 'compareFiles':
       return null;
+    case 'extractCurrentVideo':
+      return !state.media
+        ? t('media')
+        : state.currentVideoTracks
+          ? null
+          : t('noTracks');
     case 'openMedia':
       return state.available ? null : t('playback');
     case 'save':

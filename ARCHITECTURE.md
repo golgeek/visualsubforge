@@ -1579,6 +1579,9 @@ and replaces the accepted editor once. Cancellation discards prepared content an
 terminates/reaps child work; shutdown joins off the UI thread. The frontend
 `ExtractionSession` owns chooser selection, polling identity and elapsed time,
 using WorkspaceModal/HideVideo and the existing unsaved-work decision before work.
+The current-video command reads track availability keyed by media path and
+session. The optional cue-list notice has a separate once-per-path lifetime.
+The probe defers to the active chooser, which always refreshes its own listing.
 Dispatching acceptance retires the cancellable job ID. DocumentSession reconciles
 the reply even if the chooser is retired. Only the current extraction can publish
 a result, close its chooser and open the source video. Workspace admission stays

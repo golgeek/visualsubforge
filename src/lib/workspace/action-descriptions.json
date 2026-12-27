@@ -939,6 +939,16 @@
     "macShortcut": null,
     "order": 100
   },
+  "extractCurrentVideo": {
+    "label": "Extract Subtitles from Current Video\u2026",
+    "group": "File",
+    "native": true,
+    "shortcut": "",
+    "aliases": ["extract", "embedded", "mkv", "track", "current video"],
+    "alternateShortcuts": [],
+    "macShortcut": null,
+    "order": 1
+  },
   "extractSubtitles": {
     "label": "Open Subtitles from Video\u2026",
     "group": "File",

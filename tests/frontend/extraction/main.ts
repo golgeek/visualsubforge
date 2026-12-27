@@ -83,6 +83,9 @@ let eventHandler = 0;
 let scans = 0;
 let drop = 0;
 const query = new URLSearchParams(location.search);
+window.addEventListener('extract-current', () =>
+  menuAction('extractCurrentVideo'),
+);
 window.addEventListener('rescan', () => menuAction('scanScenes'));
 window.addEventListener('stop-scan', () => menuAction('cancelSceneScan'));
 window.addEventListener('show-diagnostics', () => menuAction('diagnostics'));
@@ -209,6 +212,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return;
         case 'update_menu':
           menuState = args.state;
+          host.dataset.canExtract = String(
+            menuState?.enabled.includes('extractCurrentVideo'),
+          );
           return;
         case 'recovery_status':
           return { entries: [], error: null };
@@ -275,7 +281,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             return '/synthetic/Interview.mkv';
           if (firstCue && args.kind === 'subtitles')
             return '/synthetic/Interview.srt';
-          if (args.kind === 'extractSubtitles') return '/synthetic/video.mkv';
+          if (args.kind === 'extractSubtitles') {
+            host.dataset.videoPicker = 'opened';
+            return '/synthetic/video.mkv';
+          }
           assert(args.kind === 'saveSubtitles', 'Unexpected picker');
           assert(
             args.current === '/synthetic/video.fr.srt',
@@ -323,8 +332,19 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               cueCount: 1,
             };
           }
-          if (action.kind === 'list')
-            reply = { ...reply, id: reply.id + 1, listing, status: 'ready' };
+          if (action.kind === 'list') {
+            host.dataset.listed = action.path;
+            const tracks =
+              firstCue === 'switch' && action.path.endsWith('Next.mkv')
+                ? []
+                : listing.tracks;
+            reply = {
+              ...reply,
+              id: reply.id + 1,
+              listing: { ...listing, tracks },
+              status: 'ready',
+            };
+          }
           if (action.kind === 'cancel') {
             cancellations++;
             if (action.id === reply.id)
@@ -589,8 +609,8 @@ async function run() {
     passed(
       'Save As receives video.fr.srt and cancelled picker preserves document',
     );
-    await until(() => !!menuState?.enabled.includes('extractSubtitles'));
-    menuAction('extractSubtitles');
+    await until(() => !!menuState?.enabled.includes('extractCurrentVideo'));
+    menuAction('extractCurrentVideo');
     await until(() => !!host.querySelector('dialog[open] input[type=radio]'));
     button('Extract').click();
     await until(
@@ -654,6 +674,10 @@ async function run() {
     session.dismiss();
     await session.observe('/synthetic/notice.mkv', false);
     assert(session.notice === null, 'Dismissed notice repeated');
+    assert(
+      session.hasTracks('/synthetic/notice.mkv', 0),
+      'Dismissal disabled the File menu',
+    );
     await session.observe('/synthetic/loaded.mkv', true);
     assert(session.notice === null, 'Notice shown with document open');
     passed(

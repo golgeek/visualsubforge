@@ -12,6 +12,42 @@ async function openVideo(page: Page, scenario: string) {
   await page.evaluate(() => document.fonts.ready);
 }
 
+test('current video extraction is repeatable from File and the palette and follows media switches', async ({
+  page,
+}) => {
+  await openVideo(page, 'switch');
+  const stage = page.locator('#test');
+  await expect(stage).toHaveAttribute('data-can-extract', 'true');
+  await page
+    .getByRole('button', {
+      name: localeText('en').t('extraction:dismissNotice'),
+    })
+    .click();
+  const chooser = page.getByRole('dialog', {
+    name: 'Open Subtitles from Video',
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event('extract-current')));
+  await expect(chooser).toContainText('Interview.mkv');
+  await page.keyboard.press('Escape');
+  await expect(chooser).toHaveCount(0);
+  await page.keyboard.press('Control+k');
+  const search = page.getByLabel('Search actions or cues');
+  await search.fill('current video');
+  await expect(
+    page.locator('[data-action="extractCurrentVideo"]'),
+  ).toBeEnabled();
+  await search.press('Enter');
+  await expect(chooser).toContainText('Interview.mkv');
+  await expect(stage).not.toHaveAttribute('data-video-picker', 'opened');
+  await page.keyboard.press('Escape');
+  await expect(chooser).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('drop-video')));
+  await expect(stage).toHaveAttribute('data-listed', '/synthetic/Next.mkv');
+  await expect(stage).toHaveAttribute('data-can-extract', 'false');
+  await page.evaluate(() => window.dispatchEvent(new Event('extract-current')));
+  await expect(chooser).toHaveCount(0);
+});
+
 async function markRange(page: Page) {
   const wave = page.locator('.wavecanvas canvas');
   await wave.scrollIntoViewIfNeeded();
@@ -94,6 +130,10 @@ for (const tracks of ['none', 'picture']) {
       await expect(
         page.getByRole('button', { name: 'Choose track…' }),
       ).toHaveCount(0);
+      await expect(page.locator('#test')).toHaveAttribute(
+        'data-can-extract',
+        String(tracks === 'picture'),
+      );
       if (tracks === 'picture') {
         await page.getByRole('button', { name: 'View tracks…' }).click();
         await expect(
@@ -119,6 +159,10 @@ for (const region of ['Waveform', 'Video preview']) {
       ' and preserves existing subtitles',
     async ({ page }) => {
       await page.goto('/tests/frontend/extraction/?firstCue=subtitles');
+      await expect(page.locator('#test')).toHaveAttribute(
+        'data-can-extract',
+        'false',
+      );
       await page
         .getByRole('region', { name: region, exact: true })
         .getByRole('button', { name: 'Open media…' })
@@ -127,6 +171,10 @@ for (const region of ['Waveform', 'Video preview']) {
         'Interview.mkv',
       );
       await expect(page.locator('.cue-row')).toContainText('Keep me');
+      await expect(page.locator('#test')).toHaveAttribute(
+        'data-can-extract',
+        'true',
+      );
       await expect(
         page.getByRole('button', { name: 'Choose track…' }),
       ).toHaveCount(0);

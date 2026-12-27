@@ -6495,6 +6495,7 @@ export type visualsubforge_desktop_WorkspaceAction =
   | 'openMedia'
   | 'openSubtitles'
   | 'extractSubtitles'
+  | 'extractCurrentVideo'
   | 'save'
   | 'saveAs'
   | 'convertSubtitles'

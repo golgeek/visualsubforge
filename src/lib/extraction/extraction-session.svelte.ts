@@ -24,6 +24,18 @@ export class ExtractionSession {
   }
   elapsed = $state(0);
   notice = $state.raw<{ path: string; count: number } | null>(null);
+  private media = $state.raw<{
+    path: string;
+    session: number;
+    usable: number | null;
+  } | null>(null);
+  hasTracks(path: string, session: number) {
+    return (
+      this.media?.session === session &&
+      this.media.path === path &&
+      this.media.usable !== null
+    );
+  }
   // Session bookkeeping must not retrigger the media observer when marked seen.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   private seen = new Set<string>();
@@ -86,6 +98,11 @@ export class ExtractionSession {
       this.view = reply;
       this.showError(previous);
       const usable = reply.listing?.tracks.filter((t) => !t.unavailable) ?? [];
+      if (this.media?.path === path)
+        this.media = {
+          ...this.media,
+          usable: reply.listing?.tracks.length ? usable.length : null,
+        };
       // Keep the offer available after Cancel, using the chooser's fresh listing.
       if (this.notice?.path === path)
         this.notice = reply.listing?.tracks.length
@@ -223,30 +240,41 @@ export class ExtractionSession {
       await extractionAction({ kind: 'cancel', id }).catch(() => {});
     await closing;
   }
-  async observe(path: string, loaded: boolean) {
-    this.notice = null;
-    if (!this.busy && !this.modal.active) ++this.epoch;
-    if (
-      !path ||
-      loaded ||
-      this.busy ||
-      this.modal.active ||
-      this.seen.has(path)
-    )
+  async observe(path: string, loaded: boolean, session = 0) {
+    if (!this.alive || this.busy || this.modal.identity === 'extraction')
       return;
-    this.seen.add(path);
-    const epoch = ++this.epoch;
-    try {
-      const reply = await this.job({ kind: 'list', path }, epoch);
-      if (!reply || this.subtitles.snapshot.loaded) return;
-      const tracks = reply.listing?.tracks;
-      if (tracks?.length)
-        this.notice = {
+    if (loaded) this.notice = null;
+    if (this.media?.path !== path || this.media.session !== session) {
+      this.notice = null;
+      const epoch = ++this.epoch;
+      this.media = null;
+      if (!path) return;
+      try {
+        const reply = await this.job({ kind: 'list', path }, epoch);
+        if (!this.current(epoch) || !reply) return;
+        const tracks = reply.listing?.tracks;
+        this.media = {
           path,
-          count: tracks.filter((t) => !t.unavailable).length,
+          session,
+          // Zero usable tracks still opens the chooser to explain limitations.
+          usable: tracks?.length
+            ? tracks.filter((t) => !t.unavailable).length
+            : null,
         };
-    } catch {
-      /* Optional notice must never interrupt media opening. */
+      } catch {
+        // A failed probe must not interrupt media opening or retry on every poll.
+        if (this.current(epoch)) this.media = { path, session, usable: null };
+        return;
+      }
+    }
+    if (
+      !loaded &&
+      !this.subtitles.snapshot.loaded &&
+      !this.seen.has(path) &&
+      this.media.usable !== null
+    ) {
+      this.seen.add(path);
+      this.notice = { path, count: this.media.usable };
     }
   }
   dismiss() {

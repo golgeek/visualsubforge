@@ -5,6 +5,7 @@
   "subtitles": "Ouvrez d’abord des sous-titres",
   "playback": "La lecture vidéo est indisponible",
   "project": "Ouvrez des sous-titres ou un média",
+  "noTracks": "Aucune piste de sous-titres détectée",
   "media": "Ouvrez d’abord un média",
   "range": "Sélectionnez un intervalle de temps",
   "cues": "Ouvrez un fichier de sous-titres non vide",

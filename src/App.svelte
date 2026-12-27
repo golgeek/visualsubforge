@@ -1035,11 +1035,21 @@
       () => !!projects.path,
     ),
   );
+  const extractionPath = $derived(media.status.loaded ? media.path : '');
+  const extractionSession = $derived(media.status.session);
+  const subtitlesLoaded = $derived(subtitles.snapshot.loaded);
+  const extractionActive = $derived(
+    extraction.busy || workspaceModal.identity === 'extraction',
+  );
   $effect(() => {
-    const path = media.path;
-    const loaded = subtitles.snapshot.loaded;
+    const path = extractionPath;
+    const session = extractionSession;
+    const loaded = subtitlesLoaded;
+    // The background probe shares the chooser's worker. Defer until any
+    // extraction (including its acceptance and media open) is finished.
+    if (extractionActive) return;
     untrack(() => {
-      void extraction.observe(path, loaded);
+      void extraction.observe(path, loaded, session);
     });
   });
 
@@ -1276,6 +1286,13 @@
           })
           .then(() => {});
       }
+      case 'extractCurrentVideo':
+        if (
+          !media.status.loaded ||
+          !extraction.hasTracks(media.path, media.status.session)
+        )
+          return;
+        return workspace.task(() => extraction.open(media.path)).then(() => {});
       case 'extractSubtitles':
         return workspace.task(() => extraction.open()).then(() => {});
       case 'closeSubtitles':
@@ -1453,6 +1470,8 @@
   };
 
   const commands: WorkspaceCommands = new WorkspaceCommands({
+    currentVideoTracks: () =>
+      extraction.hasTracks(media.path, media.status.session),
     projectAttached: () => !!projects.path,
     clipboard,
     review,

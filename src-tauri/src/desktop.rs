@@ -139,6 +139,7 @@ pub enum WorkspaceAction {
     OpenMedia,
     OpenSubtitles,
     ExtractSubtitles,
+    ExtractCurrentVideo,
     Save,
     SaveAs,
     ConvertSubtitles,

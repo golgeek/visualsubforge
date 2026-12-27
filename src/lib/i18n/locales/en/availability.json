@@ -5,6 +5,7 @@
   "subtitles": "Open subtitles first",
   "playback": "Video playback is unavailable",
   "project": "Open subtitles or media",
+  "noTracks": "No subtitle tracks detected",
   "media": "Open media first",
   "range": "Select a time range",
   "cues": "Open subtitles with cues",
