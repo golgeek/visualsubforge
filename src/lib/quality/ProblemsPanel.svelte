@@ -91,9 +91,15 @@
   const projection = $derived(batch?.projection);
   const waiting = $derived(batch?.waitingForProjection);
   let height = $state(0);
+  let width = $state(0);
   let toolsOpen = $state(false);
+  // Narrow docks wrap the scope and filters onto extra lines. Collapse
+  // earlier to keep a full result visible beside the tools.
   const compact = $derived(
-    !!batch && documentLoaded && height > 0 && height < 215,
+    !!batch &&
+      documentLoaded &&
+      height > 0 &&
+      height < (width < 500 ? 250 : 215),
   );
   const activeFilters = $derived(
     [
@@ -571,6 +577,7 @@
   class="problems"
   class:compact
   bind:clientHeight={height}
+  bind:clientWidth={width}
   aria-label={t('region')}
 >
   <header>
@@ -579,6 +586,9 @@
       data-summary={summary || t('open')}
       data-failure={t('failed')}
     >
+      <!-- Enlarged translations can wrap onto a second line when paused.
+           Keep the Pause and Check again buttons in place. -->
+      <span aria-hidden="true" class="reserve" data-paused={t('paused')}></span>
       {#if view?.languageCoverage?.enabled}
         <!-- Keep the largest translated retry message in the same grid cell
              so an unsuccessful dictionary write cannot push findings down. -->
@@ -1336,6 +1346,9 @@
   }
   .status-slot .reserve {
     visibility: hidden;
+  }
+  .reserve[data-paused]::before {
+    content: attr(data-paused);
   }
   .status-slot::before {
     content: attr(data-summary);
