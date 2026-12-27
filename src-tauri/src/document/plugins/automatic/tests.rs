@@ -416,16 +416,16 @@ fn excluding_a_checker_on_the_next_cue_invalidates_a_dependent_claim() {
         dir.path(),
         "first",
         r#"VSFPlugin={
-      check(c,h){return c.index===1 && (c.text!=='Ready?' || h.getNext(c.id).text!=='Go')?'Pair':''},
-      fix(c,h){h.update(c.id,{text:'Ready?'})}
+      check(c,h){return c.index===1 && (c.text!=='"Ready?"' || h.getNext(c.id).text!=='"Go"')?'Pair':''},
+      fix(c,h){h.update(c.id,{text:'"Ready?"'})}
     }"#,
     );
     let second = grant(
         dir.path(),
         "second",
         r#"VSFPlugin={
-      check(c){return c.index===2 && c.text!=='Go'?'Second':''},
-      fix(c,h){h.update(c.id,{text:'Go'})}
+      check(c){return c.index===2 && c.text!=='"Go"'?'Second':''},
+      fix(c,h){h.update(c.id,{text:'"Go"'})}
     }"#,
     );
     fs::write(&file, json!([first, second]).to_string()).unwrap();
@@ -446,6 +446,11 @@ fn excluding_a_checker_on_the_next_cue_invalidates_a_dependent_claim() {
     )
     .unwrap();
     let ids = vec!["g0".into(), "g1".into()];
+    assert!(
+        ids.iter().all(|id| plan.eligible().contains(id)),
+        "{:?}",
+        plan.proposals
+    );
     let mut pair = plan.select(&ids, || Ok(())).unwrap();
     let mut subset = plan.select(&ids[..1], || Ok(())).unwrap();
     let cancel = AtomicBool::new(false);

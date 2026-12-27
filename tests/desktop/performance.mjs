@@ -453,9 +453,13 @@ export async function qualityPerformance({
     );
     await chooseCommand(browser, 'problems');
     await until('large Issues tab visible', () =>
-      browser.$('button=Check again').then((button) => button.isExisting()),
+      browser
+        .$('.review-dock button[aria-label="Check again"]')
+        .then((button) => button.isExisting()),
     );
-    await (await browser.$('button=Check again')).click();
+    await (
+      await browser.$('.review-dock button[aria-label="Check again"]')
+    ).click();
     await until('large findings restored', async () =>
       browser.execute(
         () => document.querySelectorAll('.finding').length === 100,
