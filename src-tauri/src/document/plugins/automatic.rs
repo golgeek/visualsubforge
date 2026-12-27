@@ -358,21 +358,21 @@ impl Prepared {
             after += proposal.findings().len() as u32;
             // Report-only rules may include dynamic measurements in the
             // message. They contribute exact counts, never competing edits.
-            if !choice.suggest || !proposal.can_fix() {
+            let claimed = result.claimed_sources.contains(&group.source);
+            if !claimed && (!choice.suggest || !proposal.can_fix()) {
                 continue;
             }
             let mut remaining = HashMap::new();
             for f in &group.findings {
                 *remaining.entry((&f.cue_id, &f.message)).or_insert(0usize) += 1;
             }
-            let claimed = result.claimed_sources.contains(&group.source);
+            if claimed && !proposal.findings().is_empty() {
+                conflicts.extend(group.changes.iter().map(|c| c.id().0.to_string()));
+            }
             for f in proposal.findings() {
                 let count = remaining.entry((&f.cue_id, &f.message)).or_default();
                 if claimed || *count == 0 {
                     conflicts.insert(f.cue_id.clone());
-                    if claimed {
-                        conflicts.extend(group.changes.iter().map(|c| c.id().0.to_string()));
-                    }
                 }
                 *count = count.saturating_sub(1);
             }

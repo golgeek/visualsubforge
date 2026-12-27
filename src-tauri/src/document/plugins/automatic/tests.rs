@@ -406,3 +406,49 @@ fn checker_cannot_reverse_native_reflow_or_hide_review_by_throwing() {
         }
     }
 }
+
+#[test]
+fn excluding_a_checker_on_the_next_cue_invalidates_a_dependent_claim() {
+    use vsf_application::quality::issue_plan;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("automatic.json");
+    let first = grant(
+        dir.path(),
+        "first",
+        r#"VSFPlugin={
+      check(c,h){return c.index===1 && (c.text!=='Ready?' || h.getNext(c.id).text!=='Go')?'Pair':''},
+      fix(c,h){h.update(c.id,{text:'Ready?'})}
+    }"#,
+    );
+    let second = grant(
+        dir.path(),
+        "second",
+        r#"VSFPlugin={
+      check(c){return c.index===2 && c.text!=='Go'?'Second':''},
+      fix(c,h){h.update(c.id,{text:'Go'})}
+    }"#,
+    );
+    fs::write(&file, json!([first, second]).to_string()).unwrap();
+    let ready = prepare(&file, 2);
+    assert!(ready.failures.is_empty());
+    let parsed = subtitle_formats::parse(
+        "1\n00:00:01,000 --> 00:00:03,000\n“Ready?”\n\n2\n00:00:01,000 --> 00:00:03,000\n“Go”\n",
+        None,
+    )
+    .unwrap();
+    let plan = issue_plan::prepare(
+        parsed.document,
+        (&Profile::default()).into(),
+        &Scenes::NoMedia,
+        Default::default(),
+        &ready.groups,
+        || Ok(()),
+    )
+    .unwrap();
+    let ids = vec!["g0".into(), "g1".into()];
+    let mut pair = plan.select(&ids, || Ok(())).unwrap();
+    let mut subset = plan.select(&ids[..1], || Ok(())).unwrap();
+    let cancel = AtomicBool::new(false);
+    ready.validate_selection(&mut pair, &cancel).unwrap();
+    assert!(ready.validate_selection(&mut subset, &cancel).is_err());
+}
