@@ -3064,7 +3064,7 @@ export type visualsubforge_font_audit_FontAudit = {
   rows: visualsubforge_font_audit_FontCoverage[];
   uncertain: string[];
   incomplete: boolean;
-  previewOmitted: boolean;
+  previewLimit: visualsubforge_font_audit_PreviewLimit | null;
   videoChecked: boolean;
 };
 
@@ -4295,6 +4295,9 @@ export type visualsubforge_timing_preset_PresetFailure =
   | { kind: 'extension' }
   | { kind: 'quality'; detail: string }
   | { kind: 'detail'; detail: string };
+
+export type visualsubforge_font_audit_PreviewLimit =
+  'installedFonts' | 'tooLarge';
 
 export type vsf_application_quality_timing_fix_Priority =
   'readingSpeed' | 'spacing';

@@ -21,9 +21,29 @@ pub(crate) struct FontAudit {
     rows: Vec<FontCoverage>,
     uncertain: Vec<String>,
     incomplete: bool,
-    preview_omitted: bool,
+    preview_limit: Option<PreviewLimit>,
     video_checked: bool,
 }
+
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+enum PreviewLimit {
+    InstalledFonts,
+    TooLarge,
+}
+
+fn preview_limit(
+    doc: &Document,
+    script: &subtitle_formats::ass::Source,
+) -> Result<Option<PreviewLimit>> {
+    match vsf_application::ass_preview::document(doc, script) {
+        Ok(Some(track)) if track.fonts_omitted => Ok(Some(PreviewLimit::InstalledFonts)),
+        Ok(_) => Ok(None),
+        Err(vsf_application::ass_preview::PacketError::Limit) => Ok(Some(PreviewLimit::TooLarge)),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 struct FontCoverage {
@@ -213,11 +233,6 @@ pub(crate) fn scan(
         rows.push(row);
     }
     check()?;
-    let preview_omitted = match vsf_application::ass_preview::document(doc, script) {
-        Ok(track) => track.is_some_and(|track| track.fonts_omitted),
-        Err(vsf_application::ass_preview::PacketError::Limit) => true,
-        Err(error) => return Err(error.to_string()),
-    };
     Ok(FontAudit {
         rows,
         incomplete,
@@ -226,7 +241,7 @@ pub(crate) fn scan(
             .into_iter()
             .map(|id| id.0.to_string())
             .collect(),
-        preview_omitted,
+        preview_limit: preview_limit(doc, script)?,
         video_checked: video.is_some(),
     })
 }
@@ -234,6 +249,23 @@ pub(crate) fn scan(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn audit_distinguishes_an_installed_font_fallback_from_an_unavailable_track() {
+        let base = include_str!("../../tests/fixtures/subtitles/embedded-font.ass");
+        let check = |text: &str| {
+            let parsed = subtitle_formats::parse(text, None).unwrap();
+            preview_limit(&parsed.document, parsed.source.ass().unwrap()).unwrap()
+        };
+        assert!(check(base).is_none());
+        let fonts = format!("{base}{}", format!("{}\n", "!".repeat(79)).repeat(27000));
+        assert!(matches!(check(&fonts), Some(PreviewLimit::InstalledFonts)));
+        let oversized = include_str!("../../tests/fixtures/subtitles/styles.ass").replace(
+            "Red title",
+            &"A".repeat(vsf_application::ass_preview::MAX_BYTES / 2),
+        );
+        assert!(matches!(check(&oversized), Some(PreviewLimit::TooLarge)));
+    }
+
     #[test]
     fn embedded_character_map_catches_unplayed_missing_glyphs_without_mutation() {
         let source = include_str!("../../tests/fixtures/subtitles/embedded-font.ass")

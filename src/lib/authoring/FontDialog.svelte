@@ -141,7 +141,12 @@
       <h3>{t('auditTitle')}</h3>
       <p>{t('auditHint')}</p>
       {#if !audit.videoChecked}<p>{t('notScanned')}</p>{/if}
-      {#if audit.previewOmitted}<p class="warn">{t('auditOmitted')}</p>{/if}
+      {#if audit.previewLimit === 'installedFonts'}<p class="warn">
+          {t('auditOmitted')}
+        </p>
+      {:else if audit.previewLimit === 'tooLarge'}<p class="warn">
+          {t('tooLarge')}
+        </p>{/if}
       {#if audit.incomplete}<p class="warn">{t('auditPartial')}</p>{/if}
       {#each audit.uncertain as id (id)}<button
           onclick={() => oncue?.(Number(id))}>{t('auditCue', { id })}</button

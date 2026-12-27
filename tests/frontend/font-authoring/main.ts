@@ -147,7 +147,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             ],
             uncertain: [],
             incomplete: false,
-            previewOmitted: true,
+            previewLimit: operation.video ? 'tooLarge' : 'installedFonts',
             videoChecked: !!operation.video,
           };
         }

@@ -172,6 +172,8 @@ for (const language of layoutLocales) {
       await expect(report).toContainText('U+6771 東');
       await button(t('auditVideo')).click();
       await expect(report).toContainText(t('attached'));
+      await expect(report).toContainText(t('tooLarge'));
+      await expect(report).not.toContainText(t('auditOmitted'));
       await expect(report).not.toContainText(t('notScanned'));
       await report.evaluate((el) => el.scrollIntoView({ block: 'start' }));
       expect(

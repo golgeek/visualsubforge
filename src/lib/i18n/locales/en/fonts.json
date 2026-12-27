@@ -93,7 +93,7 @@
   "auditHint": "Checks one face per family, preferring embedded fonts, then video, then installed fonts. Players can choose different weights, shaping and fallback fonts.",
   "notScanned": "Video fonts were not checked.",
   "playingWithoutFonts": "This preview uses installed fonts because the subtitle track is too large with embedded fonts. Saving retains the embedded fonts.",
-  "auditOmitted": "The full track exceeds the preview limit. Embedded fonts may be absent from playback.",
+  "auditOmitted": "This track fits the preview limit only with installed fonts. The preview omits embedded fonts.",
   "auditPartial": "Coverage is uncertain for some fonts or commands. Check these cues and the attachment list.",
   "auditCue": "Go to cue {{id}}",
   "embedded": "Embedded in script",
