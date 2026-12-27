@@ -25,9 +25,11 @@ export class IssueReview {
   page = $state(0);
   show = $state(false);
   private excluded = $state.raw<ReadonlySet<string>>(new Set());
+  private displaced = $state.raw<ReadonlySet<string>>(new Set());
   private opted = $state.raw<ReadonlySet<string>>(new Set());
   private selectionPlan = $state(0);
   private generation: number | undefined;
+  private revision: number | undefined;
   private filtered: () => number[];
   private document: DocumentSession;
   private quality: QualitySession;
@@ -91,13 +93,15 @@ export class IssueReview {
     options: TimingFixOptions,
   ) {
     const { generation, revision } = this.document.snapshot;
-    // A revision (including Apply & next or Undo) replaces the plan,
-    // but only opening another document ends this review. Positive choices
-    // are still scoped to the exact plan ID, never carried into a recheck.
-    if (generation !== this.generation) {
-      this.excluded = new Set();
+    const opened = generation !== this.generation;
+    if (opened) this.excluded = new Set();
+    // Applying a checker can make reflows eligible on the new text.
+    // Keep only explicit rejections across edits, Undo and Redo.
+    if (opened || revision !== this.revision) {
+      this.displaced = new Set();
       this.opted = new Set();
       this.generation = generation;
+      this.revision = revision;
     }
     this.plan.configure({
       generation,
@@ -167,11 +171,11 @@ export class IssueReview {
   selected = $derived.by(() => {
     const projection = this.projection;
     if (!projection) return new Map<string, IssueProposal>();
-    return selectedProposals(
-      projection,
-      this.excluded,
-      this.selectionPlan === this.plan.view?.id ? this.opted : new Set(),
-    );
+    return selectedProposals(projection, {
+      excluded: this.excluded,
+      displaced: this.displaced,
+      opted: this.selectionPlan === this.plan.view?.id ? this.opted : new Set(),
+    });
   });
   selectedIds = $derived([...this.selected.keys()]);
   toggle(items: IssueProposal[], checked: boolean) {
@@ -179,11 +183,13 @@ export class IssueReview {
       projection = this.projection;
     if (!view || !projection || this.plan.accepting) return;
     const excluded = new Set(this.excluded);
+    const displaced = new Set(this.displaced);
     const opted = new Set(this.selectionPlan === view.id ? this.opted : []);
-    toggleProposals(projection, items, checked, excluded, opted);
+    toggleProposals(projection, items, checked, { excluded, displaced, opted });
     this.selectionPlan = view.id;
     this.opted = opted;
     this.excluded = excluded;
+    this.displaced = displaced;
   }
   ghosts(ids: readonly number[]): TimingPreview | null {
     if (!this.show || !this.plan.view || this.plan.validationError) return null;

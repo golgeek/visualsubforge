@@ -19,6 +19,9 @@ const check = {
   source: '',
   fixable: false,
 };
+function choices(excluded = new Set<string>()) {
+  return { excluded, opted: new Set<string>(), displaced: new Set<string>() };
+}
 function edit(
   id: string,
   reason: IssueProposal['reason'] = 'eligible',
@@ -72,8 +75,7 @@ test('grouped claims across pages count once, excluded and dependent changes sta
     [
       ...selectedProposals(
         projection,
-        new Set(exclusionKeys(plan.proposals[0]!, projection)),
-        new Set(),
+        choices(new Set(exclusionKeys(plan.proposals[0]!, projection))),
       ).keys(),
     ],
     ['group'],
@@ -169,7 +171,7 @@ test('declining a cue field protects it through replanning without excluding unr
     },
     check,
   );
-  const selected = selectedProposals(projection, excluded, new Set());
+  const selected = selectedProposals(projection, choices(excluded));
   assert.deepEqual([...selected.keys()], ['retimed', 'unrelated']);
 });
 
@@ -214,7 +216,7 @@ test('rejecting a gap also excludes a replan that moves the other side of the sa
     check,
   );
   assert.equal(next.eligible.size, 1);
-  assert.equal(selectedProposals(next, excluded, new Set()).size, 0);
+  assert.equal(selectedProposals(next, choices(excluded)).size, 0);
 });
 
 test('timing alternatives sharing an endpoint can be switched in either direction', () => {
@@ -232,14 +234,89 @@ test('timing alternatives sharing an endpoint can be switched in either directio
     { ...plan, proposals: [full, partial] },
     check,
   );
-  const excluded = new Set<string>();
-  const opted = new Set<string>();
-  const chosen = () => [
-    ...selectedProposals(projection, excluded, opted).keys(),
-  ];
+  const selection = choices();
+  const chosen = () => [...selectedProposals(projection, selection).keys()];
   assert.deepEqual(chosen(), ['full']);
-  toggleProposals(projection, [partial], true, excluded, opted);
+  toggleProposals(projection, [partial], true, selection);
   assert.deepEqual(chosen(), ['partial']);
-  toggleProposals(projection, [full], true, excluded, opted);
+  toggleProposals(projection, [full], true, selection);
   assert.deepEqual(chosen(), ['full']);
+});
+
+test('resetting filters cannot repair a rejected speed finding from the opposite edge', () => {
+  // With 100 ms of start tolerance the combined plan can move cue 2 later
+  // to fix both the short gap and slow reading, instead of trimming its end.
+  const speed = {
+    cueId: '2',
+    relatedCueId: null,
+    cueIndex: 1,
+    rule: 'rs_low' as const,
+    measured: 4.94,
+    expected: 'At least 5 RS',
+    explanation: 'Slow',
+    severity: 'violation' as const,
+    language: null,
+  };
+  const before = { startMs: 2500, endMs: 5026, text: 'Thank you!' };
+  const trim = edit('trim', 'eligible', ['speed']);
+  trim.kind = 'timing';
+  trim.changes = [{ cueId: '2', before, after: { ...before, endMs: 5000 } }];
+  const initial = projectIssues(
+    {
+      ...plan,
+      proposals: [trim],
+      findings: [{ id: 'speed', native: speed, plugin: null }],
+    },
+    { ...check, timing: 'duration' },
+  );
+  const selection = choices();
+  toggleProposals(initial, [trim], false, selection);
+  const shift = edit('shift', 'eligible', ['gap', 'renumbered']);
+  shift.kind = 'timing';
+  const first = { startMs: 1000, endMs: 2450, text: 'I think so.' };
+  shift.changes = [
+    { cueId: '1', before: first, after: { ...first, endMs: 2446 } },
+    { cueId: '2', before, after: { ...before, startMs: 2526 } },
+  ];
+  const gap = {
+    ...speed,
+    cueId: '1',
+    cueIndex: 0,
+    relatedCueId: '2',
+    rule: 'gap' as const,
+    measured: 50,
+    expected: 'At least 80 ms',
+    explanation: 'Short gap',
+  };
+  const combined = {
+    ...plan,
+    findings: [
+      { id: 'gap', native: gap, plugin: null },
+      { id: 'renumbered', native: speed, plugin: null },
+    ],
+    proposals: [shift],
+  };
+  const reset = projectIssues(combined, check);
+  assert.equal(reset.eligible.size, 1);
+  assert.equal(selectedProposals(reset, selection).size, 0);
+  // A separate gap repair that does not claim the declined finding is safe.
+  const independent = projectIssues(
+    {
+      ...combined,
+      proposals: [
+        {
+          ...shift,
+          findingIds: ['gap'],
+          changes: [
+            { cueId: '1', before: first, after: { ...first, endMs: 2430 } },
+            { cueId: '2', before, after: { ...before, startMs: 2510 } },
+          ],
+        },
+      ],
+    },
+    check,
+  );
+  assert.equal(selectedProposals(independent, selection).size, 1);
+  toggleProposals(reset, [shift], true, selection);
+  assert.equal(selectedProposals(reset, selection).size, 1);
 });

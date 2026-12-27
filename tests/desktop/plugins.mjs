@@ -846,11 +846,21 @@ Eight
 `;
       const inline = join(profile, 'inline.srt');
       const conflict = join(profile, 'conflict.srt');
+      const multiple = join(profile, 'multiple.srt');
       await writeFile(file, original);
       await writeFile(inline, original);
       await writeFile(
         conflict,
         original.replace('This line is', 'This “line” is'),
+      );
+      await writeFile(
+        multiple,
+        original
+          .replace(
+            '“Ready?”',
+            'This line is too long to fit on a single line of text.',
+          )
+          .replaceAll('This line is', 'This “line” is'),
       );
       const waitForBatch = (label) =>
         until(label, () =>
@@ -940,6 +950,7 @@ Eight
           { kind: 'plugin', path: manifest },
           { kind: 'subtitles', path: inline },
           { kind: 'subtitles', path: conflict },
+          { kind: 'subtitles', path: multiple },
         ],
         profile,
       );
@@ -1096,6 +1107,50 @@ Eight
       await ready();
       await record({
         step: 'Explicit checker choice preserved every linked edit and excluded reflow',
+      });
+
+      // Displacing a reflow is temporary. An explicit timing rejection is not.
+      const long = await openSource(multiple);
+      await waitForBatch('Apply All (2)');
+      await hit('.finding[data-index="1"] input:checked');
+      await waitForBatch('Apply All (1)');
+      await hit('.finding[data-index="4"] input:not(:checked)');
+      await click('Apply All (2)');
+      const straight = await documentIs(
+        'checker chosen over two reflows',
+        (d) => d.revision === long.revision + 1,
+      );
+      assert.deepEqual(straight.cues[1], long.cues[1]);
+      for (const i of [2, 3, 4])
+        assert.equal(
+          straight.cues[i].text,
+          long.cues[i].text.replace(/[“”]/g, '"'),
+        );
+      await waitForBatch('Apply All (2)');
+      await browser.saveScreenshot(join(evidence, 'eligible-reflows.png'));
+      await click('Apply All (2)');
+      const wrapped = await documentIs(
+        'apply both newly eligible reflows',
+        (d) => d.revision === straight.revision + 1,
+      );
+      assert.deepEqual(wrapped.cues[1], long.cues[1]);
+      for (const i of [2, 3]) {
+        assert.ok(wrapped.cues[i].text.includes('\n'));
+        assert.equal(
+          wrapped.cues[i].text.replace('\n', ' '),
+          straight.cues[i].text,
+        );
+      }
+      await click('Undo');
+      const unwrapped = await documentIs('undo both reflows', (d) => d.canRedo);
+      assert.deepEqual(unwrapped.cues, straight.cues);
+      await ready();
+      await click('Undo');
+      const curly = await documentIs('undo quotes', (d) => !d.dirty);
+      assert.deepEqual(curly.cues, long.cues);
+      await ready();
+      await record({
+        step: 'Both reflows returned after applying quotes, preserving the rejected duration',
       });
     }
     report.status = 'passed';

@@ -92,13 +92,19 @@ export function selectable(p: IssueProposal) {
 // A filtered list is an admission boundary, not just a visual preference.
 // Work on the complete index and page only after checking grouped claims.
 export function projectIssues(view: IssuePlanView, filter: IssueFilter) {
-  // A replan can fix a gap by moving the other cue. Keep the affected
-  // pair stable even when the changed endpoint and finding ID both move.
-  const pairs = new Map<string, string>();
+  // Replanning can fix the same timing problem from the opposite edge.
+  // Finding IDs are local to the plan, so use the rule and stable cue IDs.
+  const timingClaims = new Map<string, string>();
   for (const { id, native } of view.findings) {
-    if (native?.relatedCueId && timingFamily(native.rule) === 'gap') {
-      pairs.set(id, 'pair:' + native.cueId + ':' + native.relatedCueId);
-    }
+    if (!native) continue;
+    const family = timingFamily(native.rule);
+    if (!family) continue;
+    timingClaims.set(
+      id,
+      family === 'gap' && native.relatedCueId
+        ? 'pair:' + native.cueId + ':' + native.relatedCueId
+        : 'rule:' + native.cueId + ':' + native.rule,
+    );
   }
   const scope = filter.scope && new Set(filter.scope.map(String));
   const rows = view.findings.filter(({ native, plugin }) => {
@@ -175,7 +181,7 @@ export function projectIssues(view: IssuePlanView, filter: IssueFilter) {
     findings,
     affected,
     byFinding,
-    pairs,
+    timingClaims,
     byId,
     visible,
     eligible,
@@ -216,28 +222,34 @@ export function exclusionKeys(p: IssueProposal, projection: Projection) {
     if (before.text !== after.text) keys.push(field + ':text');
   }
   for (const id of p.findingIds) {
-    const pair = projection.pairs.get(id);
-    if (pair) keys.push(pair);
+    const claim = projection.timingClaims.get(id);
+    if (claim) keys.push(claim);
   }
   return keys;
 }
 
-// Update private copies of both sets before publishing the next selection.
-// A decision approval lasts one plan. A rejection lasts one document.
+type Choices<T = Set<string>> = {
+  excluded: T;
+  displaced: T;
+  opted: T;
+};
+
+// Only Skip and explicit unchecks record a rejection for this document.
+// A competing fix is displaced for this revision, even across scope changes.
+// Positive approval is valid only for the exact plan.
 export function toggleProposals(
   projection: Projection,
   items: readonly IssueProposal[],
   checked: boolean,
-  excluded: Set<string>,
-  opted: Set<string>,
+  { excluded, displaced, opted }: Choices,
 ) {
-  function exclude(p: IssueProposal) {
-    for (const key of exclusionKeys(p, projection)) excluded.add(key);
+  function exclude(p: IssueProposal, target: Set<string>) {
+    for (const key of exclusionKeys(p, projection)) target.add(key);
     opted.delete(p.id);
   }
   if (!checked) {
     // Skip can reject a linked change even if the group is out of scope.
-    for (const item of items) exclude(item);
+    for (const item of items) exclude(item, excluded);
     return;
   }
   // All eligible already includes every prerequisite. Walk the dependency
@@ -254,13 +266,13 @@ export function toggleProposals(
       );
   // A rival requiring a decision can become a default when scope narrows.
   // Exclude each displaced group once, even for thousands of reflows.
-  const displaced = new Set<string>();
+  const seen = new Set<string>();
   for (const p of include) {
     for (const other of p.conflictsWith) {
-      if (displaced.has(other)) continue;
-      displaced.add(other);
+      if (seen.has(other)) continue;
+      seen.add(other);
       const conflict = projection.byId.get(other);
-      if (conflict) exclude(conflict);
+      if (conflict) exclude(conflict, displaced);
     }
   }
   for (const p of include) {
@@ -268,7 +280,10 @@ export function toggleProposals(
     // Opting in must leave that default blocked. Explicitly restoring the
     // default clears the endpoint rejection after displacing the partial.
     if (p.reason === 'eligible') {
-      for (const key of exclusionKeys(p, projection)) excluded.delete(key);
+      for (const key of exclusionKeys(p, projection)) {
+        excluded.delete(key);
+        displaced.delete(key);
+      }
     } else {
       opted.add(p.id);
     }
@@ -277,17 +292,17 @@ export function toggleProposals(
 
 export function selectedProposals(
   projection: Projection,
-  excluded: ReadonlySet<string>,
-  opted: ReadonlySet<string>,
+  { excluded, displaced, opted }: Choices<ReadonlySet<string>>,
 ) {
   const chosen = new Map(
-    [...projection.visible].filter(
-      ([id, p]) =>
-        opted.has(id) ||
-        (projection.eligible.has(id) &&
-          (!excluded.size ||
-            !exclusionKeys(p, projection).some((key) => excluded.has(key)))),
-    ),
+    [...projection.visible].filter(([id, p]) => {
+      if (opted.has(id)) return true;
+      if (!projection.eligible.has(id)) return false;
+      if (!excluded.size && !displaced.size) return true;
+      return !exclusionKeys(p, projection).some(
+        (key) => excluded.has(key) || displaced.has(key),
+      );
+    }),
   );
   prune(chosen);
   return chosen;

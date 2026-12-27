@@ -632,6 +632,37 @@ test('choose the complete checker group or reflow, never both', async ({
   );
 });
 
+test('a displaced reflow becomes eligible after the checker runs, while explicit rejections persist', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 970 });
+  await page.goto('/tests/frontend/issue-batch/?competing');
+  const dock = page.locator('.review-dock');
+  const action = dock.locator('.apply-all');
+  const shot = dock.locator('.finding[data-index="1"] input');
+  const line = dock.locator('.finding[data-index="2"] input');
+  const quotes = dock.locator('.finding[data-index="3"] input');
+  await expect(action).toHaveText('Apply All (2)');
+  await shot.uncheck();
+  await quotes.check();
+  await action.click();
+  await expect(quotes).toHaveCount(0);
+  await expect(line).toBeChecked();
+  await expect(shot).not.toBeChecked();
+  await expect(action).toHaveText('Apply All (1)');
+
+  // An explicit rejection of the reflow itself must survive Undo and Redo.
+  await line.uncheck();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(quotes).toBeVisible();
+  await expect(quotes).not.toBeChecked();
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect(quotes).toHaveCount(0);
+  await expect(line).not.toBeChecked();
+  await expect(shot).not.toBeChecked();
+  await expect(action).toBeDisabled();
+});
+
 test('a checker outside Apply All stays optional and yields to explicit select all', async ({
   page,
 }) => {

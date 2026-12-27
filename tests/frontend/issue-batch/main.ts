@@ -326,7 +326,33 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return {
             id: args.id,
             findings: remaining(applied),
-            proposals: proposals.filter((p) => !applied.includes(p.id)),
+            proposals: proposals
+              .filter((p) => !applied.includes(p.id))
+              .map((p) => {
+                if (
+                  p.id !== 'line' ||
+                  !applied.includes('quotes') ||
+                  !query.has('competing')
+                )
+                  return p;
+                const text = doc.cues[2]!.text;
+                const change = p.changes[0]!;
+                return {
+                  ...p,
+                  reason: 'eligible' as const,
+                  conflictsWith: [],
+                  changes: [
+                    {
+                      ...change,
+                      before: { ...change.before, text },
+                      after: {
+                        ...change.after,
+                        text: text.replace(' needs', '\nneeds'),
+                      },
+                    },
+                  ],
+                };
+              }),
             manual: query.has('manual')
               ? [
                   {
