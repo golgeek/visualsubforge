@@ -131,6 +131,7 @@ each variant's numbered set. Colors accept bounded 32-bit hex or signed/unsigned
 decimal. Existing unsupported fields are retained read-only. These are authoring
 limits, not a claim that every other imported value is invalid ASS/SSA.
 
+The editor identifies a malformed Comment event by its source line, including when its separator is missing.
 Malformed Comment events and incomplete, nested, transformed, padded, spaced,
 parenthesized or oversized reset syntax block renaming with an actionable error.
 Definition edits that do not rename retain such text and report its reference

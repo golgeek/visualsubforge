@@ -12,6 +12,7 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     sync::Arc,
 };
+pub use styles::CommentRenameError;
 type Result<T> = std::result::Result<T, String>;
 use subtitle_core::{Cue, CueId, CueMetadata, Document, Milliseconds};
 

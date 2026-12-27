@@ -99,6 +99,7 @@
   "ambiguousName": "Nom ambigu. Créez une copie avec un nom unique.",
   "defaultName": "Conservez le nom Default. Renommez une copie.",
   "invalidDefinition": "Vérifiez les champs du style et choisissez un nom unique.",
+  "malformedComment": "Vérifiez l’événement Comment à la ligne {{line}} avant de renommer ce style.",
   "resetFailed": "Vérifiez les balises de réinitialisation avant de renommer le style.",
   "tooManyCues": "Modification des styles limitée à {{limit}} sous-titres.",
   "previewFailed": "Vérifiez le style et relancez l’aperçu.",

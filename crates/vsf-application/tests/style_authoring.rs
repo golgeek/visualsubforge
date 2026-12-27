@@ -372,3 +372,46 @@ fn rename_uses_significant_trailing_style_spaces_for_dialogue_and_comments() {
     assert_eq!(proposed.summary.changed_cues, 1);
     assert_eq!(proposed.summary.changed_comments, 1);
 }
+
+#[test]
+fn timestamp_colons_cannot_stand_in_for_the_comment_separator() {
+    let rename = edit("Title", &[("Name", "New")]);
+    for prefix in ["Comment Title,", "  cOmMeNt\tTitle,", "Comment,Title,"] {
+        let input = ASS.replace("Comment: Default,", prefix);
+        let parsed = subtitle_formats::parse(&input, None).unwrap();
+        let editor = Editor::with_properties(parsed.document, parsed.source);
+        let error = styles::propose(editor.document(), editor.properties(), &rename, || Ok(()))
+            .err()
+            .unwrap();
+        assert!(error.contains("Comment") && error.contains("17"), "{error}");
+        assert_eq!(editor.revision(), 0);
+        assert!(!editor.can_undo());
+        assert_eq!(
+            editor.properties().serialize(editor.document()).unwrap(),
+            input
+        );
+        let safe = styles::propose(
+            editor.document(),
+            editor.properties(),
+            &edit("Title", &[("Fontsize", "42")]),
+            || Ok(()),
+        )
+        .unwrap();
+        assert_eq!(
+            safe.source().serialize(safe.document()).unwrap(),
+            input.replace("Title,sans-serif,36,", "Title,sans-serif,42,")
+        );
+    }
+    // Style precedes End and Start in this fixture.
+    let input = ASS.replace("Comment: Default,", "  cOmMeNt :  Title,");
+    let parsed = subtitle_formats::parse(&input, None).unwrap();
+    let proposal = styles::propose(&parsed.document, &parsed.source, &rename, || Ok(())).unwrap();
+    assert_eq!(proposal.summary.changed_comments, 1);
+    assert!(
+        proposal
+            .source()
+            .serialize(proposal.document())
+            .unwrap()
+            .contains("  cOmMeNt :  New,")
+    );
+}

@@ -95,6 +95,7 @@
   "ambiguousName": "This name is ambiguous. Make a copy with a unique name.",
   "defaultName": "Keep the name Default. Rename a copy instead.",
   "invalidDefinition": "Check the style fields and use a unique name.",
+  "malformedComment": "Check the Comment event on line {{line}} before renaming this style.",
   "resetFailed": "Check the style reset tags before renaming this style.",
   "tooManyCues": "Style editing supports up to {{limit}} cues.",
   "previewFailed": "Check the style and preview again.",

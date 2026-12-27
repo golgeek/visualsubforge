@@ -40,6 +40,10 @@ function previewError(problem: StyleReview['problem']) {
       return t('ambiguousName');
     case 'definition':
       return t('invalidDefinition');
+    case 'malformedComment':
+      return t('malformedComment', {
+        line: new Intl.NumberFormat(text.language).format(problem.line),
+      });
     case 'reset':
       return t('resetFailed');
     case 'tooManyCues':

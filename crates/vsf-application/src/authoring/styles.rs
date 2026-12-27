@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use subtitle_core::{Cue, Document};
 use subtitle_formats::{
     Source,
-    ass::{Style, Variant},
+    ass::{CommentRenameError, Style, Variant},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,6 +91,7 @@ pub enum StyleProblem {
     DefaultName,
     Definition,
     Reset,
+    MalformedComment { line: u32 },
     TooManyCues { limit: u32 },
     Other,
 }
@@ -279,12 +280,21 @@ pub fn propose_detailed(
         cues.push(next);
     }
     let changed_comments = if renamed {
-        let (next, count) = updated.rename_comment_references(
-            &original.name,
-            &style.name,
-            |text| rename_resets(text, &original.name, &style.name),
-            &mut checkpoint,
-        )?;
+        let (next, count) = updated
+            .rename_comment_references(
+                &original.name,
+                &style.name,
+                |text| rename_resets(text, &original.name, &style.name),
+                &mut checkpoint,
+            )
+            .map_err(|error| match error {
+                CommentRenameError::Malformed { line } => StyleFailure::new(
+                    StyleProblem::MalformedComment { line: line as u32 },
+                    format!("Cannot rename a style: malformed Comment event on line {line}"),
+                ),
+                CommentRenameError::Reset(detail) => StyleFailure::new(StyleProblem::Reset, detail),
+                CommentRenameError::Interrupted(detail) => StyleFailure::from(detail),
+            })?;
         updated = next;
         u32::try_from(count).map_err(|_| "Too many commented events")?
     } else {

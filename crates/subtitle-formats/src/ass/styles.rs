@@ -9,6 +9,13 @@ pub const MAX_STYLES: usize = 1024;
 pub const MAX_STYLE_FIELDS: usize = 64;
 pub const MAX_STYLE_VALUE_BYTES: usize = 1024;
 
+#[derive(Debug)]
+pub enum CommentRenameError {
+    Malformed { line: usize },
+    Reset(String),
+    Interrupted(String),
+}
+
 impl Style {
     /// Set an existing field. The Name field retains only its delimiter spacing.
     pub fn with_field(&self, name: &str, value: &str) -> Result<Self> {
@@ -122,13 +129,13 @@ impl Source {
         new: &str,
         mut text: impl FnMut(&str) -> Result<String>,
         mut checkpoint: impl FnMut() -> Result<()>,
-    ) -> Result<(Self, usize)> {
+    ) -> std::result::Result<(Self, usize), CommentRenameError> {
         let mut records = self.1.records.clone();
         let mut in_events = false;
         let mut format = None;
         let mut changed = 0;
         for (index, line) in self.0.lines.iter().enumerate() {
-            checkpoint()?;
+            checkpoint().map_err(CommentRenameError::Interrupted)?;
             let raw = self.1.records.get(&index).unwrap_or(&line.raw);
             let body = raw
                 .strip_suffix("\r\n")
@@ -145,18 +152,21 @@ impl Source {
             if !in_events {
                 continue;
             }
-            let Some((prefix, fields)) = body.split_once(':') else {
-                if trimmed.to_ascii_lowercase().starts_with("comment") {
-                    return Err("Cannot rename a style while a Comment event is malformed".into());
-                }
-                continue;
-            };
-            if !prefix.trim().eq_ignore_ascii_case("Comment") {
+            // Recognize the record before looking for its separator. A missing
+            // colon must never make a timestamp look like the record prefix.
+            let kind = trimmed
+                .split(|ch: char| !ch.is_alphanumeric() && ch != '_')
+                .next();
+            if !kind.is_some_and(|name| name.eq_ignore_ascii_case("Comment")) {
                 continue;
             }
-            let columns = format.ok_or("Cannot rename a style: Comment has no Format")?;
-            let mut values = super::values(fields, columns, true)
-                .map_err(|_| "Cannot rename a style while a Comment event is malformed")?;
+            let malformed = || CommentRenameError::Malformed { line: index + 1 };
+            let (prefix, fields) = body
+                .split_once(':')
+                .filter(|(name, _)| name.trim().eq_ignore_ascii_case("Comment"))
+                .ok_or_else(malformed)?;
+            let columns = format.ok_or_else(malformed)?;
+            let mut values = super::values(fields, columns, true).map_err(|_| malformed())?;
             let mut dirty = false;
             for (column, value) in columns.iter().zip(&mut values) {
                 if column.eq_ignore_ascii_case("Style")
@@ -167,7 +177,7 @@ impl Source {
                     replace_ass_style_name(value, &format!("{}{new}", "*".repeat(stars)));
                     dirty = true;
                 } else if column.eq_ignore_ascii_case("Text") {
-                    let updated = text(value)?;
+                    let updated = text(value).map_err(CommentRenameError::Reset)?;
                     dirty |= *value != updated;
                     *value = updated;
                 }

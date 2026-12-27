@@ -5938,6 +5938,7 @@ export type vsf_application_authoring_styles_StyleProblem =
   | { kind: 'defaultName' }
   | { kind: 'definition' }
   | { kind: 'reset' }
+  | { kind: 'malformedComment'; line: number }
   | { kind: 'tooManyCues'; limit: number }
   | { kind: 'other' };
 
