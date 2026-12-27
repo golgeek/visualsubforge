@@ -1131,9 +1131,9 @@ async function runWorkflows() {
       record,
       binary,
       getPid: () => app.pid,
-      restart: async (choices) => {
+      restart: async (choices, dataRoot) => {
         await terminate();
-        await launch(choices);
+        await launch(choices, dataRoot);
         return browser;
       },
     });

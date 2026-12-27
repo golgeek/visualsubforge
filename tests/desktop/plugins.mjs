@@ -788,6 +788,173 @@ export async function pluginWorkflow({
           bytes: Buffer.byteLength(expected),
         });
       }
+    if (!withNativePreview) {
+      // Isolate grants, language settings and recovery from the format matrix.
+      const profile = join(root, 'mixed-review');
+      const manifest = join(profile, 'manifest.json');
+      const file = join(profile, 'mixed.srt');
+      await mkdir(profile);
+      await writeFile(
+        manifest,
+        JSON.stringify({
+          version: 1,
+          id: 'test.quotes',
+          name: 'Quote pairs',
+          api: 'vsf-1',
+          entry: 'main.js',
+          requires: ['rules', 'fixes'],
+        }),
+      );
+      await writeFile(
+        join(profile, 'main.js'),
+        `VSFPlugin={
+        check(c){return /[“”]/.test(c.text)?'Curly quotes':''},
+        fix(c,h){h.update(c.id,{text:c.text.replace(/[“”]/g,'"')})}
+      }`,
+      );
+      await writeFile(
+        file,
+        `1
+00:00:00,000 --> 00:00:02,000
+One
+
+2
+00:00:03,000 --> 00:00:03,300
+Two
+
+3
+00:00:05,000 --> 00:00:08,500
+This line is too long to fit on a single line of text.
+
+4
+00:00:09,000 --> 00:00:10,500
+“Ready?”
+
+5
+00:00:11,000 --> 00:00:12,500
+“Go”
+
+6
+00:00:13,000 --> 00:00:15,000
+Zzyyxx
+
+7
+00:00:16,000 --> 00:00:18,100
+Seven
+
+8
+00:00:18,000 --> 00:00:20,000
+Eight
+`,
+      );
+      browser = await restart([], profile);
+      await ready();
+      const baseline = await invoke('preferences_get');
+      const draft = structuredClone(baseline);
+      const { epoch } = (await invoke('quality_settings')).current;
+      draft.quality.id = 'mixed-review';
+      draft.quality.name = 'Mixed review';
+      draft.quality.limitations = [];
+      draft.quality.languageTools = {
+        dictionary: 'en-US',
+        spelling: true,
+        typography: false,
+        capitalization: false,
+        dialogueMarkers: false,
+      };
+      draft.quality.rules.speed.enabled = false;
+      draft.quality.timing.sceneBeforeMs =
+        draft.quality.timing.sceneAfterMs = 0;
+      draft.timing = { ...draft.timing, ...draft.quality.timing };
+      await invoke('preferences_save', { baseline, draft, epoch });
+      browser = await restart(
+        [
+          { kind: 'subtitles', path: file },
+          { kind: 'plugin', path: manifest },
+        ],
+        profile,
+      );
+      await ready();
+      await menu('openSubtitles');
+      const before = await documentIs(
+        'mixed source',
+        (d) => d.loaded && d.cues.length === 8,
+      );
+      await open();
+      await click('Choose plugin…');
+      await click('Run checker');
+      for (const [index, key] of [
+        'automatic',
+        'suggest',
+        'include',
+      ].entries()) {
+        await until('enable ' + key, () =>
+          browser.execute((index) => {
+            const e = document.querySelectorAll(
+              'dialog[open] .automatic input',
+            )[index];
+            if (!e || e.disabled) return false;
+            if (!e.checked) e.click();
+            return true;
+          }, index),
+        );
+        await until('persist ' + key, async () => {
+          const [grant] = await invoke('automatic_choices');
+          return !!grant && (index === 0 || grant[key]);
+        });
+      }
+      await click('Close plugins');
+      await ready();
+      if (!(await browser.$('.review-dock .apply-all').isExisting()))
+        await menu('problems');
+      const rows = () =>
+        browser.execute(() =>
+          Array.from(
+            document.querySelectorAll('.review-dock .finding'),
+            (row) => row.textContent,
+          ),
+        );
+      await until(
+        'six mixed findings',
+        async () => (await rows()).length === 6,
+      );
+      assert.deepEqual((await status()).cues, before.cues);
+      await click('Apply All (4)');
+      const accepted = await documentIs(
+        'single mixed edit',
+        (d) => d.revision === before.revision + 1,
+      );
+      assert.equal(accepted.cues[3].text, '"Ready?"');
+      assert.equal(accepted.cues[4].text, '"Go"');
+      assert.ok(accepted.cues[2].text.includes('\n'));
+      assert.equal(accepted.cues[5].text, 'Zzyyxx');
+      assert.ok(accepted.cues[6].endMs <= accepted.cues[7].startMs);
+      assert.notEqual(accepted.cues[1].endMs, before.cues[1].endMs);
+      await until('manual spelling only', async () => {
+        const remaining = await rows();
+        return remaining.length === 1 && remaining[0].includes('Spelling');
+      });
+      await click('Undo');
+      const undone = await documentIs('undo mixed edit', (d) => d.canRedo);
+      assert.deepEqual(undone.cues, before.cues);
+      assert.equal(undone.canUndo, false);
+      await click('Redo');
+      const redone = await documentIs(
+        'redo mixed edit',
+        (d) => !d.canRedo && d.canUndo,
+      );
+      assert.deepEqual(redone.cues, accepted.cues);
+      report.controls.push({
+        name: 'Issues & Fixes mixed batch',
+        findings: 6,
+        proposals: 4,
+        remaining: 1,
+        oneUndoRedo: true,
+      });
+      await record({
+        step: 'Integrated checker and native fixes, one Undo and Redo',
+      });
+    }
     report.status = 'passed';
     await save();
   } catch (error) {
