@@ -528,6 +528,7 @@ fn selection_geometry(
     windows: &Windows,
     checkpoint: &mut impl FnMut() -> Result<()>,
 ) -> Result<Vec<usize>> {
+    let mut invalid = Vec::new();
     let indices = super::timing_order(before);
     for order in super::timing_groups(before, &indices) {
         let mut prior_start = None;
@@ -539,17 +540,19 @@ fn selection_geometry(
             let (s, e) = (new.start().get(), new.end().get());
             let (os, oe) = (old.start().get(), old.end().get());
             if (old.timing_locked() && (s, e) != (os, oe))
-                || prior_start.is_some_and(|p| p > (s, i))
                 || (s != os
                     && (windows.containing(s).is_some()
                         || s.abs_diff(os) > options.start_tolerance_ms.into()
                             && !windows.containing(os).is_some_and(|w| w.1 == s as i64)))
                 || (e != oe && windows.containing(e).is_some())
             {
-                return Ok(vec![i]);
+                invalid.push(i);
+            }
+            if prior_start.is_some_and(|p| p > (s, i)) {
+                invalid.extend([order[pos - 1], i]);
             }
             if s < os && s < frontier {
-                return Ok(vec![i]);
+                invalid.push(i);
             }
             if let Some(&next) = order.get(pos + 1) {
                 let old_gap = before.cues()[next].start().get() as i64 - oe as i64;
@@ -557,14 +560,14 @@ fn selection_geometry(
                 if new_gap < old_gap.min(context.profile.timing.cue_gap_ms.into())
                     || e > oe && new_gap < 0
                 {
-                    return Ok(vec![i, next]);
+                    invalid.extend([i, next]);
                 }
             }
             frontier = frontier.max(e);
             prior_start = Some((s, i));
         }
     }
-    Ok(Vec::new())
+    Ok(invalid)
 }
 
 fn unresolved_by_cue(

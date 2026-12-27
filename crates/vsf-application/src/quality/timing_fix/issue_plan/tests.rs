@@ -308,3 +308,38 @@ fn shot_boundary_and_partial_scene_evidence_in_a_mixed_file() {
         assert_eq!(editor.document(), &fixed);
     }
 }
+
+#[test]
+fn two_unsafe_checker_shifts_do_not_block_other_default_fixes() {
+    let (profile, doc, mut group) = fixture();
+    let mut groups = vec![];
+    for (f, mut c) in group.findings.drain(..).zip(group.changes.drain(..)) {
+        c = cue(c.id().0, c.start().get() + 10, c.end().get(), c.text());
+        groups.push(PluginGroup {
+            source: f.source.clone(),
+            findings: vec![f],
+            changes: vec![c],
+            include: true,
+            conflict: false,
+        });
+    }
+    let plan = prepare(
+        doc,
+        (&profile).into(),
+        &Scenes::NoMedia,
+        Request::default(),
+        &groups,
+        || Ok(()),
+    )
+    .unwrap();
+    assert_eq!(
+        plan.proposals
+            .iter()
+            .filter(|p| p.reason == Reason::Unsafe)
+            .count(),
+        2
+    );
+    let ids = ready(&plan);
+    assert_eq!(ids.len(), 3);
+    plan.select(&ids, || Ok(())).unwrap();
+}

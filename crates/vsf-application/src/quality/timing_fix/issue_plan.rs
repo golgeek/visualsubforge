@@ -389,22 +389,94 @@ impl IssuePlan {
             }
         }
     }
-    fn validate_defaults(&mut self, checkpoint: &mut impl FnMut() -> Result<()>) -> Result<()> {
-        let ids: Vec<_> = self
-            .proposals
+    pub fn eligible(&self) -> Vec<String> {
+        self.proposals
             .iter()
             .filter(|p| p.reason == Reason::Eligible)
             .map(|p| p.id.clone())
+            .collect()
+    }
+
+    pub fn withhold_checkers(
+        &mut self,
+        sources: &HashSet<String>,
+        mut checkpoint: impl FnMut() -> Result<()>,
+    ) -> Result<()> {
+        let failed: HashSet<_> = self
+            .plugins
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| sources.contains(&f.source))
+            .map(|(i, _)| format!("p{i}"))
             .collect();
-        if ids.is_empty() {
-            return Ok(());
+        for p in &mut self.proposals {
+            if p.finding_ids.iter().any(|id| failed.contains(id)) {
+                p.reason = Reason::Unsafe;
+            }
         }
-        let (_, bad) = self.evaluate(&ids, checkpoint)?;
-        if !bad.is_empty() {
+        self.dependencies();
+        self.validate_defaults(&mut checkpoint)
+    }
+
+    pub fn withhold_conflicts(
+        &mut self,
+        affected: &HashSet<String>,
+        mut checkpoint: impl FnMut() -> Result<()>,
+    ) -> Result<()> {
+        let mut found = false;
+        for p in &mut self.proposals {
+            if p.reason == Reason::Eligible
+                && p.changes.iter().any(|c| affected.contains(&c.cue_id))
+            {
+                p.reason = Reason::Conflict;
+                found = true;
+            }
+        }
+        // A checker can report an untouched neighbour without identifying
+        // which writer triggered it. Never guess at a safe subset.
+        if !found {
+            for p in &mut self.proposals {
+                if p.reason == Reason::Eligible {
+                    p.reason = Reason::Decision;
+                }
+            }
+        }
+        self.dependencies();
+        self.validate_defaults(&mut checkpoint)
+    }
+
+    fn validate_defaults(&mut self, checkpoint: &mut impl FnMut() -> Result<()>) -> Result<()> {
+        // Removing a writer can expose a second dependency. Bound the number
+        // of full passes even if a file contains a long chain of dependencies.
+        for pass in 0..3 {
+            let ids = self.eligible();
+            if ids.is_empty() {
+                return Ok(());
+            }
+            let (_, mut bad) = self.evaluate(&ids, checkpoint)?;
+            if bad.is_empty() {
+                return Ok(());
+            }
+            let written: HashSet<_> = self
+                .proposals
+                .iter()
+                .filter(|p| p.reason == Reason::Eligible)
+                .flat_map(|p| p.changes.iter().map(|c| c.index))
+                .collect();
+            let order = super::super::timing_order(self.original());
+            for group in super::super::timing_groups(self.original(), &order) {
+                for pair in group.windows(2) {
+                    if bad.contains(&pair[1]) && !written.contains(&pair[1]) {
+                        bad.insert(pair[0]);
+                    }
+                }
+            }
             for p in &mut self.proposals {
                 if p.reason == Reason::Eligible && p.changes.iter().any(|c| bad.contains(&c.index))
                 {
                     p.reason = Reason::Unsafe;
+                } else if pass == 2 && p.reason == Reason::Eligible {
+                    p.reason = Reason::Decision;
                 }
             }
             self.dependencies();
@@ -465,7 +537,14 @@ impl IssuePlan {
         }
         let mut cues = Vec::with_capacity(values.len());
         let mut updates = Vec::with_capacity(values.len());
-        for (old, v) in plan.document.cues().iter().zip(values) {
+        let mut crossed = HashSet::new();
+        for (index, (old, mut v)) in plan.document.cues().iter().zip(values).enumerate() {
+            if v.start_ms >= v.end_ms
+                && (v.start_ms != old.start().get() || v.end_ms != old.end().get())
+            {
+                crossed.insert(index);
+                v = Value::from(old);
+            }
             checkpoint()?;
             let start = Milliseconds::new(v.start_ms).map_err(|e| Error::Invalid(e.to_string()))?;
             let end = Milliseconds::new(v.end_ms).map_err(|e| Error::Invalid(e.to_string()))?;
@@ -491,6 +570,7 @@ impl IssuePlan {
         };
         let after = evaluate_with_scenes(&candidate, context, &plan.scenes, |_, _| checkpoint())?;
         let mut bad = unsafe_indices(&plan.before, &after, &plan.units, &units);
+        bad.extend(crossed);
         bad.extend(selection_geometry(
             &plan.document,
             &candidate,
@@ -523,6 +603,15 @@ impl IssuePlan {
         let after_count = after.findings.len() + self.plugins.len() - resolved_plugins.len();
         Ok((
             SelectionResult {
+                candidate,
+                native_after: after.findings.len() as u32,
+                claimed_sources: self
+                    .plugins
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| resolved_plugins.contains(&format!("p{i}")))
+                    .map(|(_, f)| f.source.clone())
+                    .collect(),
                 edit: Edit::UpdateBatch { cues: updates },
                 before: before_count as u32,
                 after: after_count as u32,
@@ -545,6 +634,9 @@ impl IssuePlan {
     }
 }
 pub struct SelectionResult {
+    pub candidate: Document,
+    pub native_after: u32,
+    pub claimed_sources: HashSet<String>,
     pub edit: Edit,
     pub before: u32,
     pub after: u32,

@@ -651,9 +651,6 @@ fn same_markup(before: &str, after: &str, format: subtitle_formats::Format) -> b
             .eq(new.protected.iter().map(|r| &after[r.clone()]))
 }
 
-#[cfg(test)]
-mod tests;
-
 /// Apply only checker-supplied, unambiguous source ranges, right to left so
 /// offsets remain those of the accepted cue. Reuse the manual preview guards.
 pub(crate) fn issue_text(
@@ -720,3 +717,6 @@ pub(crate) fn issue_text(
     }
     Ok((text != cue.text() && !ids.is_empty()).then_some((text, ids)))
 }
+
+#[cfg(test)]
+mod tests;
