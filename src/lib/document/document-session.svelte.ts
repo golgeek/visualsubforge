@@ -77,6 +77,7 @@ type Client = Omit<
   | 'textAccept'
   | 'timingFixAccept'
   | 'cueFixesAccept'
+  | 'issueAccept'
   | 'batchTimingAccept'
   | 'translationAction'
 > &
@@ -89,6 +90,7 @@ type Client = Omit<
       | 'textAccept'
       | 'timingFixAccept'
       | 'cueFixesAccept'
+      | 'issueAccept'
       | 'batchTimingAccept'
       | 'translationAction'
     >
@@ -505,7 +507,7 @@ export class DocumentSession {
     try {
       return await this.update(() => {
         sent = true;
-        return issueAccept(id, ids);
+        return (this.client.issueAccept ?? issueAccept)(id, ids);
       });
     } catch (error) {
       // An IPC rejection can follow a committed edit. Read back, never replay.
@@ -603,7 +605,7 @@ export class DocumentSession {
       ? operationSelection(options.plan, before.cues, next.cues)
       : options.preferred;
     const preserveList =
-      this.multi.ids.size > 1 &&
+      this.multi.ids.size > 0 &&
       preferred === undefined &&
       this.selection !== this.multi.primary;
     this.selection =
