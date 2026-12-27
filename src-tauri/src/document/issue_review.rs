@@ -223,7 +223,7 @@ pub(crate) async fn issue_prepare(
                 s.quality.lexicon(),
             ))
         })?;
-        let plugins = automatic::run(
+        let mut plugins = automatic::run(
             crate::plugin_choices::automatic_path(&app),
             &document,
             &source,
@@ -237,7 +237,7 @@ pub(crate) async fn issue_prepare(
             format: source.format(),
             lexicon: Some(&lexicon),
         };
-        let plan = issue_plan::prepare(
+        let mut plan = issue_plan::prepare(
             document,
             context,
             &scenes.data,
@@ -246,6 +246,7 @@ pub(crate) async fn issue_prepare(
             planning_checkpoint(&cancel),
         )
         .map_err(|e| e.to_string())?;
+        plugins.validate_defaults(&mut plan, &cancel)?;
         let review = Arc::new(Review {
             key,
             scenes: scenes.key,
@@ -351,10 +352,11 @@ fn selected<T>(
         let job = s.issues.job(id)?;
         Ok((job.review.clone().ok_or(STALE)?, job.cancel.clone()))
     })?;
-    let result = review
+    let mut result = review
         .plan
         .select(ids, planning_checkpoint(&cancel))
         .map_err(|e| e.to_string())?;
+    review.plugins.validate_selection(&mut result, &cancel)?;
     let publish = || {
         current(app, id, &review, |s| {
             if commit {

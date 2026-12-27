@@ -113,16 +113,26 @@ fn opposing_rule_is_detected_even_when_the_initial_document_passes_it() {
     let reverse = grant(dir.path(), "reverse", REVERSE);
     for choices in [json!([quotes, reverse]), json!([reverse, quotes])] {
         fs::write(&file, choices.to_string()).unwrap();
-        let ready = prepare(&file, 2);
+        let mut ready = prepare(&file, 2);
         assert!(ready.failures.is_empty());
         assert_eq!(ready.groups.len(), 2);
+        let parsed = subtitle_formats::parse("1\n00:00:01,000 --> 00:00:03,000\n“Ready?”\n\n2\n00:00:01,000 --> 00:00:03,000\n“Go”\n",None).unwrap();
+        let mut plan = vsf_application::quality::issue_plan::prepare(
+            parsed.document,
+            (&Profile::default()).into(),
+            &Scenes::NoMedia,
+            Default::default(),
+            &ready.groups,
+            || Ok(()),
+        )
+        .unwrap();
+        ready
+            .validate_defaults(&mut plan, &AtomicBool::new(false))
+            .unwrap();
         assert!(
-            ready
-                .groups
+            plan.proposals
                 .iter()
-                .find(|g| !g.changes.is_empty())
-                .unwrap()
-                .conflict
+                .any(|p| p.reason == vsf_application::quality::issue_plan::Reason::Conflict)
         );
     }
 }
@@ -263,7 +273,8 @@ fn real_checker_shares_a_single_undo_with_native_fixes() {
         .map(|p| p.id.clone())
         .collect::<Vec<_>>();
     assert_eq!(ids.len(), 4);
-    let accepted = plan.select(&ids, || Ok(())).unwrap();
+    let mut accepted = plan.select(&ids, || Ok(())).unwrap();
+    prepared.validate_selection(&mut accepted, &cancel).unwrap();
     assert_eq!((accepted.before, accepted.after), (6, 1));
     let mut editor = Editor::new(parsed.document.clone());
     prepared
@@ -331,4 +342,67 @@ fn installed_automatic_checker_keeps_ten_thousand_cues_in_one_group() {
     assert!(!ready.groups[0].conflict);
     ready.with_current(|| Ok(())).unwrap();
     eprintln!("10k automatic check, fix and conflict check including fixture setup: {elapsed:?}");
+}
+
+#[test]
+fn checker_cannot_reverse_native_reflow_or_hide_review_by_throwing() {
+    use vsf_application::quality::issue_plan;
+    let fixture = "1\n00:00:00,000 --> 00:00:04,000\nThis line is too long to fit on a single line of text.\n";
+    let parsed = subtitle_formats::parse(fixture, None).unwrap();
+    let profile = Profile::default();
+    let cancel = AtomicBool::new(false);
+    for (name, script, failed) in [
+        (
+            "nowrap",
+            r#"VSFPlugin={check(c){return c.text.includes("\n")?'Remove line break':''},fix(c,h){h.update(c.id,{text:c.text.replace("\n"," ")})}}"#,
+            false,
+        ),
+        (
+            "broken",
+            r#"VSFPlugin={check(c){if(c.text.includes("\n"))throw Error('broken');return ''}}"#,
+            true,
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("automatic.json");
+        fs::write(&path, json!([grant(dir.path(), name, script)]).to_string()).unwrap();
+        let run = Run {
+            path: &path,
+            source: &parsed.source,
+            profile: &profile,
+            key: Key {
+                generation: 1.try_into().unwrap(),
+                revision: 0.try_into().unwrap(),
+                epoch: 1.try_into().unwrap(),
+                loaded: true,
+            },
+            scenes: &Scenes::NoMedia,
+            cancel: &cancel,
+            budget: Budget::new(&cancel, OPERATION_TIMEOUT),
+            helper: super::super::tests::local_engine,
+        };
+        let mut prepared = run.prepare(&parsed.document).unwrap();
+        assert!(prepared.failures.is_empty());
+        let mut plan = issue_plan::prepare(
+            parsed.document.clone(),
+            (&profile).into(),
+            run.scenes,
+            Default::default(),
+            &prepared.groups,
+            || Ok(()),
+        )
+        .unwrap();
+        assert_eq!(plan.eligible().len(), 1);
+        let mut result = plan.select(&plan.eligible(), || Ok(())).unwrap();
+        assert!(prepared.validate_selection(&mut result, &cancel).is_err());
+        prepared.validate_defaults(&mut plan, &cancel).unwrap();
+        if failed {
+            assert_eq!(prepared.failures.len(), 1);
+            assert_eq!(plan.eligible().len(), 1);
+            prepared.validate_selection(&mut result, &cancel).unwrap();
+        } else {
+            assert!(plan.eligible().is_empty());
+            assert_eq!(plan.proposals[0].reason, issue_plan::Reason::Conflict);
+        }
+    }
 }

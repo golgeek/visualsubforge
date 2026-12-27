@@ -70,11 +70,11 @@ export class IssuePlan {
         scope,
       });
       let offset = view.nextOffset;
-      while (serial === this.serial && offset !== undefined) {
+      while (serial === this.serial && offset != null) {
         const page = await this.client.issuePage(id, offset);
         if (
           page.id !== id ||
-          (page.nextOffset !== undefined && page.nextOffset <= offset)
+          (page.nextOffset != null && page.nextOffset <= offset)
         )
           throw new Error('Inconsistent issue page');
         view.findings.push(...page.findings);

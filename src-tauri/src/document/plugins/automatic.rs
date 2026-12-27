@@ -8,7 +8,7 @@ use subtitle_core::{Cue, Document};
 use vsf_application::plugin_files::FileIdentity;
 use vsf_application::quality::{
     Profile, Severity,
-    issue_plan::{PluginFinding, PluginGroup},
+    issue_plan::{IssuePlan, PluginFinding, PluginGroup, SelectionResult},
 };
 
 #[derive(Clone, Serialize, specta::Type)]
@@ -17,7 +17,17 @@ pub(crate) struct Failure {
     pub message: String,
 }
 
+struct Inputs {
+    source: Source,
+    profile: Profile,
+    key: Key,
+    scenes: Scenes,
+    helper: fn(engine::Execution, &AtomicBool, Duration) -> ExecutionResult,
+}
+
 pub(crate) struct Prepared {
+    inputs: Option<Inputs>,
+    incomplete: HashSet<usize>,
     pub groups: Vec<PluginGroup>,
     pub failures: Vec<Failure>,
     path: PathBuf,
@@ -29,6 +39,8 @@ pub(crate) struct Prepared {
 impl Prepared {
     fn unavailable(message: String) -> Self {
         Self {
+            inputs: None,
+            incomplete: HashSet::new(),
             groups: vec![],
             failures: vec![Failure {
                 source: "Plugins".into(),
@@ -189,6 +201,8 @@ impl Run<'_> {
     fn prepare(&self, document: &Document) -> Result<Prepared> {
         let mut prepared = Prepared {
             path: self.path.to_owned(),
+            inputs: None,
+            incomplete: HashSet::new(),
             choices: vec![],
             groups: vec![],
             failures: vec![],
@@ -268,80 +282,156 @@ impl Run<'_> {
             prepared.checked.push((i, files));
             prepared.groups.push(group);
         }
-        self.verify_candidate(document, &mut prepared)?;
+        if !prepared.checked.is_empty() {
+            prepared.inputs = Some(Inputs {
+                source: self.source.clone(),
+                profile: self.profile.clone(),
+                key: self.key,
+                scenes: self.scenes.clone(),
+                helper: self.helper,
+            });
+        }
         if self.cancel.load(Ordering::Relaxed) {
             return Err("Cancelled".into());
         }
         Ok(prepared)
     }
+}
 
-    // Detect oscillation even if the opposite rule had *no* findings in
-    // the original document. Run one read-only pass per participating rule
-    // against a virtual result, never a second correction pass.
-    fn verify_candidate(&self, document: &Document, prepared: &mut Prepared) -> Result<()> {
-        let mut replacements = HashMap::new();
-        for group in &prepared.groups {
-            for cue in &group.changes {
-                replacements
-                    .entry(cue.id())
-                    .and_modify(|item: &mut Option<Cue>| {
-                        if item.as_ref() != Some(cue) {
-                            *item = None;
-                        }
-                    })
-                    .or_insert_with(|| Some(cue.clone()));
-            }
-        }
-        if replacements.is_empty() {
-            return Ok(());
-        }
-        let candidate = Document::new(
-            document
-                .cues()
-                .iter()
-                .map(|cue| {
-                    replacements
-                        .get(&cue.id())
-                        .and_then(Option::as_ref)
-                        .unwrap_or(cue)
-                        .clone()
-                })
-                .collect(),
-        )?;
+// Running Check against the exact composed result also catches a rule
+// opposed to a native edit, even when that rule had no original findings.
+// Never run Fix on a candidate or silently take a second correction pass.
+impl Prepared {
+    fn verify_candidate(
+        &self,
+        result: &mut SelectionResult,
+        cancel: &AtomicBool,
+        mut failures: Option<&mut Vec<(usize, Failure)>>,
+    ) -> Result<HashSet<String>> {
+        let Some(input) = &self.inputs else {
+            return Ok(HashSet::new());
+        };
+        let run = Run {
+            path: &self.path,
+            source: &input.source,
+            profile: &input.profile,
+            key: input.key,
+            scenes: &input.scenes,
+            cancel,
+            budget: Budget::new(cancel, OPERATION_TIMEOUT),
+            helper: input.helper,
+        };
         let mut conflicts = HashSet::new();
-        for ((index, _), group) in prepared.checked.iter().zip(&mut prepared.groups) {
-            if self.cancel.load(Ordering::Relaxed) {
-                return Err("Cancelled".into());
-            }
-            let choice = &prepared.choices[*index];
-            if !choice.suggest {
+        let mut after = result.native_after;
+        for ((index, files), group) in self.checked.iter().zip(&self.groups) {
+            let choice = &self.choices[*index];
+            if self.incomplete.contains(index) {
+                if result.claimed_sources.contains(&group.source) {
+                    return Err("Incomplete checker result. Check again.".into());
+                }
+                after += group.findings.len() as u32;
                 continue;
             }
-            let result = match self.invoke(&candidate, choice, view::Mode::Check) {
-                Ok((p, _)) => p,
+            let (proposal, current) = match run.invoke(&result.candidate, choice, view::Mode::Check)
+            {
+                Ok(value) => value,
                 Err(message) => {
-                    prepared.failures.push(Failure {
-                        source: group.source.clone(),
-                        message,
-                    });
-                    group.conflict = true;
+                    if cancel.load(Ordering::Relaxed) {
+                        return Err("Cancelled".into());
+                    }
+                    let Some(failures) = failures.as_deref_mut() else {
+                        return Err(message);
+                    };
+                    failures.push((
+                        *index,
+                        Failure {
+                            source: group.source.clone(),
+                            message,
+                        },
+                    ));
                     continue;
                 }
             };
-            let before: HashSet<_> = group.findings.iter().map(|f| &f.cue_id).collect();
-            for finding in result.findings() {
-                if !before.contains(&finding.cue_id) {
-                    conflicts.insert(finding.cue_id.clone());
-                } else if !group.changes.is_empty() {
-                    group.conflict = true;
+            if current != *files {
+                return Err("Checker files changed. Check again.".into());
+            }
+            after += proposal.findings().len() as u32;
+            // Report-only rules may include dynamic measurements in the
+            // message. They contribute exact counts, never competing edits.
+            if !choice.suggest || !proposal.can_fix() {
+                continue;
+            }
+            let mut remaining = HashMap::new();
+            for f in &group.findings {
+                *remaining.entry((&f.cue_id, &f.message)).or_insert(0usize) += 1;
+            }
+            let claimed = result.claimed_sources.contains(&group.source);
+            for f in proposal.findings() {
+                let count = remaining.entry((&f.cue_id, &f.message)).or_default();
+                if claimed || *count == 0 {
+                    conflicts.insert(f.cue_id.clone());
+                    if claimed {
+                        conflicts.extend(group.changes.iter().map(|c| c.id().0.to_string()));
+                    }
                 }
+                *count = count.saturating_sub(1);
             }
         }
-        for group in &mut prepared.groups {
-            group.conflict |= group
-                .changes
-                .iter()
-                .any(|cue| conflicts.contains(&cue.id().0.to_string()));
+        result.after = after;
+        Ok(conflicts)
+    }
+
+    pub(crate) fn validate_defaults(
+        &mut self,
+        plan: &mut IssuePlan,
+        cancel: &AtomicBool,
+    ) -> Result<()> {
+        if self.checked.is_empty() {
+            return Ok(());
+        }
+        let ids = plan.eligible();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let mut selection = plan
+            .select(
+                &ids,
+                super::super::timing_repairs::planning_checkpoint(cancel),
+            )
+            .map_err(|e| e.to_string())?;
+        let mut failed = Vec::new();
+        let conflicts = self.verify_candidate(&mut selection, cancel, Some(&mut failed))?;
+        if !failed.is_empty() {
+            let sources = failed.iter().map(|(_, f)| f.source.clone()).collect();
+            for (index, f) in failed {
+                self.incomplete.insert(index);
+                self.failures.push(f);
+            }
+            plan.withhold_checkers(
+                &sources,
+                super::super::timing_repairs::planning_checkpoint(cancel),
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        if !conflicts.is_empty() {
+            plan.withhold_conflicts(
+                &conflicts,
+                super::super::timing_repairs::planning_checkpoint(cancel),
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn validate_selection(
+        &self,
+        result: &mut SelectionResult,
+        cancel: &AtomicBool,
+    ) -> Result<()> {
+        if !self.verify_candidate(result, cancel, None)?.is_empty() {
+            return Err(
+                "The selected changes conflict with a checker. Review the selection.".into(),
+            );
         }
         Ok(())
     }
