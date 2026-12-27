@@ -363,6 +363,59 @@ async function lifecycle() {
     'Disposed session adopted late job',
   );
   passed('Unmount cancels a late job identity and discards its result');
+  for (const path of [undefined, '/current.mkv']) {
+    const video = new FontSession(owner, api);
+    await video.inspect();
+    heldStart = new Promise((resolve) => {
+      releaseStart = resolve;
+    });
+    if (!path) {
+      heldPick = new Promise((resolve) => {
+        releasePick = resolve;
+      });
+    }
+    const choosing = video.pickVideo(path);
+    if (!path) {
+      assert(!video.canClose, 'Picker must protect native selection');
+      releasePick('/chosen.mkv');
+    }
+    await until(() => op.kind === 'videoFonts');
+    assert(
+      video.canClose && !video.canStart,
+      'Close locked while listing video fonts',
+    );
+    video.dispose();
+    releaseStart(888);
+    await choosing;
+    assert(
+      cancels.pop() === 888 && !video.view,
+      'Closed dialog adopted late video analysis',
+    );
+    heldStart = heldPick = null;
+
+    const reading = new FontSession(owner, api);
+    await reading.inspect();
+    heldView = new Promise((resolve) => {
+      releaseView = resolve;
+    });
+    const started = reading.pickVideo(path);
+    await until(() => reading.running && op.kind === 'videoFonts');
+    assert(
+      reading.canClose && !reading.canStart,
+      'Close locked during first video status read',
+    );
+    reading.dispose();
+    releaseView(fontReview);
+    await started;
+    assert(
+      !reading.view && cancels.pop() === 41,
+      'Late status revived a closed dialog',
+    );
+    heldView = null;
+  }
+  passed(
+    'Current and selected video font jobs can close during launch and initial status',
+  );
   const disposed = new FontSession(owner, api);
   await disposed.inspect();
   await disposed.pick();

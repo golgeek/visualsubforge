@@ -205,14 +205,14 @@ export class FontSession {
         this.report(interfaceText().t('fonts:changedVideo'));
         return;
       }
-      this.pending = false;
+      this.pending = this.picking = false;
       this.videoPath = path;
       this.videoSelected = null;
       await this.launch({ kind: 'videoFonts', path });
     } catch (error) {
       if (this.active(epoch)) this.pickerFailure(error);
     } finally {
-      if (this.alive) this.pending = this.picking = false;
+      if (this.active(epoch)) this.pending = this.picking = false;
     }
   }
   async embedVideoFont() {

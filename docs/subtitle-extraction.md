@@ -78,7 +78,8 @@ editor subtitles appear in the preview.
 
 In an ASS/SSA document, **Manage fonts… → Embed Fonts from Video…** lists
 font attachments from the extraction source, or from the current video. Use
-**Choose another video…** to select a different source. Choose one font, preview its validated
+**Choose another video…** to select a different source. You can close the dialog while VSF reads the video.
+Choose one font, preview its validated
 metadata, then accept it as one Undo step. Repeat for additional fonts. The
 existing 4 MiB single-font, 8 MiB aggregate and 32-font limits apply. Unsupported
 or malformed fonts are rejected by the same TTF/OTF checks as file imports.
