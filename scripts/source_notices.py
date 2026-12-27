@@ -10,13 +10,13 @@ import tempfile
 
 from native_evidence import digest
 
-# Rust 1.97 vendors these Insta tests. Their assert_binary_snapshot! stores the
-# literal bytes b"test" with a multipart extension; these are not tar archives.
+# Rust 1.97 and 1.101 include these Insta tests. They store the
+# literal bytes b"test" with a multipart extension.
 # Keep the version/path and bytes explicit so an unknown or changed payload
 # still fails archive verification. The complete source archive retains them.
 INSTA_EXTENSION_FIXTURES = tuple(
     f'/vendor/insta-{version}/tests/snapshots/test_binary__multipart_extension.snap.tar.gz'
-    for version in ('1.43.0', '1.47.2')
+    for version in ('1.43.0', '1.47.2', '1.48.0')
 )
 
 

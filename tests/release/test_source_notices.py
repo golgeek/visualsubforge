@@ -21,7 +21,7 @@ class NonArchiveFixtures(unittest.TestCase):
             root = Path(directory)
             archive = root / 'source.tar.gz'
             names = [f'rust/vendor/insta-{v}/tests/snapshots/test_binary__multipart_extension.snap.tar.gz'
-                     for v in ('1.43.0', '1.47.2')]
+                     for v in ('1.43.0', '1.47.2', '1.48.0')]
             with tarfile.open(archive, 'w:gz') as source:
                 for name, data in [('rust/LICENSE', b'Original license'), *[(n, b'test') for n in names]]:
                     member = tarfile.TarInfo(name)
@@ -39,6 +39,8 @@ class NonArchiveFixtures(unittest.TestCase):
         path = 'rust/vendor/insta-1.43.0/tests/snapshots/test_binary__multipart_extension.snap.tar.gz'
         for name, data, message in [
             (path, b'changed', 'Reviewed non-archive fixture changed'),
+            (path.replace('1.43.0', '1.48.0'), b'fail', 'Reviewed non-archive fixture changed'),
+            (path.replace('1.43.0', '1.48.1'), b'test', 'Cannot read nested source archive'),
             (path.replace('1.43.0', '9.0.0'), b'test', 'Cannot read nested source archive'),
             ('rust/dependency.tar.gz', b'test', 'Cannot read nested source archive'),
         ]:

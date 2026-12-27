@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { nativeMenus, historyMenu, nativeMenuImages } from './native-menus.mjs';
 import { timingRedraw } from './localized-redraw.mjs';
+import { settingsPathForEditor } from './settings-path.mjs';
 import { recoveryPaths } from './recovery-driver.mjs';
 import { submitCreateProject } from './create-project.mjs';
 import { preferences } from '../frontend/ipc-contract-samples.ts';
@@ -199,9 +200,9 @@ export async function localization({
   const initial = structuredClone(preferences);
   initial.automaticUpdates = false;
   initial.appearance.uiLanguage = 'en';
-  await writeFile(join(root, 'settings-v1.json'), JSON.stringify(initial), {
-    flag: 'wx',
-  });
+  const stable = join(root, 'settings-v1.json');
+  const seed = JSON.stringify(initial);
+  await writeFile(stable, seed, { flag: 'wx' });
   const file = join(root, 'Épisode 東京.srt');
   const original =
     '\uFEFF1\r\n00:00:01,000 --> 00:00:02,000\r\n<i>世界</i>\r\n\r\n';
@@ -237,6 +238,21 @@ export async function localization({
       browser.$('.start-screen').isExisting(),
     );
     await nativeMenus(browser, language, { invoke, until, record });
+    const settingsPath = await settingsPathForEditor(root, invoke);
+    if (settingsPath !== stable && language === 'en') {
+      // Exercise the first real beta write before simulating a second writer.
+      const baseline = await invoke('preferences_get');
+      assert.equal(baseline.appearance.uiLanguage, 'en');
+      await invoke('preferences_save', {
+        baseline,
+        draft: { ...baseline, reviewName: 'Beta tester' },
+        epoch: (await invoke('quality_settings')).current.epoch,
+      });
+      assert.equal(
+        JSON.parse(await readFile(settingsPath, 'utf8')).reviewName,
+        'Beta tester',
+      );
+    }
     assert.equal(
       await browser.$('.editor textarea').getAttribute('aria-label'),
       text.t('editor:text'),
@@ -584,7 +600,6 @@ export async function localization({
         ].find((el) => el.textContent.trim() === label);
         action.click();
       }, name);
-    const settingsPath = join(root, 'settings-v1.json');
     const beforePreset = await readFile(settingsPath, 'utf8');
     await page(settingsText('timing'));
     await browser
@@ -670,6 +685,8 @@ export async function localization({
       next,
     });
     await quit();
+    if (settingsPath !== stable)
+      assert.equal(await readFile(stable, 'utf8'), seed);
   }
 
   for (const preference of [null, 'qaa-ZZ']) {

@@ -2,6 +2,7 @@
 // the controlled-response browser tests or native media/GPU validation.
 import assert from 'node:assert/strict';
 import { saveAppearance } from './start-appearance.mjs';
+import { settingsPathForEditor } from './settings-path.mjs';
 import { mkdir, readFile, rmdir, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -122,7 +123,7 @@ export async function qualitySettings({
 
   // A real atomic replacement failure, inside this test's isolated app-data
   // directory. It must not accept the draft or discard the previous policy.
-  const settings = join(root, 'settings-v1.json');
+  const settings = await settingsPathForEditor(root, invoke);
   await rename(settings, settings + '.backup');
   await mkdir(settings);
   await gap.setValue('168');
