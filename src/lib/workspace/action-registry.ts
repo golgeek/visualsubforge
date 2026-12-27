@@ -1,3 +1,4 @@
+import type { TrackCommandState } from '../extraction/extraction-session.svelte';
 import { launchLabels } from '../start/launch-error.ts';
 import { english } from '../i18n/language.ts';
 import type { i18n } from 'i18next';
@@ -155,7 +156,7 @@ export interface ActionContext {
   document: boolean;
   projectAttached?: boolean;
   media: boolean;
-  currentVideoTracks?: boolean;
+  currentVideoTracks?: TrackCommandState;
   failedMedia?: boolean;
   available: boolean;
   cue: boolean;
@@ -197,11 +198,9 @@ export function unavailable(
     case 'compareFiles':
       return null;
     case 'extractCurrentVideo':
-      return !state.media
-        ? t('media')
-        : state.currentVideoTracks
-          ? null
-          : t('noTracks');
+      if (!state.media) return t('media');
+      if (state.currentVideoTracks === 'checking') return t('checkingTracks');
+      return state.currentVideoTracks === 'enabled' ? null : t('noTracks');
     case 'openMedia':
       return state.available ? null : t('playback');
     case 'save':

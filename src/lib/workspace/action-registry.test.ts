@@ -304,11 +304,23 @@ test('Rich commands distinguish basic, ASS, SSA and WebVTT editing', () => {
   }
 });
 
-test('current video extraction requires detected tracks and keeps the separate file chooser available', () => {
+test('current video extraction distinguishes pending and empty lists and keeps the separate file chooser available', () => {
   assert.equal(unavailable('extractSubtitles', empty), null);
   assert.equal(unavailable('extractCurrentVideo', empty), 'Open media first');
   assert.equal(
-    unavailable('extractCurrentVideo', { ...empty, media: true }),
+    unavailable('extractCurrentVideo', {
+      ...empty,
+      media: true,
+      currentVideoTracks: 'checking',
+    }),
+    'Checking subtitle tracks…',
+  );
+  assert.equal(
+    unavailable('extractCurrentVideo', {
+      ...empty,
+      media: true,
+      currentVideoTracks: 'empty',
+    }),
     'No subtitle tracks detected',
   );
   assert.equal(
@@ -316,7 +328,7 @@ test('current video extraction requires detected tracks and keeps the separate f
       ...empty,
       media: true,
       document: true,
-      currentVideoTracks: true,
+      currentVideoTracks: 'enabled',
     }),
     null,
   );

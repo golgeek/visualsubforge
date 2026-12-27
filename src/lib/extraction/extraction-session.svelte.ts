@@ -7,6 +7,8 @@ import type { DocumentSession } from '../document/document-session.svelte';
 import type { WorkspaceModal } from '../dialogs/workspace-modal.svelte';
 import type { Workspace } from '../workspace/workspace.svelte';
 
+export type TrackCommandState = 'checking' | 'empty' | 'enabled';
+
 /** Transient chooser/job lifetime. Rust alone owns prepared and accepted content. */
 export class ExtractionSession {
   path = $state('');
@@ -27,14 +29,14 @@ export class ExtractionSession {
   private media = $state.raw<{
     path: string;
     session: number;
-    usable: number | null;
+    // A confirmed empty list disables the command. An unreadable list
+    // permits an explicit retry, without claiming the video has tracks.
+    usable: number | null | 'retry';
   } | null>(null);
-  hasTracks(path: string, session: number) {
-    return (
-      this.media?.session === session &&
-      this.media.path === path &&
-      this.media.usable !== null
-    );
+  trackCommand(path: string, session: number): TrackCommandState {
+    if (this.media?.session !== session || this.media.path !== path)
+      return 'checking';
+    return this.media.usable === null ? 'empty' : 'enabled';
   }
   // Session bookkeeping must not retrigger the media observer when marked seen.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -263,7 +265,8 @@ export class ExtractionSession {
         };
       } catch {
         // A failed probe must not interrupt media opening or retry on every poll.
-        if (this.current(epoch)) this.media = { path, session, usable: null };
+        if (this.current(epoch))
+          this.media = { path, session, usable: 'retry' };
         return;
       }
     }
@@ -271,7 +274,7 @@ export class ExtractionSession {
       !loaded &&
       !this.subtitles.snapshot.loaded &&
       !this.seen.has(path) &&
-      this.media.usable !== null
+      typeof this.media.usable === 'number'
     ) {
       this.seen.add(path);
       this.notice = { path, count: this.media.usable };

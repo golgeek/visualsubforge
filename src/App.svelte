@@ -1037,6 +1037,9 @@
   );
   const extractionPath = $derived(media.status.loaded ? media.path : '');
   const extractionSession = $derived(media.status.session);
+  const currentVideoTracks = $derived(
+    extraction.trackCommand(extractionPath, extractionSession),
+  );
   const subtitlesLoaded = $derived(subtitles.snapshot.loaded);
   const extractionActive = $derived(
     extraction.busy || workspaceModal.identity === 'extraction',
@@ -1287,11 +1290,7 @@
           .then(() => {});
       }
       case 'extractCurrentVideo':
-        if (
-          !media.status.loaded ||
-          !extraction.hasTracks(media.path, media.status.session)
-        )
-          return;
+        if (!media.status.loaded || currentVideoTracks !== 'enabled') return;
         return workspace.task(() => extraction.open(media.path)).then(() => {});
       case 'extractSubtitles':
         return workspace.task(() => extraction.open()).then(() => {});
@@ -1470,8 +1469,7 @@
   };
 
   const commands: WorkspaceCommands = new WorkspaceCommands({
-    currentVideoTracks: () =>
-      extraction.hasTracks(media.path, media.status.session),
+    currentVideoTracks: () => currentVideoTracks,
     projectAttached: () => !!projects.path,
     clipboard,
     review,

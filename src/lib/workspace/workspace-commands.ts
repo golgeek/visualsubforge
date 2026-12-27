@@ -1,3 +1,4 @@
+import type { TrackCommandState } from '../extraction/extraction-session.svelte';
 import { interfaceText } from '../i18n/interface.svelte';
 import { SettingsSession } from '../settings/settings-session.svelte';
 import type { WorkspacePreferences } from '../settings/workspace-preferences.svelte';
@@ -26,7 +27,7 @@ import type { CueMenu } from '../cues/cue-menu.svelte';
 import type { CueClipboard } from '../cues/cue-clipboard-session';
 interface Owners {
   projectAttached: () => boolean;
-  currentVideoTracks: () => boolean;
+  currentVideoTracks: () => TrackCommandState;
   clipboard: CueClipboard;
   preferences: WorkspacePreferences;
   layout: WorkspaceLayout;

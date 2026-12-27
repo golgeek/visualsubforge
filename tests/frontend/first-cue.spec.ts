@@ -57,6 +57,58 @@ test('current video extraction is repeatable from File and the palette and follo
   await expect(chooser).toHaveCount(0);
 });
 
+test('a failed background probe can be retried from File and the command palette without reopening the video', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/extraction/?firstCue=switch');
+  const stage = page.locator('#test');
+  await stage.evaluate((host) =>
+    host.setAttribute('data-extraction-failure', 'readFailed'),
+  );
+  await page.getByRole('button', { name: 'Open…', exact: true }).click();
+  await expect(stage).toHaveAttribute(
+    'data-listed',
+    '/synthetic/Interview.mkv',
+  );
+  await expect(stage).toHaveAttribute('data-can-extract', 'true');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: /Choose track|View tracks/ }),
+  ).toHaveCount(0);
+  await page.getByRole('button', { name: 'File', exact: true }).click();
+  await expect(stage).toHaveAttribute('data-probes', '1');
+  const current = page.locator('[data-action="extractCurrentVideo"]');
+  await current.click();
+  const chooser = page.getByRole('dialog', {
+    name: 'Open Subtitles from Video',
+  });
+  await expect(chooser.getByRole('alert')).toHaveText(
+    localeText('en').t('extraction:readFailed'),
+  );
+  await expect(chooser.getByRole('radio')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(chooser).toHaveCount(0);
+  await stage.evaluate((host) =>
+    host.removeAttribute('data-extraction-failure'),
+  );
+  await page.keyboard.press('Control+k');
+  const search = page.getByLabel('Search actions or cues');
+  await search.fill('current video');
+  await expect(current).toBeEnabled();
+  await expect(stage).toHaveAttribute('data-probes', '2');
+  await search.press('Enter');
+  await expect(chooser).toContainText('Interview.mkv');
+  await expect(chooser.getByRole('radio').first()).toBeChecked();
+  await expect(chooser.getByRole('alert')).toHaveCount(0);
+  await expect(stage).toHaveAttribute('data-probes', '3');
+  await expect(stage).not.toHaveAttribute('data-video-picker', 'opened');
+  await page.keyboard.press('Escape');
+  await expect(chooser).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('drop-video')));
+  await expect(stage).toHaveAttribute('data-listed', '/synthetic/Next.mkv');
+  await expect(stage).toHaveAttribute('data-can-extract', 'false');
+});
+
 async function markRange(page: Page) {
   const wave = page.locator('.wavecanvas canvas');
   await wave.scrollIntoViewIfNeeded();

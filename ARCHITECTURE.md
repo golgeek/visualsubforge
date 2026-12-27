@@ -1586,6 +1586,8 @@ using WorkspaceModal/HideVideo and the existing unsaved-work decision before wor
 The current-video command reads track availability keyed by media path and
 session. The optional cue-list notice has a separate once-per-path lifetime.
 The probe defers to the active chooser, which always refreshes its own listing.
+A failed probe enables an explicit retry through the chooser. Only a successful
+listing publishes the optional notice or confirms an empty track list.
 Dispatching acceptance retires the cancellable job ID. DocumentSession reconciles
 the reply even if the chooser is retired. Only the current extraction can publish
 a result, close its chooser and open the source video. Workspace admission stays

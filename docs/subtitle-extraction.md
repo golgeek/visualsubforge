@@ -52,7 +52,9 @@ In beta 2, choose **File → Extract Subtitles from Current Video…** or search
 the command palette for “current video”. You can reopen the chooser after
 dismissing the offer, cancelling or opening another subtitle document.
 The command is available once VSF detects tracks, including unsupported
-tracks. It is disabled without a video or when no tracks are detected.
+tracks. It is disabled without a video, while checking for tracks or when
+the video has none. If the check fails, use the same command to retry
+without reopening the video.
 
 To pick another video, choose **File → Open Subtitles from Video…**, or search the command palette for
 extract, embedded, mkv or track. The chooser lists every subtitle stream and

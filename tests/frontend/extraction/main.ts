@@ -294,6 +294,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return destination;
         case 'extraction_action': {
           const action = args.action as ExtractionAction;
+          if (action.kind === 'list') {
+            host.dataset.listed = action.path;
+            host.dataset.probes = String(Number(host.dataset.probes ?? 0) + 1);
+          }
           const kind = host.dataset.extractionFailure;
           if (kind) {
             const error = { kind, detail: 'FFmpeg · Été <b>東京</b>' };
@@ -333,7 +337,6 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             };
           }
           if (action.kind === 'list') {
-            host.dataset.listed = action.path;
             const tracks =
               firstCue === 'switch' && action.path.endsWith('Next.mkv')
                 ? []
@@ -675,7 +678,7 @@ async function run() {
     await session.observe('/synthetic/notice.mkv', false);
     assert(session.notice === null, 'Dismissed notice repeated');
     assert(
-      session.hasTracks('/synthetic/notice.mkv', 0),
+      session.trackCommand('/synthetic/notice.mkv', 0) === 'enabled',
       'Dismissal disabled the File menu',
     );
     await session.observe('/synthetic/loaded.mkv', true);
@@ -683,6 +686,29 @@ async function run() {
     passed(
       'Media notice appears without a document and dismissal lasts for this session',
     );
+    const reloaded = '/synthetic/reloaded.mkv';
+    const releaseProbe = pause('list');
+    const oldProbe = session.observe(reloaded, false, 1);
+    await until(() => host.dataset.stage === 'list');
+    assert(
+      session.trackCommand(reloaded, 1) === 'checking',
+      'A pending probe should not report an empty list',
+    );
+    host.dataset.extractionFailure = 'toolsUnavailable';
+    await session.observe(reloaded, true, 2);
+    delete host.dataset.extractionFailure;
+    releaseProbe();
+    await oldProbe;
+    const probes = host.dataset.probes;
+    await session.observe(reloaded, false, 2);
+    assert(
+      session.trackCommand(reloaded, 2) === 'enabled' &&
+        !session.notice &&
+        host.dataset.probes === probes,
+      'A stale reply or a repeated observation replaced the retry state',
+    );
+    passed('a failed probe survives late results and only retries on request');
+
     hold = false;
     const path = '/synthetic/video.mkv';
     await session.open(path);
