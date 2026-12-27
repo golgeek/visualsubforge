@@ -96,6 +96,14 @@
         ? previewChoices
         : undefined),
   );
+  // A General manifest remains ineligible for automatic checks while its
+  // review is replaced. Use the picker's lifetime to keep Run controls still.
+  const showAutomatic = $derived(
+    session.path &&
+      !list.automaticError &&
+      list.current.trust?.entry !== 'general/general_plugin.js' &&
+      !choicesForPicker,
+  );
   let dialog: HTMLDialogElement;
   let headerHeight = $state(0);
   let folder = $state<Awaited<ReturnType<typeof pluginInspect>> | null>(null);
@@ -538,7 +546,7 @@
       {/if}
       <fieldset disabled={!session.canStart}>
         <legend>{t('runOptions')}</legend>
-        {#if session.path && !list.automaticError && list.current.trust?.entry !== 'general/general_plugin.js' && !general}
+        {#if showAutomatic}
           <div class="automatic">
             <label
               ><input

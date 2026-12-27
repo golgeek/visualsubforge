@@ -68,10 +68,15 @@ for (const language of layoutLocales) {
       await photo('run', button(t('run')).locator('..'));
       await button(t('run')).click();
       const picker = dialog.getByRole('combobox', { name: t('picker') });
+      const automatic = dialog.getByRole('checkbox', {
+        name: t('automatic'),
+        exact: true,
+      });
       await expect(picker.locator('option')).toHaveText([
         t('chooseAction'),
         ...labels,
       ]);
+      await expect(automatic).toHaveCount(0);
       await expect(button(t('previewAction'))).toBeDisabled();
       await picker.selectOption('OnRangeStartDblClick');
       await photo('picker', picker.locator('../..'));
@@ -105,6 +110,7 @@ for (const language of layoutLocales) {
             await expect(host).toHaveAttribute('data-action', id);
             await expect(result).toHaveCount(0);
             await expect(picker).toBeDisabled();
+            await expect(automatic).toHaveCount(0);
             await expect(dialog.getByRole('status')).toHaveText(t('preparing'));
             await dialog.screenshot({ path: info.outputPath('waiting.png') });
             await host.evaluate((el) =>
