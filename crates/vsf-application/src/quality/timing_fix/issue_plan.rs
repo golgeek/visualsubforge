@@ -8,6 +8,8 @@ use subtitle_core::{Cue, CueUpdate};
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct PluginFinding {
+    /// Stable across checker reordering. Display labels can be reused.
+    pub source_key: String,
     pub source: String,
     pub message: String,
     pub cue_id: String,

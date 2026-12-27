@@ -39,6 +39,7 @@ fn fixture() -> (Profile, Document, PluginGroup) {
         conflict: false,
         findings: [4, 5]
             .map(|id| PluginFinding {
+                source_key: "quotes-grant".into(),
                 source: "Quotes".into(),
                 cue_id: id.to_string(),
                 message: "Curly quotes".into(),

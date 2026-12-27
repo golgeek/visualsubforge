@@ -97,7 +97,8 @@ const findings: IssuePlanView['findings'] = [
     id: cueId,
     native: null,
     plugin: {
-      source: 'Quotes',
+      source: '1. Quotes',
+      sourceKey: 'pack-a',
       severity: 'advisory' as const,
       cueId,
       message: '<literal> curly quotes',
@@ -172,7 +173,8 @@ if (query.has('pages')) {
       plugin: {
         cueId,
         severity: 'advisory',
-        source: 'Quotes',
+        source: '1. Quotes',
+        sourceKey: 'pack-a',
         message: 'Page',
       },
     });
@@ -180,6 +182,22 @@ if (query.has('pages')) {
       proposal('p' + id, 'plugin', [cueId], [change(id, { text: '"Page"' })]),
     );
   }
+}
+if (query.has('duplicate')) {
+  findings.push({
+    id: 'second',
+    native: null,
+    plugin: {
+      source: '2. Quotes',
+      sourceKey: 'pack-b',
+      severity: 'advisory',
+      cueId: '1',
+      message: 'Other checker',
+    },
+  });
+  proposals.push(
+    proposal('other', 'plugin', ['second'], [change(1, { text: '"Intro"' })]),
+  );
 }
 if (query.has('joint')) {
   findings.splice(3, 1);
@@ -255,6 +273,18 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'issue_cancel':
           return;
         case 'issue_prepare':
+          if (host.dataset.order) {
+            for (const { plugin } of findings) {
+              if (plugin)
+                plugin.source =
+                  plugin.sourceKey === 'pack-a' ? '2. Quotes' : '1. Quotes';
+            }
+            if (host.dataset.order === 'removed') {
+              findings.splice(2, 2);
+              proposals.splice(2, 1);
+            }
+            delete host.dataset.order;
+          }
           if (host.dataset.delayChecker) {
             host.dataset.checker = 'waiting';
             await new Promise((resolve) =>

@@ -14,6 +14,14 @@ export type IssueFilter = Pick<QualityRequest, 'rule' | 'severity'> & {
   timing: TimingKind | null;
 };
 
+export function checkerSources(findings: readonly IssueFinding[]) {
+  const labels = new Map<string, string>();
+  for (const { plugin } of findings) {
+    if (plugin) labels.set('checker:' + plugin.sourceKey, plugin.source);
+  }
+  return labels;
+}
+
 export function cueId(row: IssueFinding) {
   return row.native?.cueId ?? row.plugin!.cueId;
 }
@@ -83,7 +91,7 @@ export function projectIssues(view: IssuePlanView, filter: IssueFilter) {
       case 'plugins':
         return !!plugin;
       default:
-        return !!plugin && 'checker:' + plugin.source === filter.source;
+        return !!plugin && 'checker:' + plugin.sourceKey === filter.source;
     }
   });
   const matched = new Set(rows.map((f) => f.id));

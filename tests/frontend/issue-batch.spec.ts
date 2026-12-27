@@ -231,6 +231,42 @@ test('an older preview cannot replace a newer selection and drafts prevent writi
   await expect(editor).toHaveValue('Unfinished draft');
   await expect(host).not.toHaveAttribute('data-commits', /.+/);
 });
+test('a checker filter follows its installation when another checker takes its name and position', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 970 });
+  await page.goto('/tests/frontend/issue-batch/?duplicate');
+  const host = page.locator('#test');
+  const dock = page.locator('.review-dock');
+  const action = dock.locator('.apply-all');
+  const source = dock.getByLabel('Source', { exact: true });
+  const rows = dock.locator('.finding');
+  const again = dock.getByRole('button', { name: 'Check again' });
+  await source.selectOption({ label: '1. Quotes' });
+  await expect(rows).toHaveCount(2);
+  await host.evaluate((el) => el.setAttribute('data-order', 'reordered'));
+  await again.click();
+  await expect(source.locator('option:checked')).toHaveText('2. Quotes');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('curly quotes');
+  await expect(action).toHaveText('Apply filtered (1)');
+  await host.evaluate((el) => el.setAttribute('data-order', 'removed'));
+  await again.click();
+  await expect(source.locator('option[value="checker:pack-b"]')).toHaveText(
+    '1. Quotes',
+  );
+  await expect(source.locator('option:checked')).toHaveText(
+    'Selected checker · no results',
+  );
+  await expect(rows).toHaveCount(0);
+  await expect(action).toBeDisabled();
+  await source.selectOption({ label: '1. Quotes' });
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('Other checker');
+  await action.click();
+  await expect(host).toHaveAttribute('data-accepted', 'other');
+});
+
 test('the complete filtered index includes distant pages without restoring exclusions', async ({
   page,
 }) => {
@@ -241,7 +277,7 @@ test('the complete filtered index includes distant pages without restoring exclu
   await expect(action).toHaveText('Apply All (109)');
   await dock
     .getByLabel('Source', { exact: true })
-    .selectOption('checker:Quotes');
+    .selectOption('checker:pack-a');
   await dock.getByLabel('Issue severity').selectOption('advisory');
   await expect(action).toHaveText('Apply filtered (106)');
   await dock.getByRole('button', { name: 'Next page' }).click();

@@ -46,7 +46,8 @@ const plan: IssuePlanView = {
     id: String(i),
     native: null,
     plugin: {
-      source: 'Quotes',
+      source: '1. Quotes',
+      sourceKey: 'pack-a',
       cueId: String(i),
       message: '<literal>',
       severity: i === 9999 ? ('advisory' as const) : ('violation' as const),
@@ -98,7 +99,7 @@ test('filtering away any claim, dependency or linked write excludes the group', 
     0,
   );
   assert.equal(
-    projectIssues(plan, { ...check, source: 'checker:Quotes' }).visible.size,
+    projectIssues(plan, { ...check, source: 'checker:pack-a' }).visible.size,
     4,
   );
   assert.equal(

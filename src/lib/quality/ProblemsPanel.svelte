@@ -16,7 +16,11 @@
   import { settled } from '../ui/settled.svelte';
   import type { QualitySession } from './quality-session.svelte';
   import type { IssueReview } from './issue-review.svelte';
-  import { changedCueNumbers, withDependencies } from './issue-selection';
+  import {
+    changedCueNumbers,
+    checkerSources,
+    withDependencies,
+  } from './issue-selection';
   import ProposalChanges from './ProposalChanges.svelte';
   import {
     type Cue,
@@ -125,13 +129,7 @@
   const total = $derived(
     waiting ? 0 : (projection?.findings.length ?? raw?.filteredCount ?? 0),
   );
-  const sources = $derived([
-    ...new Set(
-      batch?.plan.view?.findings.flatMap((row) =>
-        row.plugin ? [row.plugin.source] : [],
-      ) ?? [],
-    ),
-  ]);
+  const sources = $derived(checkerSources(batch?.plan.view?.findings ?? []));
   const view = $derived(raw);
   function go(offset: number) {
     if (projection && batch) batch.page = Math.floor(offset / 100);
@@ -309,7 +307,7 @@
     return rows.map(({ finding, id, plugin }) => {
       const identity = finding.rule
         ? findingKey(finding)
-        : JSON.stringify([finding.cueId, plugin?.source, plugin?.message]);
+        : JSON.stringify([finding.cueId, plugin?.sourceKey, plugin?.message]);
       const occurrence = occurrences[identity] ?? 0;
       occurrences[identity] = occurrence + 1;
       return {
@@ -771,13 +769,14 @@
             <option value="">{t('allSources')}</option><option value="builtIn"
               >{t('builtIn')}</option
             ><option value="plugins">{t('plugins')}</option>
-            {#each sources as source (source)}<option
-                value={'checker:' + source}>{source}</option
-              >{/each}
-            {#if batch.source.startsWith('checker:') && !sources.includes(batch.source.slice(8))}<option
-                aria-label={t('source')}
-                value={batch.source}>{batch.source.slice(8)}</option
-              >{/if}
+            {#each sources as [key, label] (key)}
+              <option value={key}>{label}</option>
+            {/each}
+            {#if batch.source.startsWith('checker:') && !sources.has(batch.source)}
+              <option disabled value={batch.source}
+                >{t('checkerNoResults')}</option
+              >
+            {/if}
           </select>
         </label>
       {/if}

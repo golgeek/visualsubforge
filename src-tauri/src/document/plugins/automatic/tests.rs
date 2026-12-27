@@ -75,6 +75,38 @@ fn prepare(path: &Path, count: usize) -> Prepared {
 }
 
 #[test]
+fn checker_filter_follows_the_approved_installation_across_reordering_and_removal() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("automatic.json");
+    let first = grant(dir.path(), "quotes", QUOTES);
+    let copy = dir.path().join("copy");
+    fs::create_dir(&copy).unwrap();
+    let second = grant(&copy, "quotes", QUOTES);
+    assert_eq!(first["fingerprint"], second["fingerprint"]);
+    let sources = |choices: Value| {
+        fs::write(&file, choices.to_string()).unwrap();
+        let ready = prepare(&file, 2);
+        assert!(ready.failures.is_empty());
+        ready
+            .groups
+            .into_iter()
+            .map(|g| {
+                let key = &g.findings[0].source_key;
+                assert!(g.findings.iter().all(|f| &f.source_key == key));
+                key.clone()
+            })
+            .collect::<Vec<_>>()
+    };
+    let before = sources(json!([first, second]));
+    assert_ne!(before[0], before[1]);
+    assert_eq!(
+        sources(json!([second, first])),
+        [before[1].clone(), before[0].clone()]
+    );
+    assert_eq!(sources(json!([second])), before[1..]);
+}
+
+#[test]
 fn one_group_spans_multiple_pages_without_applying_and_rechecks_permissions() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("automatic.json");

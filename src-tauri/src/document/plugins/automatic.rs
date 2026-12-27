@@ -3,6 +3,7 @@
 //! A checker's complete edit set stays inseparable through shared planning.
 use super::*;
 use crate::plugin_choices::{AutomaticChoice, read_automatic};
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use subtitle_core::{Cue, Document};
 use vsf_application::plugin_files::FileIdentity;
@@ -297,10 +298,18 @@ impl Run<'_> {
             };
             let can_fix = checked.can_fix() && choice.suggest;
             let count = checked.findings().len();
+            // The ordinal and display name can both change or be reused. Bind
+            // filters to the approved bytes and installation without exposing
+            // paths. This UI key never substitutes for validating the grant.
+            let digest = Sha256::new()
+                .chain_update(choice.fingerprint.as_bytes())
+                .chain_update(choice.path.as_bytes())
+                .finalize();
+            let source_key = format!("{digest:x}");
             let size = checked
                 .findings()
                 .iter()
-                .map(|f| f.message.len() + source.len())
+                .map(|f| f.message.len() + source.len() + source_key.len())
                 .sum::<usize>();
             if count > remaining_rows || size > remaining_bytes {
                 prepared.failures.push(limit());
@@ -310,6 +319,7 @@ impl Run<'_> {
                 .findings()
                 .iter()
                 .map(|f| PluginFinding {
+                    source_key: source_key.clone(),
                     cue_id: f.cue_id.clone(),
                     message: f.message.clone(),
                     source: source.clone(),

@@ -928,7 +928,10 @@ explicit grants in `automatic-plugins-v1.json`. The separate private file keeps
 older readers of the strict VSS preferences schema compatible. Imported grants
 also require matching saved VSS enablement, trust and settings. In the Issues
 & Fixes worker, `document/plugins/automatic.rs` loads the exact fingerprint
-before every invocation. It uses the ordinary bounded helper, request builder
+before every invocation. The source filter follows a digest of the fixed-length
+fingerprint and installation path across reorderings. Only the display label
+uses the checker's position. The digest grants no permissions.
+The worker uses the ordinary bounded helper, request builder
 and proposal validator, without a cursor or selection. Manual, live and
 automatic requests share a cancellable admission gate for one desktop helper.
 Automatic checks have a ten-second aggregate budget and each helper retains

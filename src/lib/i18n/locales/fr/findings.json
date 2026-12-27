@@ -166,6 +166,7 @@
   "filterTools": "Filtres, sélection et aperçu",
   "list": "Liste",
   "source": "Source",
+  "checkerNoResults": "Extension sélectionnée · aucun résultat",
   "allSources": "Toutes les sources",
   "builtIn": "Intégrés",
   "plugins": "Extensions",

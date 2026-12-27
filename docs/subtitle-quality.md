@@ -185,7 +185,9 @@ the cue, see any proposed edits and expand **Measurements and checker details**.
 Drag the divider between Cues and Review or focus it and use the arrow keys.
 Double-click or press Home to restore the default split.
 
-Narrow the list by rule, severity or source. **Fixable only** shows findings
+Narrow the list by rule, severity or source. The selected checker stays selected
+when you reorder plugins. If you disable it or it has no findings, choose
+**All sources** to see the other results. **Fixable only** shows findings
 with an eligible correction. Use the scope menu for the whole file, selected
 cues, filtered cue rows or the current cue. All matching pages participate,
 including rows outside the 100 visible findings. Partial groups and changes

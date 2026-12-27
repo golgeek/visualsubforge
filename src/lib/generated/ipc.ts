@@ -4272,6 +4272,8 @@ export type visualsubforge_plugin_choices_PluginChoice = {
 };
 
 export type vsf_application_quality_timing_fix_issue_plan_PluginFinding = {
+  /**  Stable across checker reordering. Display labels can be reused. */
+  sourceKey: string;
   source: string;
   message: string;
   cueId: string;
