@@ -588,7 +588,9 @@ export class QualitySession {
       );
     }
   }
+  restartCount = $state(0);
   restart() {
+    this.restartCount++;
     this.afterWorker = null;
     this.due = 0;
     this.nextUserRead = true;
