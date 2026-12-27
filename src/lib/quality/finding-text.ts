@@ -1,3 +1,4 @@
+import { formatTime } from '../timeline/timeline.ts';
 import type { QualityView } from '../client';
 import { english } from '../i18n/language.ts';
 import { qualityText } from './quality-display.ts';
@@ -138,4 +139,109 @@ export function explanationText(finding: Finding, text = english) {
     }
   }
   return qualityText(finding.explanation);
+}
+
+// The checker has already made the comparison. Never infer eligibility or
+// re-evaluate a threshold from a rounded display value.
+export function findingSummary(finding: Finding, text = english) {
+  const t = text.getFixedT(null, 'findings');
+  const { measured, expectation: limit, rule } = finding;
+  const fallback = () =>
+    explanationText(finding, text) ||
+    expectedText(finding, text) ||
+    t('manual');
+  if (measured === null || !Number.isFinite(measured) || !limit)
+    return fallback();
+  const format = (n: number, precision = 3) =>
+    new Intl.NumberFormat(text.language, {
+      maximumFractionDigits: precision,
+    }).format(n);
+  switch (limit.kind) {
+    case 'scene': {
+      const left = Number(limit.value.leftMs),
+        right = Number(limit.value.rightMs);
+      if (!(left < measured && measured < right)) return fallback();
+      const time = (n: number) =>
+        (n < 0 ? '−' : '') +
+        formatTime(Math.abs(n)).replace(
+          ',',
+          text.language === 'fr' ? ',' : '.',
+        );
+      const earlier = measured - left,
+        later = right - measured;
+      const number = finding.cueIndex + 1;
+      return [
+        t(rule === 'scene_start' ? 'sceneStart' : 'sceneEnd', { number }),
+        t(
+          earlier === later
+            ? rule === 'scene_start'
+              ? 'moveEqual'
+              : 'moveEndEqual'
+            : 'moveUnequal',
+          { earlier: format(earlier), later: format(later) },
+        ),
+        t('boundaries', {
+          current: time(measured),
+          left: time(left),
+          right: time(right),
+        }),
+      ].join(' ');
+    }
+    case 'minimumMs':
+    case 'maximumMs':
+      return t(
+        rule === 'gap'
+          ? 'gapSize'
+          : limit.kind === 'minimumMs'
+            ? 'shortDuration'
+            : 'longDuration',
+        { value: format(measured), limit: format(limit.value) },
+      );
+    case 'minimumCps':
+    case 'maximumCps':
+    case 'minimumRs':
+    case 'belowRs': {
+      const rate =
+        Number(measured.toFixed(3)) === limit.value && measured !== limit.value
+          ? format(measured, 15)
+          : format(measured);
+      const metric = text.t(
+        limit.kind === 'minimumCps' || limit.kind === 'maximumCps'
+          ? 'issues:cpsRate'
+          : 'issues:rsRate',
+        { value: rate },
+      );
+      return t(
+        limit.kind === 'belowRs'
+          ? 'strictRate'
+          : limit.kind === 'maximumCps'
+            ? 'highRate'
+            : 'lowRate',
+        { metric, limit: format(limit.value, 15) },
+      );
+    }
+    case 'maximumCharacters':
+    case 'preferredCharacters':
+      return t(
+        limit.kind === 'maximumCharacters' ? 'overLine' : 'preferredLine',
+        {
+          length: text.t('issues:character', { count: measured }),
+          over: format(measured - limit.value),
+          limit: format(limit.value),
+        },
+      );
+    case 'maximumLines':
+      return t('overLines', {
+        length: text.t('issues:line', { count: measured }),
+        limit: format(limit.value),
+      });
+    case 'disjoint':
+      return (
+        text.t('issues:overlapMs', { value: format(Math.abs(measured)) }) +
+        '. ' +
+        text.t('issues:separate')
+      );
+    default:
+      return fallback();
+  }
 }

@@ -6,7 +6,11 @@ import {
 } from '../../../tests/frontend/ipc-contract-samples.ts';
 import { createTranslator, english } from '../i18n/language.ts';
 import { issueDetail } from './cue-issue-detail.ts';
-import { expectedText, explanationText } from './finding-text.ts';
+import {
+  findingSummary,
+  expectedText,
+  explanationText,
+} from './finding-text.ts';
 import type { QualityView } from '../client';
 const fr = createTranslator('fr');
 
@@ -203,4 +207,55 @@ test('language advice keeps source words intact and follows the UI independently
     ),
   );
   assert.equal(explanationText(legacy, fr), 'stored explanation');
+});
+
+test('actionable measurements keep inclusive and exclusive limits distinct', () => {
+  const sample = statisticsView.findings.find((f) => f.rule === 'scene_start')!;
+  const shot = {
+    ...sample,
+    cueIndex: 1,
+    measured: 25000,
+    expectation: {
+      kind: 'scene' as const,
+      value: { ...sample.expectation.value, leftMs: '24870', rightMs: '25130' },
+    },
+  };
+  assert.equal(
+    findingSummary(shot),
+    'Cue 2 starts too close to a scene change. Move the start at least 130 ms earlier or later. Current 00:00:25.000 · Boundaries 00:00:24.870 / 00:00:25.130',
+  );
+  assert.match(findingSummary(shot, fr), /00:00:24,870/);
+  assert.match(
+    findingSummary({ ...shot, measured: 24900 }),
+    /30 ms earlier or 230 ms later/,
+  );
+  const describe = (
+    rule: QualityView['findings'][number]['rule'],
+    measured: number,
+    expectation: QualityView['findings'][number]['expectation'],
+  ) => findingSummary({ ...sample, rule, measured, expectation: expectation! });
+  assert.equal(
+    describe('gap', 40, { kind: 'minimumMs', value: 80 }),
+    '40 ms gap, 80 ms required.',
+  );
+  assert.equal(
+    describe('line_length', 47, { kind: 'maximumCharacters', value: 42 }),
+    '47 characters on this line, 5 over the limit of 42.',
+  );
+  assert.equal(
+    describe('cps_high', 24, { kind: 'maximumCps', value: 20 }),
+    '24 characters/s exceeds the limit of 20.',
+  );
+  assert.match(
+    describe('cps_low', 4.99999, { kind: 'minimumCps', value: 5 }),
+    /4.99999 .*below/,
+  );
+  assert.match(
+    describe('rs_high', 35, { kind: 'belowRs', value: 35 }),
+    /Reading speed 35 must be below 35/,
+  );
+  assert.equal(
+    findingSummary({ ...shot, measured: null }),
+    explanationText(shot),
+  );
 });

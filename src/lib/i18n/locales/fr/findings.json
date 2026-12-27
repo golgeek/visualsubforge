@@ -145,5 +145,21 @@
   "markup_complexOverrides": "Vérifiez manuellement les effets de karaoké, les dessins, les transformations ou les commandes de style inconnues.",
   "markup_unsupportedWebVtt": "Le balisage WebVTT est incorrect ou non pris en charge. Vérifiez-le manuellement.",
   "markup_unbalancedWebVtt": "Vérifiez manuellement les balises WebVTT ouvrantes et fermantes.",
-  "markup_nestedWebVtt": "L’imbrication des balises WebVTT dépasse 64 niveaux. Vérifiez-les manuellement."
+  "markup_nestedWebVtt": "L’imbrication des balises WebVTT dépasse 64 niveaux. Vérifiez-les manuellement.",
+  "sceneStart": "Le sous-titre {{number}} commence trop près d’un changement de plan.",
+  "sceneEnd": "Le sous-titre {{number}} finit trop près d’un changement de plan.",
+  "moveEqual": "Avancez ou reculez cette limite d’au moins {{earlier}} ms.",
+  "moveUnequal": "Avancez cette limite d’au moins {{earlier}} ms ou reculez-la d’au moins {{later}} ms.",
+  "boundaries": "Position actuelle {{current}} · Limites {{left}} / {{right}}",
+  "gapSize": "Intervalle de {{value}} ms, {{limit}} ms nécessaires.",
+  "shortDuration": "Durée de {{value}} ms, minimum {{limit}} ms.",
+  "longDuration": "Durée de {{value}} ms, maximum {{limit}} ms.",
+  "highRate": "{{metric}} dépasse la limite de {{limit}}.",
+  "lowRate": "{{metric}} est inférieur au minimum de {{limit}}.",
+  "strictRate": "{{metric}} doit rester sous {{limit}}.",
+  "overLine": "{{length}} sur cette ligne, soit {{over}} de plus que la limite de {{limit}}.",
+  "preferredLine": "{{length}} sur cette ligne, soit {{over}} de plus que la longueur conseillée de {{limit}}.",
+  "overLines": "{{length}}, maximum {{limit}}.",
+  "evidence": "Mesures et détails du contrôle",
+  "moveEndEqual": "Avancez ou reculez la fin d’au moins {{earlier}} ms."
 }

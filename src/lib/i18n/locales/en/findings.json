@@ -133,5 +133,21 @@
   "markup_complexOverrides": "Check karaoke effects, drawings, transforms or unknown overrides manually.",
   "markup_unsupportedWebVtt": "The WebVTT markup is invalid or unsupported. Check it manually.",
   "markup_unbalancedWebVtt": "Check the opening and closing WebVTT tags manually.",
-  "markup_nestedWebVtt": "WebVTT tags are nested more than 64 levels deep. Check them manually."
+  "markup_nestedWebVtt": "WebVTT tags are nested more than 64 levels deep. Check them manually.",
+  "sceneStart": "Cue {{number}} starts too close to a scene change.",
+  "sceneEnd": "Cue {{number}} ends too close to a scene change.",
+  "moveEqual": "Move the start at least {{earlier}} ms earlier or later.",
+  "moveUnequal": "Move it at least {{earlier}} ms earlier or {{later}} ms later.",
+  "boundaries": "Current {{current}} · Boundaries {{left}} / {{right}}",
+  "gapSize": "{{value}} ms gap, {{limit}} ms required.",
+  "shortDuration": "{{value}} ms long, minimum {{limit}} ms.",
+  "longDuration": "{{value}} ms long, maximum {{limit}} ms.",
+  "highRate": "{{metric}} exceeds the limit of {{limit}}.",
+  "lowRate": "{{metric}} is below the minimum of {{limit}}.",
+  "strictRate": "{{metric}} must be below {{limit}}.",
+  "overLine": "{{length}} on this line, {{over}} over the limit of {{limit}}.",
+  "preferredLine": "{{length}} on this line, {{over}} over the preferred length of {{limit}}.",
+  "overLines": "{{length}}, maximum {{limit}}.",
+  "evidence": "Measurements and checker details",
+  "moveEndEqual": "Move the end at least {{earlier}} ms earlier or later."
 }

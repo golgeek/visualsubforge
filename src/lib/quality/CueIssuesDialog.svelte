@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { expectedText, explanationText, manualText } from './finding-text';
+  import {
+    findingSummary,
+    expectedText,
+    explanationText,
+    manualText,
+  } from './finding-text';
   import { interfaceText } from '../i18n/interface.svelte';
   import { measurement } from './cue-issue-detail';
   import { onMount } from 'svelte';
@@ -63,6 +68,7 @@
             <strong>{cueIssueLabel(issue.rule, interfaceText())}</strong>
             {#each issue.findings as finding, findingIndex (findingIndex)}
               <p>
+                {findingSummary(finding, interfaceText())}<br />
                 {measurement(finding, interfaceText())} · {expectedText(
                   finding,
                   interfaceText(),

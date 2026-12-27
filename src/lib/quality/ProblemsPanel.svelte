@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { expectedText, explanationText, manualText } from './finding-text';
+  import {
+    findingSummary,
+    expectedText,
+    explanationText,
+    manualText,
+  } from './finding-text';
   import { profileName, profileLimitations } from './profile-text';
   import type { visualsubforge_language_tools_WordFailure as WordFailure } from '../generated/ipc';
   import { diagnosticDetail } from '../ui/error-message';
@@ -557,16 +562,22 @@
               rule: interfaceText().t(`issues:${finding.rule}`),
             })}</button
           >
-          <span
-            >{t('measurement', {
-              severity: t(`level_${finding.severity}`),
-              value:
-                finding.measured === null
-                  ? t('unavailable')
-                  : Number(finding.measured.toFixed(3)),
-              expected: expectedText(finding, interfaceText()),
-            })}</span
-          >
+          <span>{t(finding.severity)}</span>
+          <small>{findingSummary(finding, interfaceText())}</small>
+          <details class="evidence">
+            <summary>{t('evidence')}</summary>
+            <span
+              >{t('measurement', {
+                severity: t(`level_${finding.severity}`),
+                value:
+                  finding.measured === null
+                    ? t('unavailable')
+                    : finding.measured,
+                expected: expectedText(finding, interfaceText()),
+              })}</span
+            >
+            <p>{explanationText(finding, interfaceText())}</p>
+          </details>
           {#if finding.rule === 'overlap' && ongroups}
             <button
               disabled={!usable || blockFix}
@@ -581,7 +592,7 @@
                 onnavigate(finding.relatedCueId!, event.currentTarget)}
               >{t('related')}</button
             >{/if}
-          <small>{explanationText(finding, interfaceText())}</small>
+
           {#if followed?.key === key && followed.generation === view.key.generation && String(selected) === finding.cueId}
             {#if onreviewcue && timingFamily(finding.rule)}
               <button
@@ -774,6 +785,7 @@
     position: absolute;
     inset: 0;
   }
+  .finding .evidence,
   .finding button:not(.primary) {
     position: relative;
     z-index: 1;
