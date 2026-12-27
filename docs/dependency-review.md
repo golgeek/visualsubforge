@@ -449,6 +449,13 @@ notices and both fixture records. Run 38213750998 passed that source capture
 before encountering the later Vulkan-header epoch mismatch; the final Windows
 source/notice package audit passes in 38227273736.
 
+The MSYS2 Rust 1.101.0-1 source inventory also includes this fixture in
+Insta 1.48.0. The crates.io package SHA-256 is
+`86f0f8fee8c926415c58d6ae43a08523a26faccb2323f5e6b644fe7dd4ef6b82`.
+Its `tests/test_binary.rs` deliberately writes the four bytes `test` for
+the multipart extension. The collector checks those exact bytes and
+records the full path and digest alongside the notices.
+
 ## Platform components and source availability
 
 Ubuntu GTK/WebKit, libc, compiler runtimes and display/audio drivers are supplied

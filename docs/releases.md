@@ -753,6 +753,11 @@ notice hash checked and both fixture exceptions recorded. The then-current 48 re
 passed with one Linux-only skip on macOS. Hosted full collection and installer
 validation subsequently pass in run 38227273736.
 
+The [source inventory](dependency-review.md#artifact-evidence) also covers
+Insta 1.48.0 in MSYS2 Rust 1.101. If a later source update stops here, check
+the upstream test and the snapshot bytes before adding the exact version to
+`INSTA_EXTENSION_FIXTURES`. Keep the malformed archive controls in place.
+
 The collector now follows a reviewed set of embedded inputs from each signed
 binary's `.BUILDINFO`: MinGW/compiler runtime inputs, libplacebo's generated/header
 inputs, shaderc's glslang/SPIR-V inputs and the Vulkan loader's exact headers. It retains their historical versions,
