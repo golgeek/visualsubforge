@@ -222,11 +222,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
     unregisterCallback() {},
     async invoke(
       command: string,
-      args: { action?: { kind: string }; id: number; ids: string[] },
+      args: {
+        action?: { kind: string };
+        layout?: typeof defaultPreferences.layout;
+        id: number;
+        ids: string[];
+      },
     ) {
       switch (command) {
         case 'issue_begin':
-          return ++serial;
+          host.dataset.plan = String(++serial);
+          return serial;
         case 'issue_cancel':
           return;
         case 'issue_prepare':
@@ -276,7 +282,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'preferences_get':
           return {
             ...structuredClone(defaultPreferences),
-            layout: { ...defaultPreferences.layout, active: 'review' },
+            layout: JSON.parse(
+              sessionStorage.getItem('reviewLayout') ?? 'null',
+            ) ?? { ...defaultPreferences.layout, active: 'review' },
             automaticUpdates: false,
             appearance: {
               ...defaultPreferences.appearance,
@@ -312,7 +320,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'plugin:event|unlisten':
         case 'update_menu':
         case 'quality_cancel':
+          return;
         case 'layout_save':
+          sessionStorage.setItem('reviewLayout', JSON.stringify(args.layout));
+          host.dataset.saved = String(args.layout?.review.cuesPct ?? 58);
           return;
         case 'media_action':
           return structuredClone(emptyStatus);

@@ -218,3 +218,43 @@ test('inspecting a related cue preserves even a single selected list row', async
   await expect(dock.locator('.apply-all')).toHaveText('Apply selected (1)');
   await expect(dock.locator('.finding')).toContainText('Cue 7');
 });
+
+test('dragging Cues and Review preserves a draft, the active plan and the saved split', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 970 });
+  await page.goto('/tests/frontend/issue-batch/');
+  const host = page.locator('#test');
+  const dock = page.locator('.review-dock');
+  const divider = page.getByRole('separator', {
+    name: 'Resize Cues and Review',
+  });
+  await expect(dock.locator('.apply-all')).toBeEnabled();
+  await expect(divider).toHaveAttribute('aria-valuenow', '58');
+  const plan = await host.getAttribute('data-plan');
+  const original = await host.getAttribute('data-cues');
+  const editor = page.getByLabel('Subtitle text', { exact: true });
+  await editor.fill('Work in progress');
+  const box = (await divider.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 110, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(divider).not.toHaveAttribute('aria-valuenow', '58');
+  const split = (await divider.getAttribute('aria-valuenow'))!;
+  expect(Number(split)).toBeLessThan(58);
+  await expect(host).toHaveAttribute('data-saved', split);
+  await expect(host).toHaveAttribute('data-plan', plan!);
+  await expect(host).toHaveAttribute('data-cues', original!);
+  await expect(editor).toHaveValue('Work in progress');
+  await expect(editor).toBeFocused();
+  await page.reload();
+  await expect(divider).toHaveAttribute('aria-valuenow', split);
+  await page.setViewportSize({ width: 650, height: 850 });
+  await expect(divider).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 970 });
+  await expect(divider).toHaveAttribute('aria-valuenow', split);
+  await divider.dblclick();
+  await expect(divider).toHaveAttribute('aria-valuenow', '58');
+  await expect(host).toHaveAttribute('data-saved', '58');
+});
