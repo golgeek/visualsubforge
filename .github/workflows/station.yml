@@ -114,7 +114,8 @@ jobs:
           cc -O2 -fPIC -shared -Wall -Werror tests/native/station/gtk_control.c \
             -o "$RUNNER_TEMP/control.so" "$VSF_EXPECT_MPV" $(pkg-config --libs --cflags gtk+-3.0 epoxy)
           xvfb-run -a -s '-screen 0 1440x900x24 -nolisten tcp' dbus-run-session -- bash -ec '
-            for pass in immediate-1 queued-1 queued-skip-1 queued-skip-2 queued-2 immediate-2; do
+            for pass in immediate-1 queued-1 queued-skip-1 immediate-scaled-1 queued-scaled-1 \
+                        queued-scaled-2 immediate-scaled-2 queued-skip-2 queued-2 immediate-2; do
               bash tests/native/station/ready_sink.sh "test-results/$pass-latency.log" \
                 /usr/bin/python3 tests/native/station/player_control.py \
                 test-results/station/station.mkv "test-results/$pass.f32" 1 "${pass%-*}" "$RUNNER_TEMP/control.so"

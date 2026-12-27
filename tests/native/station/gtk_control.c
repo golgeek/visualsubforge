@@ -21,7 +21,8 @@ static void *gl_proc(void *unused, const char *name) {
 static gboolean draw(GtkGLArea *widget, GdkGLContext *unused, gpointer data) {
     if (!pending) return TRUE;
     gtk_gl_area_attach_buffers(widget);
-    mpv_opengl_fbo fbo = {0, 640, 360, 0};
+    mpv_opengl_fbo fbo = {0, gtk_widget_get_allocated_width(GTK_WIDGET(widget)),
+                          gtk_widget_get_allocated_height(GTK_WIDGET(widget)), 0};
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fbo.fbo);
     int flip = 1, block = 0;
     mpv_render_param params[] = {
@@ -58,7 +59,7 @@ static void ready(void *unused) {
         g_idle_add_full(G_PRIORITY_HIGH_IDLE, service, &scheduled, NULL);
 }
 
-void control_init(mpv_handle *player, int now, int discard, const char *path) {
+void control_init(mpv_handle *player, int now, int discard, int scaled, const char *path) {
     immediate = now;
     skip = discard;
     trace = fopen(path, "wx");
@@ -68,13 +69,16 @@ void control_init(mpv_handle *player, int now, int discard, const char *path) {
     area = GTK_GL_AREA(gtk_gl_area_new());
     gtk_gl_area_set_required_version(area, 3, 2);
     gtk_gl_area_set_auto_render(area, FALSE);
-    gtk_widget_set_size_request(GTK_WIDGET(area), 640, 360);
+    // Also exercise the letterboxed surface recorded in the native editor.
+    gtk_widget_set_size_request(GTK_WIDGET(area), scaled ? 478 : 640, scaled ? 221 : 360);
     gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(area));
     g_signal_connect(area, "render", G_CALLBACK(draw), NULL);
     gtk_widget_show_all(window);
     gtk_gl_area_make_current(area);
     if (gtk_gl_area_get_error(area)) g_error("GtkGLArea context");
-    g_print("Control GL %s / %s\n", glGetString(GL_VERSION), glGetString(GL_RENDERER));
+    g_print("Control GL %s / %s / %dx%d\n", glGetString(GL_VERSION), glGetString(GL_RENDERER),
+            gtk_widget_get_allocated_width(GTK_WIDGET(area)),
+            gtk_widget_get_allocated_height(GTK_WIDGET(area)));
     int advanced = 1;
     mpv_opengl_init_params gl = {gl_proc, NULL};
     mpv_render_param params[] = {

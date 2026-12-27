@@ -116,7 +116,8 @@ def render_capture(player, video, raw, mode, library):
     # Never wait for the client from the advanced-control GL thread.
     gtk = ct.CDLL(library)
     gtk.control_init.restype = gtk.control_run.restype = gtk.control_stop.restype = None
-    gtk.control_init(player.ctx, int(mode == "immediate"), int(mode == "queued-skip"),
+    gtk.control_init(player.ctx, int(mode.startswith("immediate")), int(mode == "queued-skip"),
+                     int(mode.endswith("-scaled")),
                      os.fsencode(raw.with_suffix(".frames.csv")))
     with ThreadPoolExecutor(max_workers=1) as executor:
         future = executor.submit(capture, player, video, raw)
@@ -150,7 +151,8 @@ def timeline(start, events, frame_path):
 
 
 def run(video, raw, offset, mode="null", library=None):
-    if mode not in ("null", "immediate", "queued", "queued-skip"):
+    if mode not in ("null", "immediate", "queued", "queued-skip",
+                    "immediate-scaled", "queued-scaled"):
         raise ValueError(mode)
     player = Player(os.environ["VSF_EXPECT_MPV"])
     try:
