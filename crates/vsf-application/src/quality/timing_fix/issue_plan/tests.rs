@@ -167,6 +167,73 @@ fn duplicate_and_opposing_checker_edits_are_order_independent() {
     assert!(plan.select(&["g0".into()], || Ok(())).is_err());
 }
 #[test]
+fn checker_group_lists_every_competing_reflow_across_the_file() {
+    let (mut profile, doc, mut group) = fixture();
+    profile.language_tools.spelling = false;
+    let mut cues = doc.cues().to_vec();
+    let line = "This “line” is too long to fit on a single line of text.";
+    cues[2] = cue(3, 5000, 8500, line);
+    cues[3] = cue(4, 9000, 10500, line);
+    group.findings.push(PluginFinding {
+        cue_id: "3".into(),
+        ..group.findings[0].clone()
+    });
+    let straight = line.replace(['“', '”'], "\"");
+    group.changes.push(cue(3, 5000, 8500, &straight));
+    group.changes[0] = cue(4, 9000, 10500, &straight);
+    let doc = Document::new(cues).unwrap();
+    let plan = prepare(
+        doc.clone(),
+        (&profile).into(),
+        &Scenes::NoMedia,
+        Request::default(),
+        std::slice::from_ref(&group),
+        || Ok(()),
+    )
+    .unwrap();
+    let checker = plan
+        .proposals
+        .iter()
+        .find(|p| p.kind == Kind::Plugin)
+        .unwrap();
+    assert_eq!(checker.reason, Reason::Decision);
+    assert_eq!(checker.conflicts_with, ["x3", "x4"]);
+    assert_eq!(plan.eligible().len(), 2);
+    for id in &checker.conflicts_with {
+        let native = plan.proposals.iter().find(|p| &p.id == id).unwrap();
+        assert_eq!(native.reason, Reason::Decision);
+        assert_eq!(native.conflicts_with, ["g0"]);
+        assert!(
+            plan.select(&[id.clone(), checker.id.clone()], || Ok(()))
+                .is_err()
+        );
+    }
+    let reflows = plan.select(&checker.conflicts_with, || Ok(())).unwrap();
+    assert!(
+        reflows.candidate.cues()[2..4]
+            .iter()
+            .all(|c| c.text().contains('\n'))
+    );
+    assert_eq!(reflows.candidate.cues()[4], doc.cues()[4]);
+
+    // Narrowing the scope must never make the linked checker selectable.
+    let scoped = prepare(
+        doc,
+        (&profile).into(),
+        &Scenes::NoMedia,
+        Request {
+            scope: Some(vec![CueId(3)]),
+            ..Default::default()
+        },
+        &[group],
+        || Ok(()),
+    )
+    .unwrap();
+    assert_eq!(scoped.eligible(), ["x3"]);
+    assert!(scoped.select(&["g0".into()], || Ok(())).is_err());
+}
+
+#[test]
 fn large_file_is_cancellable_and_exclusions_are_exact() {
     let (mut profile, _, _) = fixture();
     profile.language_tools.spelling = false;

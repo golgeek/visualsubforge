@@ -33,6 +33,11 @@ pub enum Reason {
     Unsafe,
     Provisional,
 }
+impl Reason {
+    fn selectable(self) -> bool {
+        matches!(self, Self::Eligible | Self::Decision | Self::Provisional)
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -353,18 +358,46 @@ impl IssuePlan {
             }
             rows.push(row);
         }
+        // A checker can overlap many native edits, or the same one on
+        // several fields. Preserve every edge, including timing alternatives
+        // supplied by the timing planner. Skip unavailable alternatives.
+        let mut pairs = std::collections::BTreeSet::new();
         for indices in writes.values().filter(|v| v.len() > 1) {
-            if indices.iter().all(|&i| rows[i].kind == Kind::Timing) {
-                continue;
-            }
             for &i in indices {
-                rows[i].reason = Reason::Conflict;
-                rows[i].conflicts_with = indices
-                    .iter()
-                    .filter(|&&j| j != i)
-                    .map(|&j| rows[j].id.clone())
-                    .collect();
+                if rows[i].kind != Kind::Plugin || !rows[i].reason.selectable() {
+                    continue;
+                }
+                for &j in indices {
+                    if i != j && rows[j].reason.selectable() {
+                        pairs.insert((i.min(j), i.max(j)));
+                    }
+                }
             }
+        }
+        // An identical native edit may already own a checker's findings.
+        // Two opposing checkers must still be withheld in either order.
+        let checker: Vec<_> = rows
+            .iter()
+            .map(|p| p.finding_ids.iter().any(|id| id.starts_with('p')))
+            .collect();
+        let mut reasons: Vec<_> = rows.iter().map(|p| p.reason).collect();
+        for (i, j) in pairs {
+            for (writer, other) in [(i, j), (j, i)] {
+                let id = rows[other].id.clone();
+                rows[writer].conflicts_with.push(id);
+                // Consult each checker's original eligibility for every
+                // edge. An opted-out checker leaves native defaults intact.
+                if checker[writer] && checker[other] {
+                    reasons[writer] = Reason::Conflict;
+                } else if reasons[writer] == Reason::Eligible
+                    && !(rows[other].kind == Kind::Plugin && rows[other].reason == Reason::Decision)
+                {
+                    reasons[writer] = Reason::Decision;
+                }
+            }
+        }
+        for (p, reason) in rows.iter_mut().zip(reasons) {
+            p.reason = reason;
         }
         self.proposals = rows;
         self.dependencies();
@@ -508,10 +541,8 @@ impl IssuePlan {
         let mut resolved_plugins = HashSet::new();
         for p in selected {
             checkpoint()?;
-            if !matches!(
-                p.reason,
-                Reason::Eligible | Reason::Decision | Reason::Provisional
-            ) || p.depends_on.iter().any(|d| !wanted.contains(d))
+            if !p.reason.selectable()
+                || p.depends_on.iter().any(|d| !wanted.contains(d))
                 || p.conflicts_with.iter().any(|d| wanted.contains(d))
             {
                 return Err(invalid("Selection has conflicts or missing prerequisites"));

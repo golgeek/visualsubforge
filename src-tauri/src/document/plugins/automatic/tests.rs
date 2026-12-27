@@ -350,6 +350,93 @@ fn real_checker_shares_a_single_undo_with_native_fixes() {
 }
 
 #[test]
+fn choose_native_reflow_or_entire_checker_group_before_rechecking_the_exact_selection() {
+    use vsf_application::quality::issue_plan::{self, Kind, Reason};
+    let fixture = "1\n00:00:00,000 --> 00:00:04,000\nThis “line” is too long to fit on a single line of text.\n\n2\n00:00:05,000 --> 00:00:07,000\n“Ready?”\n\n3\n00:00:08,000 --> 00:00:10,000\n“Go”\n";
+    let parsed = subtitle_formats::parse(fixture, None).unwrap();
+    let mut profile = Profile::default().custom("mixed".into(), "Mixed".into());
+    profile.rules.speed.enabled = false;
+    let cancel = AtomicBool::new(false);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("automatic.json");
+    let mut quotes = grant(dir.path(), "quotes", QUOTES);
+    for include in [true, false] {
+        quotes["include"] = json!(include);
+        fs::write(&path, json!([quotes]).to_string()).unwrap();
+        let run = Run {
+            path: &path,
+            source: &parsed.source,
+            profile: &profile,
+            key: Key {
+                generation: 1.try_into().unwrap(),
+                revision: 0.try_into().unwrap(),
+                epoch: 1.try_into().unwrap(),
+                loaded: true,
+            },
+            scenes: &Scenes::NoMedia,
+            cancel: &cancel,
+            budget: Budget::new(&cancel, OPERATION_TIMEOUT),
+            helper: super::super::tests::local_engine,
+        };
+        let mut prepared = run.prepare(&parsed.document).unwrap();
+        let mut plan = issue_plan::prepare(
+            parsed.document.clone(),
+            (&profile).into(),
+            run.scenes,
+            Default::default(),
+            &prepared.groups,
+            || Ok(()),
+        )
+        .unwrap();
+        prepared.validate_defaults(&mut plan, &cancel).unwrap();
+        assert!(prepared.failures.is_empty());
+        let native = plan
+            .proposals
+            .iter()
+            .find(|p| p.kind == Kind::Text)
+            .unwrap();
+        let checker = plan
+            .proposals
+            .iter()
+            .find(|p| p.kind == Kind::Plugin)
+            .unwrap();
+        assert_eq!(checker.reason, Reason::Decision);
+        assert_eq!(checker.changes.len(), 3);
+        assert_eq!(
+            native.reason,
+            if include {
+                Reason::Decision
+            } else {
+                Reason::Eligible
+            }
+        );
+        assert!(
+            plan.select(&[native.id.clone(), checker.id.clone()], || Ok(()))
+                .is_err()
+        );
+        for selected in [native, checker] {
+            let mut result = plan
+                .select(std::slice::from_ref(&selected.id), || Ok(()))
+                .unwrap();
+            prepared.validate_selection(&mut result, &cancel).unwrap();
+            let cues = result.candidate.cues();
+            if selected.kind == Kind::Text {
+                assert!(cues[0].text().contains('\n'));
+                assert!(cues[0].text().contains("“line”"));
+                assert_eq!(cues[1..], parsed.document.cues()[1..]);
+                assert_eq!((result.before, result.after), (4, 3));
+            } else {
+                assert!(cues[0].text().contains(r#""line""#));
+                assert!(!cues[0].text().contains('\n'));
+                assert_eq!(cues[1].text(), r#""Ready?""#);
+                assert_eq!(cues[2].text(), r#""Go""#);
+                assert_eq!((result.before, result.after), (4, 1));
+            }
+        }
+    }
+}
+
+#[test]
 fn admission_wait_is_cancellable_and_bounded() {
     let running = AtomicBool::new(false);
     let _guard = reserve_helper(&running, Duration::from_secs(5)).unwrap();
