@@ -61,7 +61,7 @@ restores styles, layer, margins, actor, effect and unknown fields together with
 text/timing. A combined style/text/timing edit is one transaction. Assigning a
 different style preserves the field’s leading spaces and tabs, including the
 delimiter space when Style is the first event column. A trailing space belongs
-to the style name. Explicit assignment replaces the complete name with the
+to the style name. Leading spaces or tabs supplied during assignment never accumulate. Explicit assignment replaces the complete name with the
 selected definition’s name. Cross-script export keeps these names in style
 definitions, event references and inline resets. The Actor column, comparison
 and cross-script export read the event’s Name or Actor field, skipping leading

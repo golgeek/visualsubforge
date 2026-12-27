@@ -32,7 +32,7 @@ pub fn ass_style_name(field: &str) -> &str {
 /// Keep the delimiter spacing of the source field when assigning a different name.
 pub fn replace_ass_style_name(field: &mut String, name: &str) {
     field.truncate(field.len() - ass_style_name(field).len());
-    field.push_str(name);
+    field.push_str(ass_style_name(name));
 }
 
 /// Accepted event properties travel with a cue through history. Field parsing

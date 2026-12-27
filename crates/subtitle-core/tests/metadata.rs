@@ -150,3 +150,37 @@ fn rejected_style_and_incompatible_merge_preserve_history_and_state() {
         .is_err()
     );
 }
+
+#[test]
+fn style_assignment_ignores_incoming_delimiter_padding_but_keeps_trailing_spaces() {
+    for prefix in ["", " ", "\t", " \t "] {
+        let original = metadata(&format!("{prefix}Title"));
+        let mut changed = original.clone();
+        for name in [" Title ", "\tTitle ", " \t Title "] {
+            changed = changed.with_style(name.into()).unwrap();
+            assert_eq!(changed.get("Style").unwrap(), format!("{prefix}Title "));
+            assert_eq!(changed.style_name(), Some("Title "));
+        }
+        let cue = Cue::new(CueId(1), ms(0), ms(1000), "old".into())
+            .unwrap()
+            .with_metadata(original);
+        let doc = Document::new(vec![cue]).unwrap();
+        let mut editor = Editor::new(doc.clone());
+        editor
+            .apply_edit(
+                0,
+                Edit::StyledText {
+                    id: CueId(1),
+                    start: ms(0),
+                    end: ms(1000),
+                    style: "\t Title ".into(),
+                    text: "new".into(),
+                },
+                |_| Ok(()),
+            )
+            .unwrap();
+        assert_eq!(editor.document().cues()[0].metadata(), Some(&changed));
+        editor.undo(1).unwrap();
+        assert_eq!(editor.document(), &doc);
+    }
+}
