@@ -44,7 +44,7 @@
   "overLimit_many": "Décochez {{count}} cases pour importer.",
   "trustImport": "Faire confiance et importer",
   "cancelImport": "Annuler l’importation",
-  "intro": "Choisissez des extensions locales de confiance. Les vérifications se font en lecture seule. Prévisualisez et acceptez les corrections une extension à la fois. Cliquez sur « Lancer la vérification » pour afficher les actions VSS.",
+  "intro": "Choisissez des extensions locales de confiance. Lancez la vérification ici ou ajoutez-la à Problèmes et corrections. La vérification affiche aussi les actions VSS.",
   "importFolder": "Importer un dossier VSS…",
   "add": "Ajouter un vérificateur…",
   "path": "Chemin de l’extension",
@@ -256,5 +256,10 @@
   "gestureError": "{{detail}} Vérifiez les gestes de synchronisation dans « {{title}} ».",
   "selectionSingle": "Sélectionnez du texte dans un seul sous-titre et rouvrez « {{title}} ».",
   "selectionChanged": "Le texte a changé. Replacez le curseur et rouvrez « {{title}} ».",
-  "appliedNotice": "Modifications de l’extension appliquées. « {{undo}} » rétablit l’état précédent."
+  "appliedNotice": "Modifications de l’extension appliquées. « {{undo}} » rétablit l’état précédent.",
+  "automatic": "Vérifier automatiquement dans Problèmes et corrections",
+  "suggest": "Proposer des corrections",
+  "include": "Inclure les corrections admissibles dans Tout appliquer",
+  "automaticHint": "Cette version et ses réglages seront mémorisés pour tous les documents. L’extension pourra lire tous les sous-titres. Seul le bouton Appliquer les modifie.",
+  "checkFirst": "Choisissez Lancer la vérification pour vérifier cette version avant d’activer les vérifications automatiques."
 }

@@ -491,6 +491,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           host.dataset.accepted = command;
           return structuredClone(snapshot);
         }
+        case 'automatic_choices':
+          return [];
         case 'plugin_choices':
           if (!new URLSearchParams(location.search).has('directEdge'))
             return [];

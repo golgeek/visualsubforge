@@ -59,6 +59,7 @@ const params = new URLSearchParams(location.search);
 const folderPreview = params.has('vssFolder');
 const language = folderPreview && params.get('language');
 let saved: PluginChoice[] = [];
+let automatic: unknown[] = [];
 let pendingSave: Promise<void> | null = null;
 const imported = {
   trust: {
@@ -133,6 +134,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         );
         failedRefreshes = 2;
         throw new Error('Lost reply');
+      }
+      if (command === 'automatic_choices') return structuredClone(automatic);
+      if (command === 'automatic_choices_save') {
+        automatic = structuredClone(args.items!);
+        host.dataset.automatic = JSON.stringify(automatic);
+        return null;
       }
       if (command === 'plugin_choices') return structuredClone(saved);
       if (command === 'plugin_choices_save') {

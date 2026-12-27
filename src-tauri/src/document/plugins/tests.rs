@@ -133,7 +133,11 @@ fn input() -> Input {
 // Run the same engine/protocol without a child so admission/lifetime races can be
 // controlled independently of OS scheduling. A separate opt-in test uses the
 // installed CLI beside the desktop executable, including relocated packages.
-fn local_engine(execution: engine::Execution, _: &AtomicBool, _: Duration) -> ExecutionResult {
+pub(super) fn local_engine(
+    execution: engine::Execution,
+    _: &AtomicBool,
+    _: Duration,
+) -> ExecutionResult {
     let request = vsf_plugin_host::Request::new(execution.script, execution.input);
     let mut bytes = vec![];
     vsf_plugin_host::serve(

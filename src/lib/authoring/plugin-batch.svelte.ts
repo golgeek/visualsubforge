@@ -1,7 +1,14 @@
 import { DiagnosticError, errorMessage } from '../ui/error-message';
 import { pluginFailure } from './plugin-failure';
 import { interfaceText } from '../i18n/interface.svelte';
-import { pluginChoices, pluginChoicesSave, type PluginChoice } from '../client';
+import {
+  automaticChoices,
+  automaticChoicesSave,
+  type AutomaticChoice,
+  pluginChoices,
+  pluginChoicesSave,
+  type PluginChoice,
+} from '../client';
 import { SvelteMap } from 'svelte/reactivity';
 import { pluginCaption, type PluginAction } from './plugin-actions';
 import type {
@@ -43,10 +50,88 @@ export function checkerLabel(path: string) {
   return path.split(/[\\/]/).slice(-2).join('/');
 }
 
-// Only explicitly reviewed VSS choices persist. Manifests and active
-// editor state belong to this window. Projects never supply either list.
+// Only reviewed VSS entries and explicit automatic grants persist. Other
+// manifests and active editor state are local to this window.
 export class PluginList {
   feedbackRunning = $state(false);
+  // A manifest has no saved trust record until the user grants the exact
+  // version returned by an individual, read-only check.
+  private reviewed = new SvelteMap<
+    Checker,
+    { fingerprint: string; name: string }
+  >();
+  private grants = new SvelteMap<
+    string,
+    Pick<AutomaticChoice, 'fingerprint' | 'name' | 'suggest' | 'include'>
+  >();
+  private automaticBaseline: AutomaticChoice[] = [];
+  automaticKey = $state('');
+  get automatic() {
+    return this.grants.get(this.current.path);
+  }
+  get canApprove() {
+    const checker = this.current;
+    return (
+      checker.enabled &&
+      (checker.trust
+        ? checker.trust.entry !== 'general/general_plugin.js'
+        : this.reviewed.has(checker))
+    );
+  }
+  setAutomatic(enabled: boolean) {
+    const checker = this.current;
+    if (!enabled) this.grants.delete(checker.path);
+    else {
+      const identity = checker.trust
+        ? { fingerprint: checker.trust.fingerprint, name: checker.name }
+        : this.reviewed.get(checker);
+      if (!this.canApprove || !identity) return;
+      this.grants.set(checker.path, {
+        ...identity,
+        suggest: false,
+        include: false,
+      });
+    }
+    this.persist();
+  }
+  setSuggestion(suggest: boolean, include = false) {
+    const current = this.automatic;
+    if (!current) return;
+    this.grants.set(this.current.path, {
+      ...current,
+      suggest,
+      include: suggest && include,
+    });
+    this.persist();
+  }
+  private automaticChoices(): AutomaticChoice[] {
+    return this.items.flatMap(
+      ({ path, trust, enabled, settings, cps, rs, filter }) => {
+        const grant = this.grants.get(path);
+        if (
+          !enabled ||
+          !grant ||
+          (trust && grant.fingerprint !== trust.fingerprint)
+        )
+          return [];
+        const { name, fingerprint, suggest, include } = grant;
+        return [
+          {
+            path,
+            name,
+            fingerprint,
+            trust,
+            suggest,
+            include,
+            settings,
+            cps,
+            rs,
+            filter,
+          },
+        ];
+      },
+    );
+  }
   // Object identity keeps duplicate pack names and action IDs independent.
   private registrations = new SvelteMap<
     Checker,
@@ -59,6 +144,19 @@ export class PluginList {
   >();
   register(plugin: Checker, view: PluginReview) {
     if (!plugin.enabled || !view.fingerprint) return;
+    if (!plugin.trust) {
+      if (
+        view.general ||
+        this.grants.get(plugin.path)?.fingerprint !== view.fingerprint
+      )
+        this.grants.delete(plugin.path);
+      if (view.general) this.reviewed.delete(plugin);
+      else
+        this.reviewed.set(plugin, {
+          fingerprint: view.fingerprint,
+          name: view.name || checkerLabel(plugin.path),
+        });
+    }
     for (const id of Object.keys(plugin.gestures ?? {}))
       if (
         plugin.trust?.fingerprint !== view.fingerprint ||
@@ -168,6 +266,8 @@ export class PluginList {
       };
   }
   forgetActions(plugin: Checker) {
+    this.reviewed.delete(plugin);
+    if (this.items.includes(plugin)) this.grants.delete(plugin.path);
     for (const [id, handler] of this.localHandlers)
       if (handler.plugin === plugin) this.localHandlers.delete(id);
     plugin.gestures = null;
@@ -238,15 +338,49 @@ export class PluginList {
     this.loading = true;
     try {
       await this.writing;
-      const saved = await pluginChoices();
-      const local = this.items.filter((item) => item.path && !item.trust);
-      if (saved.length + local.length > maxPackages) {
+      const [saved, automatic] = await Promise.all([
+        pluginChoices(),
+        automaticChoices(),
+      ]);
+      const restored = automatic
+        .filter((a) => !a.trust && !saved.some((c) => c.path === a.path))
+        .map(({ path, name, settings, cps, rs, filter }) => ({
+          ...checker(path),
+          name,
+          settings,
+          cps,
+          rs,
+          filter,
+        }));
+      const local = this.items.filter(
+        (item) =>
+          item.path &&
+          !item.trust &&
+          ![...saved, ...restored].some((c) => c.path === item.path),
+      );
+      if (saved.length + restored.length + local.length > maxPackages) {
         this.storageFailure = { key: 'makeRoom' };
         return;
       }
       this.baseline = structuredClone(saved);
+      this.automaticBaseline = structuredClone(automatic);
+      this.automaticKey = JSON.stringify(automatic);
+      this.reviewed.clear();
+      this.grants.clear();
       this.items =
-        saved.length || local.length ? [...saved, ...local] : [checker('')];
+        saved.length || restored.length || local.length
+          ? [...saved, ...restored, ...local]
+          : [checker('')];
+      for (const choice of automatic) {
+        const item = this.items.find((c) => c.path === choice.path);
+        if (
+          !item?.enabled ||
+          item.trust?.fingerprint !== choice.trust?.fingerprint
+        )
+          continue;
+        this.grants.set(item.path, choice);
+        if (!item.trust) this.reviewed.set(item, choice);
+      }
       this.active = 0;
       this.storageFailure = null;
     } catch (e) {
@@ -298,11 +432,21 @@ export class PluginList {
   persist() {
     if (this.loading || this.storageError || !this.baseline) return;
     const next = $state.snapshot(this.choices());
-    if (this.writing || JSON.stringify(next) === JSON.stringify(this.baseline))
-      return;
-    this.writing = pluginChoicesSave(this.baseline, next)
-      .then(() => {
+    const automatic = $state.snapshot(this.automaticChoices());
+    const changed = JSON.stringify(next) !== JSON.stringify(this.baseline);
+    const key = JSON.stringify(automatic);
+    const automaticChanged = key !== JSON.stringify(this.automaticBaseline);
+    if (this.writing || (!changed && !automaticChanged)) return;
+    this.writing = (
+      changed ? pluginChoicesSave(this.baseline, next) : Promise.resolve()
+    )
+      .then(async () => {
         this.baseline = next;
+        if (automaticChanged) {
+          await automaticChoicesSave(this.automaticBaseline, automatic);
+          this.automaticBaseline = automatic;
+          this.automaticKey = key;
+        }
       })
       .catch((e) => {
         this.storageFailure = { key: 'notSaved', cause: e };
@@ -320,6 +464,8 @@ export class PluginList {
   }
 
   forget(root: string) {
+    for (const item of this.items)
+      if (item.trust?.root === root) this.grants.delete(item.path);
     this.items = this.items.filter((item) => item.trust?.root !== root);
     if (!this.items.length) this.items.push(checker(''));
     this.active = 0;
@@ -352,6 +498,12 @@ export class PluginList {
       const index = incoming.findIndex(
         (entry) => entry.trust.entry === old.trust?.entry,
       );
+      if (
+        index < 0 ||
+        incoming[index]!.path !== old.path ||
+        incoming[index]!.trust.fingerprint !== old.trust.fingerprint
+      )
+        this.grants.delete(old.path);
       if (index < 0) continue;
       if (focus < 0 || this.current === old) focus = next.length;
       next.push({

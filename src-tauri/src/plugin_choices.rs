@@ -117,6 +117,12 @@ fn validate(items: &[PluginChoice]) -> Result<()> {
     Ok(())
 }
 fn read(path: &Path) -> Result<Vec<PluginChoice>> {
+    read_list(path, validate)
+}
+fn read_list<T: serde::de::DeserializeOwned>(
+    path: &Path,
+    validate: fn(&[T]) -> Result<()>,
+) -> Result<Vec<T>> {
     let file = match fs::File::open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
@@ -129,12 +135,20 @@ fn read(path: &Path) -> Result<Vec<PluginChoice>> {
     if bytes.len() > MAX_BYTES {
         return Err("VSS plugin preferences exceed 2 MiB".into());
     }
-    let items: Vec<PluginChoice> = serde_json::from_slice(&bytes)
+    let items: Vec<T> = serde_json::from_slice(&bytes)
         .map_err(|e| format!("Invalid VSS plugin preferences: {e}"))?;
     validate(&items)?;
     Ok(items)
 }
 fn save(path: &Path, baseline: &[PluginChoice], items: &[PluginChoice]) -> Result<()> {
+    save_list(path, baseline, items, validate)
+}
+fn save_list<T: serde::de::DeserializeOwned + Serialize + PartialEq>(
+    path: &Path,
+    baseline: &[T],
+    items: &[T],
+    validate: fn(&[T]) -> Result<()>,
+) -> Result<()> {
     validate(items)?;
     let bytes = serde_json::to_vec(items).map_err(|e| e.to_string())?;
     if bytes.len() > MAX_BYTES {
@@ -150,7 +164,7 @@ fn save(path: &Path, baseline: &[PluginChoice], items: &[PluginChoice]) -> Resul
     let mut delays = [20, 40, 80, 160, 320].into_iter();
     loop {
         let pending = crate::atomic_file::prepare_private(&path, &bytes)?;
-        if read(&path)? != baseline {
+        if read_list(&path, validate)? != baseline {
             return Err(
                 "Plugin choices changed in another window. Reload saved choices before editing."
                     .into(),
@@ -171,6 +185,153 @@ fn save(path: &Path, baseline: &[PluginChoice], items: &[PluginChoice]) -> Resul
         ));
     }
 }
+// Older releases reject unknown fields in vss-plugins-v1.json. Automatic
+// grants have their own file. An imported grant also needs the original
+// enablement, folder trust and exact invocation preferences at every use.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AutomaticChoice {
+    pub path: String,
+    pub name: String,
+    pub fingerprint: String,
+    pub trust: Option<PluginTrust>,
+    pub suggest: bool,
+    pub include: bool,
+    settings: Vec<PluginOverride>,
+    cps: String,
+    rs: String,
+    filter: String,
+}
+
+fn validate_automatic(items: &[AutomaticChoice]) -> Result<()> {
+    let mut paths = HashSet::new();
+    if items.len() > MAX_PACKAGES
+        || items.iter().any(|item| {
+            !Path::new(&item.path).is_absolute()
+                || item.path.len() > 32768
+                || !paths.insert(&item.path)
+                || item.settings.len() > 64
+                || item.fingerprint.len() != 64
+                || !item.fingerprint.bytes().all(|c| c.is_ascii_hexdigit())
+                || (item.include && !item.suggest)
+                || item.trust.as_ref().is_some_and(|trust| {
+                    trust.fingerprint != item.fingerprint
+                        || trust.entry == "general/general_plugin.js"
+                        || Path::new(&trust.root).join(&trust.entry) != Path::new(&item.path)
+                })
+        })
+    {
+        return Err("Invalid or duplicate automatic checker".into());
+    }
+    Ok(())
+}
+pub(crate) fn automatic_path(app: &tauri::AppHandle) -> Result<PathBuf> {
+    Ok(location(app)?.with_file_name("automatic-plugins-v1.json"))
+}
+pub(crate) fn read_automatic(path: &Path) -> Result<Vec<AutomaticChoice>> {
+    read_list(path, validate_automatic)
+}
+
+impl AutomaticChoice {
+    pub(crate) fn input(&self) -> Result<Input> {
+        let mut settings = BTreeMap::new();
+        for item in &self.settings {
+            let value = match item.kind {
+                PluginSettingType::Text => Scalar::Text(item.value.clone()),
+                PluginSettingType::Number => Scalar::Number(
+                    item.value
+                        .trim()
+                        .parse::<f64>()
+                        .map_err(|_| "Invalid plugin number")?
+                        .try_into()?,
+                ),
+                PluginSettingType::Boolean => {
+                    Scalar::Boolean(item.value.parse().map_err(|_| "Invalid plugin boolean")?)
+                }
+            };
+            if item.key == "Action" || settings.insert(item.key.clone(), value).is_some() {
+                return Err("Invalid or duplicate automatic plugin setting".into());
+            }
+        }
+        Ok(Input {
+            mode: Mode::Check,
+            previous_check: None,
+            retry_preview: None,
+            feedback: None,
+            gesture: None,
+            trust: self.trust.clone(),
+            expected_fingerprint: Some(self.fingerprint.clone()),
+            scope: vec![],
+            selection: vec![],
+            text_selection: None,
+            cursor_ms: None,
+            settings,
+            cps_target: if self.cps.trim().is_empty() {
+                None
+            } else {
+                Some(
+                    self.cps
+                        .trim()
+                        .parse::<f64>()
+                        .map_err(|_| "Invalid plugin CPS target")?
+                        .try_into()?,
+                )
+            },
+            rs_target_index: if self.rs.trim().is_empty() {
+                None
+            } else {
+                Some(self.rs.parse().map_err(|_| "Invalid plugin RS target")?)
+            },
+            scene_filter_offset_ms: self
+                .filter
+                .parse()
+                .map_err(|_| "Invalid plugin scene offset")?,
+        })
+    }
+
+    pub(crate) fn check(&self, path: &Path) -> Result<()> {
+        if !read_automatic(path)?.contains(self) {
+            return Err("Automatic checker permissions changed. Check again.".into());
+        }
+        if self.trust.is_some() {
+            let input = self.input()?;
+            if !read(&path.with_file_name("vss-plugins-v1.json"))?
+                .iter()
+                .any(|item| item.path == self.path && item.permits(&input))
+            {
+                return Err("Checker disabled or changed. Reload saved choices.".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn automatic_choices(app: tauri::AppHandle) -> Result<Vec<AutomaticChoice>> {
+    tauri::async_runtime::spawn_blocking(move || read_automatic(&automatic_path(&app)?))
+        .await
+        .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn automatic_choices_save(
+    app: tauri::AppHandle,
+    baseline: Vec<AutomaticChoice>,
+    items: Vec<AutomaticChoice>,
+) -> Result<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        save_list(
+            &automatic_path(&app)?,
+            &baseline,
+            &items,
+            validate_automatic,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 impl PluginChoice {
     fn permits(&self, input: &Input) -> bool {
         if !self.enabled

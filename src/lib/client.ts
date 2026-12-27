@@ -228,6 +228,11 @@ function pluginCommandFailure(
 }
 export const pluginInspect = (root: string) =>
   commands.pluginInspect(root).catch(pluginCommandFailure('inspectFailed'));
+export const automaticChoices = commands.automaticChoices;
+export const automaticChoicesSave = commands.automaticChoicesSave;
+export type AutomaticChoice = Awaited<
+  ReturnType<typeof automaticChoices>
+>[number];
 export const pluginChoices = commands.pluginChoices;
 export const pluginChoicesSave = commands.pluginChoicesSave;
 export type PluginChoice = Awaited<ReturnType<typeof pluginChoices>>[number];

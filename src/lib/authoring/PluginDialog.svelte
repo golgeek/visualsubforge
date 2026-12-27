@@ -533,6 +533,45 @@
       {/if}
       <fieldset disabled={!session.canStart}>
         <legend>{t('runOptions')}</legend>
+        {#if session.path && list.current.trust?.entry !== 'general/general_plugin.js' && !general}
+          <div class="automatic">
+            <label
+              ><input
+                type="checkbox"
+                disabled={!list.automatic && !list.canApprove}
+                checked={!!list.automatic}
+                onchange={(event) =>
+                  list.setAutomatic(event.currentTarget.checked)}
+              />{t('automatic')}</label
+            >
+            {#if list.automatic}
+              <label
+                ><input
+                  type="checkbox"
+                  checked={list.automatic.suggest}
+                  onchange={(event) =>
+                    list.setSuggestion(event.currentTarget.checked)}
+                />{t('suggest')}</label
+              >
+              <label
+                ><input
+                  type="checkbox"
+                  disabled={!list.automatic.suggest}
+                  checked={list.automatic.include}
+                  onchange={(event) =>
+                    list.setSuggestion(true, event.currentTarget.checked)}
+                />{t('include')}</label
+              >
+            {/if}
+            <p class="note">
+              {t(
+                !list.canApprove && list.current.enabled
+                  ? 'checkFirst'
+                  : 'automaticHint',
+              )}
+            </p>
+          </div>
+        {/if}
         {#if root}
           <p class="note">{list.current.description} {t('estimates')}</p>
         {/if}
@@ -1417,6 +1456,18 @@
     display: grid;
     min-width: 0;
     margin: 0;
+  }
+  .automatic {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 6px;
+    overflow-wrap: anywhere;
+  }
+  .automatic label {
+    display: flex;
+    margin: 4px 0;
+  }
+  .automatic input {
+    flex-shrink: 0;
   }
   .scope label:last-child {
     display: flex;

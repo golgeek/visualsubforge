@@ -867,7 +867,7 @@ obtain the still-live owner and revalidate context before committing. Other work
 own captured inputs/job state, not an independent accepted document.
 
 The desktop keeps a window-local `PluginList`. Manifest choices stay in that
-window. Imported VSS entries, fingerprints, order and overrides live in a
+window unless the user enables automatic checks. Imported VSS entries, fingerprints, order and overrides live in a
 separate private app configuration file. A cross-process lease and baseline
 comparison prevent an older window from overwriting newer choices. Folder
 inspection uses bounded package capture and static hints. No JavaScript runs
@@ -884,7 +884,22 @@ before execution. For a completed live result from an imported pack, Rust
 rechecks saved trust and settings after releasing the media, scene and
 document locks. Pending polls skip that read. Acceptance verifies both the
 files and saved trust again.
-Projects never supply plugin choices. A user-started `PluginBatch` reads bounded pages of findings
+Projects never supply plugin choices.
+
+**Automatic checkers.** `PluginList` publishes a new planning key after saving
+explicit grants in `automatic-plugins-v1.json`. The separate private file keeps
+older readers of the strict VSS preferences schema compatible. Imported grants
+also require matching saved VSS enablement, trust and settings. In the Issues
+& Fixes worker, `document/plugins/automatic.rs` loads the exact fingerprint
+before every invocation. It uses the ordinary bounded helper, request builder
+and proposal validator, without a cursor or selection. General packages and
+actions are excluded. A read-only pass over proposed edits detects opposing
+rules, including a checker with no findings on the original cues. The shared
+planner receives each validated group intact. Apply rechecks the packages
+and holds preference leases while the accepted document owner verifies the
+review and commits the single transaction.
+
+A user-started `PluginBatch` reads bounded pages of findings
 before starting the next checker. The Rust owner admits a continuation only
 when the previous check finished on the same document, profile, scene key,
 scope, selection and cursor. Fix previews remain separate single jobs.

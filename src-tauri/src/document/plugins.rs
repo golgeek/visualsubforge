@@ -1,5 +1,6 @@
 //! One plugin job/no queue. Worker and acceptance IO never retain or lock Store.
 use super::*;
+pub(crate) mod automatic;
 use crate::{
     plugin_review as view,
     quality_check::Key,
@@ -222,6 +223,28 @@ fn request(
     input: &view::Input,
     scenes: &Scenes,
 ) -> Result<engine::Request> {
+    let document = store
+        .loaded
+        .as_ref()
+        .ok_or("Open subtitles first")?
+        .editor
+        .document();
+    request_for(
+        document,
+        &store.quality.context().profile,
+        key,
+        input,
+        scenes,
+    )
+}
+
+fn request_for(
+    document: &subtitle_core::Document,
+    profile: &vsf_application::quality::Profile,
+    key: Key,
+    input: &view::Input,
+    scenes: &Scenes,
+) -> Result<engine::Request> {
     if input.settings.len() > 64
         || input
             .settings
@@ -230,7 +253,6 @@ fn request(
     {
         return Err("Plugin settings exceed their supported bounds".into());
     }
-    let profile = store.quality.context().profile;
     let cps = input
         .cps_target
         .map(|v| v.get())
@@ -253,12 +275,6 @@ fn request(
         stop_offset_ms: u64::from(profile.timing.scene_after_ms),
         filter_offset_ms: u64::from(input.scene_filter_offset_ms),
     });
-    let document = store
-        .loaded
-        .as_ref()
-        .ok_or("Open subtitles first")?
-        .editor
-        .document();
     Ok(engine::Request {
         key: engine::Key {
             generation: key.generation.get(),

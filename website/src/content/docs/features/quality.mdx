@@ -65,11 +65,17 @@ Select a checker and expand **Plugin preferences and settings**. Choose **Overri
 
 Tick the packages to include, choose all or selected cues and select **Run enabled**. For a single package, use **Run checker**. Imported settings and order survive restarts. Choose **Refresh** to review changed scripts, **Relocate…** for a moved pack or **Forget folder** to remove its settings.
 
-For a VSF or manually packaged checker, choose its `manifest.json` with **Choose plugin…** or **Add checker…** in this window. These manifest choices clear when the window closes. In VSF 0.3.1 the list holds 32 packages, including disabled entries and manual manifests. Shared scripts do not take a slot.
+For a VSF or manually packaged checker, choose its `manifest.json` with **Choose plugin…** or **Add checker…** in this window. By default these manifest choices clear when the window closes. In VSF 0.3.1 the list holds 32 packages, including disabled entries and manual manifests. Shared scripts do not take a slot.
 
 Filter findings by checker or selected cues. Choose a cue number to return to the editor. If results are incomplete, check the message above the list before relying on them. To try a fix, select one package and choose **Preview plugin fixes**. Accepting its changes creates one Undo step.
 
 If a trusted fix preview times out, choose **Retry this preview with a 3 s limit**. This gives just that preview more time. You can cancel it. A failed preview leaves your subtitles and Undo history intact.
+
+### Use a checker in Issues & Fixes
+
+**Preview in 0.4.0-beta.2.** Select a trusted checker. For a manifest, use **Run checker** once to verify its version. Select **Check automatically in Issues & Fixes** to check every document, then **Suggest corrections** to see a preview in the list. Enable **Include eligible corrections in Apply All** only if you want those proposals selected by default. These choices save the package version and settings across restarts.
+
+One checker can propose a single correction involving several cues. Review all affected cues before applying it. You can clear its checkbox to leave the entire group alone. Applying a batch takes one Undo step. If the package changes, review it again before enabling automatic checks.
 
 ### Writing a plugin
 
