@@ -14,7 +14,7 @@ async function openVideo(page: Page, scenario: string) {
 
 test('current video extraction is repeatable from File and the palette and follows media switches', async ({
   page,
-}) => {
+}, info) => {
   await openVideo(page, 'switch');
   const stage = page.locator('#test');
   await expect(stage).toHaveAttribute('data-can-extract', 'true');
@@ -26,16 +26,21 @@ test('current video extraction is repeatable from File and the palette and follo
   const chooser = page.getByRole('dialog', {
     name: 'Open Subtitles from Video',
   });
-  await page.evaluate(() => window.dispatchEvent(new Event('extract-current')));
+  const file = page.getByRole('button', { name: 'File', exact: true });
+  const current = page.locator('[data-action="extractCurrentVideo"]');
+  await file.click();
+  await expect(current).toBeEnabled();
+  await page
+    .getByRole('dialog')
+    .screenshot({ path: info.outputPath('file.png') });
+  await current.click();
   await expect(chooser).toContainText('Interview.mkv');
   await page.keyboard.press('Escape');
   await expect(chooser).toHaveCount(0);
   await page.keyboard.press('Control+k');
   const search = page.getByLabel('Search actions or cues');
   await search.fill('current video');
-  await expect(
-    page.locator('[data-action="extractCurrentVideo"]'),
-  ).toBeEnabled();
+  await expect(current).toBeEnabled();
   await search.press('Enter');
   await expect(chooser).toContainText('Interview.mkv');
   await expect(stage).not.toHaveAttribute('data-video-picker', 'opened');
@@ -44,6 +49,10 @@ test('current video extraction is repeatable from File and the palette and follo
   await page.evaluate(() => window.dispatchEvent(new Event('drop-video')));
   await expect(stage).toHaveAttribute('data-listed', '/synthetic/Next.mkv');
   await expect(stage).toHaveAttribute('data-can-extract', 'false');
+  await file.click();
+  await expect(current).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event('extract-current')));
   await expect(chooser).toHaveCount(0);
 });
