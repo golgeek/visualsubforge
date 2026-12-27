@@ -95,9 +95,21 @@ test('selection excludes linked writes and stale acceptance is not replayed', as
 test('the French light dock keeps fields and actions readable at 320, 660 and 680 px', async ({
   page,
 }, info) => {
+  // Give the containing workspace row enough height for the tall dock.
+  // A clipped child still reports a full local bounding box and scroll width.
+  await page.setViewportSize({ width: 1800, height: 1180 });
   await page.goto('/tests/frontend/issue-batch/?language=fr&theme=light');
   const dock = page.locator('.review-dock');
   await expect(dock.locator('.apply-all')).toBeEnabled();
+  const checkAlignment = async () => {
+    const row = dock.locator('.finding').first();
+    const checkbox = (await row.locator('input').boundingBox())!;
+    const label = (await row.locator('.primary').boundingBox())!;
+    expect(checkbox.y + checkbox.height / 2).toBeGreaterThanOrEqual(label.y);
+    expect(checkbox.y + checkbox.height / 2).toBeLessThanOrEqual(
+      label.y + label.height,
+    );
+  };
   for (const width of [320, 660, 680]) {
     await dock.evaluate(
       (el, width) =>
@@ -138,8 +150,33 @@ test('the French light dock keeps fields and actions readable at 320, 660 and 68
           .map((e) => e.textContent?.slice(0, 60)),
       ),
     ).toEqual([]);
+    await expect(dock).toBeInViewport({ ratio: 1 });
+    await expect(dock.getByLabel('Source', { exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(first).toBeInViewport();
+    await checkAlignment();
     await dock.screenshot({ path: info.outputPath('fr-' + width + '.png') });
   }
+  await page.addStyleTag({
+    content:
+      '.review-dock :is(button,select,label,.status-slot){font-size:16px!important}',
+  });
+  await dock.evaluate((el) => {
+    el.style.width = '320px';
+    el.style.height = '445px';
+  });
+  await expect(dock.locator('.apply-all')).toBeInViewport({ ratio: 1 });
+  await expect(dock.getByLabel('Source', { exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  for (const field of await dock.locator('.filters label').all()) {
+    expect(
+      await field.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+  }
+  await checkAlignment();
+  await dock.screenshot({ path: info.outputPath('fr-large-type.png') });
 });
 
 test('keyboard inspection, Skip and Apply & next preserve unresolved findings', async ({
@@ -460,4 +497,25 @@ test('Skip excludes an inseparable checker fix after widening the cue scope', as
     'data-accepted',
     'shot,line,overlap',
   );
+});
+
+test('French checker failures show recovery advice and disclose runtime text on request', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 970 });
+  await page.goto('/tests/frontend/issue-batch/?failure&language=fr');
+  const dock = page.locator('.review-dock');
+  const alert = dock
+    .getByRole('alert')
+    .filter({ hasText: 'Résultats incomplets' });
+  await expect(alert).toBeInViewport();
+  await expect(alert).toContainText('Délai dépassé', { useInnerText: true });
+  const message = alert.getByText('Plugin execution exceeded its deadline', {
+    exact: true,
+  });
+  await expect(message).not.toBeVisible();
+  await alert.getByText('Détails techniques', { exact: true }).click();
+  await expect(message).toBeVisible();
+  await expect(alert.getByRole('button')).toBeEnabled();
+  await expect(dock.locator('.apply-all')).toBeEnabled();
 });

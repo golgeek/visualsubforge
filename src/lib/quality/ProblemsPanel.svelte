@@ -1573,6 +1573,16 @@
   .compact .finding .primary {
     flex: 1 1 11em;
   }
+  @container (max-width: 500px) {
+    /* Wrap long labels beside the checkbox, never below it on a row of
+       their own. Keep the affected count within reach on a narrow dock. */
+    .finding .primary {
+      flex: 1 1 11em;
+    }
+    .problems:not(.compact) .findings {
+      flex-basis: min(24%, 78px);
+    }
+  }
   .compact .primary-actions select {
     min-width: min(100%, 9em);
   }
