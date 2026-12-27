@@ -1787,6 +1787,9 @@
     >
       <div
         class="subtitle-review"
+        style:--review-size={layout.reviewDivider
+          ? `calc(${100 - layout.reviewDivider.value}% - 3px)`
+          : undefined}
         class:with-problems={view.problemsOpen || view.translationOpen}
       >
         <div class="slot slot-cues" style={layout.panelStyle('cues')}>
@@ -1848,10 +1851,17 @@
             {/snippet}
           </CueTable>
         </div>
-        {#if view.problemsOpen}<div
-            class="slot slot-review"
-            style={layout.panelStyle('review')}
-          >
+        {#if view.problemsOpen}
+          {#if layout.reviewDivider}
+            <Splitter
+              pane="review"
+              value={layout.reviewDivider.value}
+              divider={layout.reviewDivider}
+              onchange={(v) => layout.resizeReview(v)}
+              onreset={() => layout.resizeReview()}
+            />
+          {/if}
+          <div class="slot slot-review" style={layout.panelStyle('review')}>
             <ReviewDock
               activity={workspace.activity}
               options={preferences.preferences.timingRepair}
@@ -2494,7 +2504,11 @@
       min-width: 0;
       width: 100%;
     }
+    .workspace:not(.custom) .subtitle-review :global([data-splitter='review']) {
+      display: none;
+    }
     .subtitle-review {
+      --review-stacked: 264px;
       flex-direction: column;
     }
   }
@@ -2527,7 +2541,7 @@
   .custom .subtitle-review {
     display: contents;
   }
-  .custom :global(.splitter) {
+  .custom :global(.splitter:not([data-splitter='review'])) {
     display: none;
   }
   .custom .slot {

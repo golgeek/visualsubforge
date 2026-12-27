@@ -278,6 +278,38 @@ async function run() {
         );
       if (id === 'review')
         assert(!!host.querySelector('.problems'), 'Review dock appears');
+      if (id === 'review' && innerWidth >= 900 && innerHeight >= 610) {
+        const divider = host.querySelector<HTMLButtonElement>(
+          '[data-splitter="review"]',
+        )!;
+        const review = host.querySelector<HTMLElement>('.review-dock')!;
+        const oldWidth = review.offsetWidth;
+        const press = (key: string) =>
+          divider.dispatchEvent(
+            new KeyboardEvent('keydown', {
+              key,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+        press('ArrowLeft');
+        await until(
+          () => review.offsetWidth > oldWidth && stored.review.cuesPct === 56,
+        );
+        assert(
+          divider.getAttribute('aria-valuenow') === '56',
+          'Accessible split percentage',
+        );
+        press('Home');
+        await until(
+          () =>
+            review.offsetWidth === oldWidth && stored.review.cuesPct == null,
+        );
+        assert(
+          editor === host.querySelector('[aria-label="Subtitle text"]'),
+          'Divider does not remount the editor',
+        );
+      }
       if (id === 'translation')
         assert(
           !!host.querySelector('.translation'),

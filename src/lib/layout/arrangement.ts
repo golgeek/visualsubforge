@@ -76,13 +76,39 @@ export function minimum(panel: Panel, space: Space) {
       return { width: 320, height: 160 };
   }
 }
+export function reviewSplit(
+  width: number,
+  requested: number,
+  reversed = false,
+) {
+  // The handle takes three pixels from each panel. Only the rendered
+  // proportion is clamped when a saved layout opens on a narrower screen.
+  const available = Math.max(width, 700);
+  const min = Math.max(
+    20,
+    Math.ceil(((reversed ? 323 : 353) * 100) / available),
+  );
+  const max = Math.min(
+    80,
+    100 - Math.ceil(((reversed ? 353 : 323) * 100) / available),
+  );
+  return {
+    min,
+    max,
+    value: Math.min(max, Math.max(min, Math.round(requested))),
+  };
+}
+export function reviewPair(row: Arrangement['rows'][number]) {
+  return row.panels.includes('review') && row.panels.includes('cues');
+}
 export function arrangementGeometry(value: Arrangement, space: Space) {
   const rows = value.rows.map((row) => {
     // Rust validates one or two unique panels per row at the boundary.
     const needs = row.panels.map((panel) => minimum(panel, space));
     const ratio = row.split / 100;
-    const width =
-      needs.length === 1
+    const width = reviewPair(row)
+      ? 700
+      : needs.length === 1
         ? needs[0]!.width
         : Math.max(
             (needs[0]!.width + 3) / ratio,

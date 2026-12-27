@@ -39,5 +39,7 @@
   "resize_waveform": "Redimensionner la forme d’onde et la vidéo",
   "resize_preview": "Redimensionner l’aperçu et la liste des sous-titres",
   "resize_editor": "Redimensionner la liste des sous-titres et l’éditeur",
+  "resize_review": "Redimensionner les répliques et la vérification",
+  "resetHint": "{{label}} (glissez ou utilisez les flèches, double-cliquez ou appuyez sur Début pour réinitialiser)",
   "resizeHint": "{{label}} (faites glisser ou utilisez les touches fléchées)"
 }

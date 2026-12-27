@@ -308,7 +308,7 @@
 <style>
   .review-dock {
     container-type: inline-size;
-    flex: 0 0 42%;
+    flex: 0 0 var(--review-stacked, var(--review-size, 42%));
     overflow: hidden;
     min-width: 0;
     min-height: 0;

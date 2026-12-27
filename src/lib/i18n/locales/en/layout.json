@@ -39,5 +39,7 @@
   "resize_waveform": "Resize waveform and video",
   "resize_preview": "Resize preview and subtitle list",
   "resize_editor": "Resize subtitle list and editor",
+  "resize_review": "Resize Cues and Review",
+  "resetHint": "{{label}} (drag or use arrow keys, double-click or press Home to reset)",
   "resizeHint": "{{label}} (drag or use arrow keys)"
 }

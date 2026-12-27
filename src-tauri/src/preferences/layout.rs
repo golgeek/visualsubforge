@@ -28,6 +28,8 @@ pub struct PaneSizes {
     #[serde(with = "crate::ipc_number::finite")]
     #[specta(type = crate::ipc_number::finite::FiniteF64)]
     pub wave_pct: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cues_pct: Option<u8>,
 }
 fn is_false(value: &bool) -> bool {
     !value
@@ -35,6 +37,9 @@ fn is_false(value: &bool) -> bool {
 impl PaneSizes {
     fn validate(&self) -> Result<(), String> {
         self.columns.validate()?;
+        if self.cues_pct.is_some_and(|pct| !(20..=80).contains(&pct)) {
+            return Err("Cue column size is outside its supported range".into());
+        }
         for (value, minimum, maximum) in [
             (self.top_pct, 10.0, 65.0),
             (self.editor_pct, 10.0, 45.0),
@@ -55,6 +60,7 @@ impl Default for PaneSizes {
             top_pct: 35.0,
             editor_pct: 16.0,
             wave_pct: 65.0,
+            cues_pct: None,
         }
     }
 }
@@ -125,5 +131,24 @@ impl LayoutPreferences {
             sizes.validate()?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cue_split_defaults_to_legacy_layout_and_validates_saved_values() {
+        let mut value = serde_json::to_value(PaneSizes::default()).unwrap();
+        assert!(value.get("cuesPct").is_none());
+        let legacy: PaneSizes = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(legacy.cues_pct, None);
+        for width in [19, 20, 58, 80, 81] {
+            value["cuesPct"] = width.into();
+            let sizes: PaneSizes = serde_json::from_value(value.clone()).unwrap();
+            assert_eq!(sizes.validate().is_ok(), (20..=80).contains(&width));
+            assert_eq!(serde_json::to_value(sizes).unwrap(), value);
+        }
     }
 }
