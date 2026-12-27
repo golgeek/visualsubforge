@@ -1,0 +1,220 @@
+import { test, expect } from '@playwright/test';
+
+test('mixed proposals apply immediately in one Undo step, keeping manual spelling', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1440, height: 970 });
+  await page.goto('/tests/frontend/issue-batch/');
+  const host = page.locator('#test');
+  const dock = page.locator('.review-dock');
+  const action = dock.locator('.apply-all');
+  await expect(action).toHaveText('Apply All (4)');
+  await expect(action).toBeEnabled();
+  await expect(dock.locator('.finding')).toHaveCount(6);
+  await expect(dock.locator('.finding input:checked')).toHaveCount(5);
+  await expect(dock).toContainText('7 affected cues');
+  const before = await host.getAttribute('data-cues');
+  await dock.screenshot({ path: info.outputPath('mixed.png') });
+  await action.click();
+  await expect(host).toHaveAttribute('data-commits', '1');
+  await expect(host).toHaveAttribute(
+    'data-accepted',
+    'shot,line,quotes,overlap',
+  );
+  await expect(dock.locator('.finding')).toHaveCount(1);
+  await expect(dock.locator('.finding')).toContainText('Spelling');
+  await expect(dock.locator('.finding .primary')).toBeFocused();
+  const after = await host.getAttribute('data-cues');
+  expect(after).not.toEqual(before);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(host).toHaveAttribute('data-cues', before!);
+  await expect(action).toBeEnabled();
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect(host).toHaveAttribute('data-cues', after!);
+});
+
+test('plugin groups stay linked, exclusions survive filters, and preview is read-only', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1200, height: 970 });
+  await page.goto('/tests/frontend/issue-batch/?failure');
+  const host = page.locator('#test');
+  const dock = page.locator('.review-dock');
+  await expect(dock).toContainText('Timed out');
+  await dock.getByLabel('Source', { exact: true }).selectOption('plugins');
+  const action = dock.locator('.apply-all');
+  await expect(action).toHaveText('Apply filtered (1)');
+  const rows = dock.locator('.finding');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('<literal> curly quotes');
+  await rows.first().locator('.primary').click();
+  await expect(rows.first().locator('ins')).toHaveCount(2);
+  await rows.first().locator('input').uncheck();
+  await expect(rows.last().locator('input')).not.toBeChecked();
+  await expect(action).toBeDisabled();
+  await dock.getByRole('button', { name: 'Reset filters' }).click();
+  await expect(action).toHaveText('Apply All (3)');
+  await dock.getByLabel('Fixable only').check();
+  await expect(rows).toHaveCount(5);
+  await dock.getByRole('button', { name: 'Show changes' }).click();
+  await expect(dock.locator('.preview')).toContainText('6 → 3');
+  await dock.screenshot({ path: info.outputPath('preview.png') });
+  await expect(host).not.toHaveAttribute('data-commits', /.+/);
+  await action.click();
+  await expect(host).toHaveAttribute('data-accepted', 'shot,line,overlap');
+});
+test('selection excludes linked writes and stale acceptance is not replayed', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/issue-batch/?stale');
+  const host = page.locator('#test');
+  const dock = page.locator('.review-dock');
+  await expect(dock.locator('.apply-all')).toBeEnabled();
+  await page.locator('[data-cue-id="4"]').click();
+  await dock.getByLabel('Issues & Fixes scope').selectOption('selected');
+  await expect(dock).toContainText('A linked change falls outside this scope');
+  await expect(dock.locator('.apply-all')).toBeDisabled();
+  await dock.getByLabel('Issues & Fixes scope').selectOption('all');
+  await dock.locator('.apply-all').click();
+  await expect(dock).toContainText('Check again to refresh suggestions');
+  await expect(host).not.toHaveAttribute('data-commits', /.+/);
+});
+test('the French light dock keeps fields and actions readable at 320, 660 and 680 px', async ({
+  page,
+}, info) => {
+  await page.goto('/tests/frontend/issue-batch/?language=fr&theme=light');
+  const dock = page.locator('.review-dock');
+  await expect(dock.locator('.apply-all')).toBeEnabled();
+  for (const width of [320, 660, 680]) {
+    await dock.evaluate(
+      (el, width) =>
+        Object.assign(el.style, { width: width + 'px', flex: 'none' }),
+      width,
+    );
+    await expect(dock.locator('.apply-all')).toContainText(
+      'Tout appliquer (4)',
+    );
+    await expect(dock.locator('.filters label span')).toHaveCount(3);
+    expect(
+      await dock.evaluate((el) =>
+        [
+          el,
+          ...el.querySelectorAll(
+            '.filters label,.primary-actions,.options,.finding,nav,button',
+          ),
+        ]
+          .filter((e) => e.scrollWidth > e.clientWidth + 1)
+          .map((e) => e.textContent?.slice(0, 60)),
+      ),
+    ).toEqual([]);
+    await dock.screenshot({ path: info.outputPath('fr-' + width + '.png') });
+  }
+});
+
+test('keyboard inspection, Skip and Apply & next preserve unresolved findings', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/issue-batch/');
+  const dock = page.locator('.review-dock');
+  const rows = dock.locator('.finding');
+  await expect(dock.locator('.apply-all')).toBeEnabled();
+  await rows.first().locator('.primary').press('Enter');
+  await expect(rows.first()).toContainText('00:00:25.000');
+  await rows.first().getByRole('button', { name: 'Skip' }).press('Enter');
+  await expect(rows.nth(1).locator('.primary')).toBeFocused();
+  await expect(rows.first().locator('input')).not.toBeChecked();
+  await expect(dock.getByLabel('All eligible fixes')).toHaveJSProperty(
+    'indeterminate',
+    true,
+  );
+  await rows
+    .nth(1)
+    .getByRole('button', { name: 'Apply & next' })
+    .press('Enter');
+  await expect(page.locator('#test')).toHaveAttribute('data-accepted', 'line');
+  await expect(rows).toHaveCount(5);
+  await expect(rows.nth(1).locator('.primary')).toBeFocused();
+  await expect(rows.first()).toContainText('Cue 2');
+});
+test('an older preview cannot replace a newer selection and drafts prevent writing', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/issue-batch/?slow');
+  const dock = page.locator('.review-dock');
+  const host = page.locator('#test');
+  const action = dock.locator('.apply-all');
+  await expect(action).toBeEnabled();
+  await dock.getByRole('button', { name: 'Show changes' }).click();
+  await dock.locator('.finding input').first().uncheck();
+  await expect(host).toHaveAttribute('data-preview', 'pending');
+  await dock.locator('.finding input').nth(1).uncheck();
+  await expect(dock.locator('.preview')).toContainText('6 → 3');
+  await expect(host).toHaveAttribute('data-preview', 'returned');
+  await expect(dock.locator('.preview')).toContainText('6 → 3');
+  await expect(action).toHaveText('Apply All (2)');
+  const editor = page.getByLabel('Subtitle text', { exact: true });
+  await editor.fill('Unfinished draft');
+  await expect(action).toBeDisabled();
+  await expect(editor).toHaveValue('Unfinished draft');
+  await expect(host).not.toHaveAttribute('data-commits', /.+/);
+});
+test('the complete filtered index includes distant pages without restoring exclusions', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/issue-batch/?pages');
+  const dock = page.locator('.review-dock');
+  const action = dock.locator('.apply-all');
+  await expect(action).toHaveText('Apply All (109)');
+  await dock
+    .getByLabel('Source', { exact: true })
+    .selectOption('checker:Quotes');
+  await dock.getByLabel('Issue severity').selectOption('advisory');
+  await expect(action).toHaveText('Apply filtered (106)');
+  await dock.getByRole('button', { name: 'Next page' }).click();
+  await expect(dock.locator('.finding')).toHaveCount(7);
+  await dock.locator('.finding input').last().uncheck();
+  await dock.getByRole('button', { name: 'Previous page' }).click();
+  await expect(action).toHaveText('Apply filtered (105)');
+  await action.click();
+  await expect(page.locator('#test')).toHaveAttribute(
+    'data-accepted',
+    ['quotes', ...Array.from({ length: 104 }, (_, i) => 'p' + (i + 9))].join(
+      ',',
+    ),
+  );
+  await expect(dock.locator('.finding')).toHaveCount(1);
+  await expect(dock.locator('.finding')).toContainText('Cue 113');
+});
+test('unsafe and conflicting changes stay out of both Fixable only and the batch', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/issue-batch/?blocked');
+  const dock = page.locator('.review-dock');
+  await expect(dock.locator('.apply-all')).toHaveText('Apply All (2)');
+  await expect(dock).toContainText('Incompatible changes');
+  await expect(dock).toContainText('cannot be applied safely');
+  await dock.getByLabel('Fixable only').check();
+  await expect(dock.locator('.finding')).toHaveCount(3);
+  await dock.locator('.apply-all').click();
+  await expect(page.locator('#test')).toHaveAttribute(
+    'data-accepted',
+    'quotes,overlap',
+  );
+});
+
+test('inspecting a related cue preserves even a single selected list row', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/issue-batch/');
+  const dock = page.locator('.review-dock');
+  await expect(dock.locator('.apply-all')).toBeEnabled();
+  await page.locator('[data-cue-id="7"]').click();
+  await dock.getByLabel('Issues & Fixes scope').selectOption('selected');
+  await expect(dock.locator('.apply-all')).toHaveText('Apply selected (1)');
+  await dock.getByRole('button', { name: 'Related cue' }).click();
+  await expect(page.getByLabel('Subtitle text', { exact: true })).toHaveValue(
+    'Second',
+  );
+  await expect(dock.locator('.apply-all')).toHaveText('Apply selected (1)');
+  await expect(dock.locator('.finding')).toContainText('Cue 7');
+});

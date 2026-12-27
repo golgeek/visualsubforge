@@ -15,6 +15,7 @@ import type { MediaSession } from '../media/media-session.svelte';
 import type { WorkspaceScenes } from '../timeline/workspace-scenes.svelte';
 import type { TimelineView } from '../timeline/timeline-view.svelte';
 import type { WorkspaceView } from './workspace-view.svelte';
+import type { IssueReview } from '../quality/issue-review.svelte';
 import type { QualitySession } from '../quality/quality-session.svelte';
 import type { CueEditing } from '../cues/cue-editing.svelte';
 import type { CueNavigation } from '../cues/cue-navigation.svelte';
@@ -36,6 +37,7 @@ interface Owners {
   timeline: TimelineView;
   view: WorkspaceView;
   quality: QualitySession;
+  issueReview?: IssueReview;
   cueEditing: CueEditing;
   navigation: CueNavigation;
   dialogs: WorkspaceDialogsState;
@@ -116,8 +118,14 @@ export class WorkspaceCommands {
       previousScene: scenes.sceneState.previous,
       nextScene: scenes.sceneState.next,
       problems: view.problemsOpen,
-      previousProblem: !!quality.view?.previousCue,
-      nextProblem: !!quality.view?.nextCue,
+      previousProblem: !!(
+        this.owners.issueReview?.projection?.findings.length ??
+        quality.view?.previousCue
+      ),
+      nextProblem: !!(
+        this.owners.issueReview?.projection?.findings.length ??
+        quality.view?.nextCue
+      ),
       operations: {
         ...(status.loaded &&
           status.runState === 'idle' && {
@@ -319,8 +327,10 @@ export class WorkspaceCommands {
       case 'previousProblem':
       case 'nextProblem': {
         view.openReview('issues');
-        const cue =
-          id === 'previousProblem'
+        const batch = this.owners.issueReview;
+        const cue = batch?.projection
+          ? batch.neighbour(id === 'previousProblem')
+          : id === 'previousProblem'
             ? quality.view?.previousCue
             : quality.view?.nextCue;
         if (cue && !quality.stale) navigation.requestProblem(cue);

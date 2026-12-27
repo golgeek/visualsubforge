@@ -1,8 +1,14 @@
 # Fix all timing
 
-Choose **Review timing fixes…** in Issues or **Fix All Timing…** in Commands.
-Both open a whole-file timing review inside Issues with all three families enabled.
-The gap, speed and shot commands open the same review with one family enabled.
+In beta.2, **Fix All Timing…** filters [Issues & Fixes](subtitle-quality.md#desktop-checking)
+to the three timing families. The gap, speed and shot commands filter to one
+family. Check the proposal count and choose **Apply filtered** to commit
+the checked proposals immediately. **Reset filters** brings text and trusted
+checker findings back into the same list.
+
+For the detailed timing policy, partial changes, and independent manual
+work pages, choose **Review timing fixes…** in the dock. This optional
+timing review has its own scope and selection. Check its count before applying.
 From a timing finding, **Review cue timing…** starts with its family and the
 current cue. Scope can also use the selected rows or the filtered list.
 
@@ -10,10 +16,10 @@ With [timing groups](subtitle-quality.md#timing-groups), assign overlapping
 signs separately before opening review. Locks protect timing during automatic
 repairs. Check simultaneous cues on the picture after applying a proposal.
 
-Issues counts diagnostic findings and affected cues. The review counts proposal
+Issues & Fixes counts diagnostic findings and affected cues. The review counts proposal
 units. One unit can move two neighboring cues or resolve several findings.
-**Back to Issues** restores the finding list, filters and entry cue. Apply
-returns to Issues and checks the new revision. Where a finding remains, the
+**Back to Issues & Fixes** restores the finding list, filters and entry cue. Apply
+returns to Issues & Fixes and checks the new revision. Where a finding remains, the
 inspector follows the next finding unless the user has moved on.
 Use **Shift / Align Cues…** for an explicit batch shift.
 

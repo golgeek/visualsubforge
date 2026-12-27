@@ -27,6 +27,7 @@ import type { DocumentSession } from '../document/document-session.svelte';
 import type { QualitySession } from '../quality/quality-session.svelte';
 import type { CueMenu } from '../cues/cue-menu.svelte';
 interface Effects {
+  integratedTiming: (kind: TimingKind) => void;
   pluginQuality: () => string;
   shiftMedia: () => { session: number; playhead: number | null };
   requestProblem: (id: string) => void;
@@ -253,7 +254,11 @@ export class WorkspaceDialogsState {
     await this.modal.close();
   }
 
-  async openTimingReview(kind: TimingKind, currentCue = false) {
+  async openTimingReview(
+    kind: TimingKind,
+    currentCue = false,
+    advanced = false,
+  ) {
     if (
       !this.workspace.canAct ||
       !this.subtitles.snapshot.cues.length ||
@@ -263,6 +268,11 @@ export class WorkspaceDialogsState {
       return;
     this.workspace.error = '';
     this.effects.suspendFollowing();
+    if (!advanced && !currentCue) {
+      this.effects.integratedTiming(kind);
+      this.view.openReview('issues');
+      return;
+    }
     this.view.openTiming(
       kind,
       {

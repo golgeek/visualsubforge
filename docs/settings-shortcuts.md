@@ -278,13 +278,13 @@ when an overlay or custom bar is active.
 
 ## Menus and panels
 
-Review → Fix All Timing… opens timing review inside Issues. Fix gaps and overlaps…, Fix reading speed… and Snap to shot changes… open its single-family presets.
+Review → Fix All Timing… filters Issues & Fixes to timing rules. Fix gaps and overlaps…, Fix reading speed… and Snap to shot changes… open its single-family presets.
 
-Cue and Review group their editing and checking operations. Review → Issues
+Cue and Review group their editing and checking operations. Review → Issues & Fixes
 (Cmd/Ctrl+1), Statistics (Cmd/Ctrl+2), and View → Translation Reference
 (Cmd/Ctrl+3) open docks in the current layout. Closing Translation restores the
 Review tab it temporarily replaced. Issue overflow, the title-bar issue count,
-and F4 also reveal Issues without selecting a different preset. The toolbar and
+and F4 also reveal Issues & Fixes without selecting a different preset. The toolbar and
 Recent work count individual findings as issues; affected-cue counts are labelled
 separately. The selected-cue strip groups speed findings into chips but exposes
 all metric explanations, including line length, through All explanations.
@@ -311,7 +311,7 @@ to choose another result. Clear the search to browse commands by menu.
 
 | Type | Result |
 | --- | --- |
-| `issues` | **Issues** comes first even if the word also appears in dialogue |
+| `issues` | **Issues & Fixes** comes first even if the word also appears in dialogue |
 | `text: issues` | Only cues containing “issues” |
 | `#12` | Cue 12 in file order |
 | `delay` | **Shift / Align Cues…** moves cues by a fixed offset |

@@ -176,9 +176,32 @@ Draft calculations use the same full-document overlap policy, but never replace
 accepted findings or enter Undo history. Line details show at most 20 lengths;
 the total line count and longest line still cover the whole cue.
 
-**Problems** opens beside the cue list. It shows measured/expected values,
-explanations, profile coverage and separate finding/affected-cue counts. Filter
-by rule or severity; results page 100 findings at a time. **Next cue / Previous
+**Review → Issues & Fixes** opens beside the cue list. In beta.2 the tab
+counts findings, the list counts affected cues, and Apply counts distinct
+proposals. A proposal can address several findings. Select a finding to inspect
+the cue, see any proposed edits and expand **Measurements and checker details**.
+Drag the divider between Cues and Review or focus it and use the arrow keys.
+Double-click or press Home to restore the default split.
+
+Narrow the list by rule, severity or source. **Fixable only** shows findings
+with an eligible correction. Use the scope menu for the whole file, selected
+cues, filtered cue rows or the current cue. All matching pages participate,
+including rows outside the 100 visible findings. Partial groups and changes
+that require a hidden prerequisite are excluded.
+
+Eligible proposals start checked. Uncheck an edit to exclude it. **Skip**
+excludes that proposal and moves to the next finding. Check an optional
+decision only after reading the explanation. **Show changes** previews the
+selected edits without changing the subtitles. **Apply All**, **Apply filtered**
+or **Apply selected** immediately commits the checked changes together.
+**Apply & next** commits the current proposal and its checked prerequisites.
+One Undo restores the entire batch. Redo reapplies it. Save separately.
+If a draft is pending, finish it first. If the document, project rules,
+plugin permissions or scene evidence have changed, use **Check again** before
+trying to apply. See [trusted plugin checks](plugin-desktop.md) and
+[timing repair options](timing-repair-all.md).
+
+**Next cue / Previous
 cue** (F4 / Shift+F4) visit distinct affected cues in document order, including
 related cues in overlap/gap pairs, and wrap at the ends. Navigation selects the
 cue and frames its interval. With stopped video it previews the cue start. A running selection follows the usual range-update rule. Pending cue fields commit before selection. A rejected edit keeps the draft,
@@ -196,13 +219,12 @@ or workspace/scene replacement retire old results; late replies cannot publish i
 new context. Checking does not occupy the UI thread. **Pause checking** retains
 the last accepted results, cancels the worker and stops polling until **Check again**. Editing a cue while paused marks its retained metrics **Last checked** until a fresh check returns. The mandatory
 issue column keeps accepted-state checking enabled while a document is loaded,
-even when editor metrics and Problems are hidden. A ready report supplies the complete issue index in one read, including related cues.
-The Problems list and visible cue metrics use bounded pages. **Issues**
-filters the list independently of the Problems rule/severity filters.
+even when editor metrics and Issues & Fixes are hidden. A ready report supplies the complete issue index in one read, including related cues.
+The Issues & Fixes list and visible cue metrics use bounded pages. **Issues**
+filters the list independently of the Issues & Fixes filters.
 Profile and check actions leave subtitle history, subtitle dirty state and subtitle save policy unchanged.
 
-The Issues dock keeps its filters and tabs visible while findings scroll.
-The filters keep the matching issue and cue counts visible while findings scroll.
+In a short dock, scroll through the filters independently of the findings.
 **Partial coverage** opens the list of unsupported rules.
 Expand **Check details** for the active profile, scan and language coverage,
 limitations and the control for clearing session-ignored words.
@@ -240,7 +262,7 @@ file directly with the CLI therefore uses the common group.
 
 ## Previewing minimum-gap changes
 
-**Fix gaps and overlaps…** opens timing review inside Issues with only gaps and overlaps ticked. The unified planner protects speed, duration and scene constraints while validating the selected subset. [Fix all timing](timing-repair-all.md)
+**Fix gaps and overlaps…** filters Issues & Fixes to gaps and overlaps. The unified planner protects speed, duration and scene constraints while validating the selected subset. [Fix all timing](timing-repair-all.md)
 
 ## Headless check
 

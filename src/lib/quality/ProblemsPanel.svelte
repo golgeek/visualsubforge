@@ -15,8 +15,13 @@
   import type { CueFixes } from './cue-fixes.svelte';
   import { settled } from '../ui/settled.svelte';
   import type { QualitySession } from './quality-session.svelte';
-  import type { QualityRequest } from '../client';
+  import type { IssueReview } from './issue-review.svelte';
+  import { withDependencies } from './issue-selection';
+  import ProposalChanges from './ProposalChanges.svelte';
   import {
+    type Cue,
+    type QualityRequest,
+    type TimingFixOptions,
     changeLanguageWords,
     type LanguageWordChange,
     type TextOperation,
@@ -26,6 +31,11 @@
   const t = $derived(interfaceText().getFixedT(null, 'findings'));
   let {
     session,
+    batch,
+    cues = [],
+    policy,
+    onapply,
+    onedit,
     selected = null,
     fixes,
     onfixcue,
@@ -40,6 +50,11 @@
     onlanguage,
   }: {
     session: QualitySession;
+    batch?: IssueReview;
+    cues?: readonly Cue[];
+    policy?: TimingFixOptions;
+    onapply?: (ids: string[], origin: number | null) => Promise<void>;
+    onedit?: () => void;
     selected?: number | null;
     fixes?: CueFixes;
     onfixcue?: () => void;
@@ -53,17 +68,159 @@
     onnavigate: (id: string, origin: HTMLButtonElement) => void;
     onlanguage: (operation: TextOperation) => void;
   } = $props();
-  const view = $derived(session.displayedList ?? session.view);
+  const projection = $derived(batch?.projection);
+  const numbers = $derived(
+    new Map(cues.map((cue, i) => [String(cue.id), i + 1])),
+  );
+  const raw = $derived(session.displayedList ?? session.view);
+  const offset = $derived(
+    projection
+      ? Math.min(
+          batch!.page,
+          Math.max(0, Math.ceil(projection.findings.length / 100) - 1),
+        ) * 100
+      : (raw?.offset ?? 0),
+  );
+  const total = $derived(
+    projection?.findings.length ?? raw?.filteredCount ?? 0,
+  );
+  const sources = $derived([
+    ...new Set(
+      batch?.plan.view?.findings.flatMap((row) =>
+        row.plugin ? [row.plugin.source] : [],
+      ) ?? [],
+    ),
+  ]);
+  const view = $derived(raw);
+  function go(offset: number) {
+    if (projection && batch) batch.page = Math.floor(offset / 100);
+    else session.offset = offset;
+  }
+  function changedFilter() {
+    session.offset = 0;
+    if (batch) batch.page = 0;
+  }
+  const selectedFixes = $derived(batch?.selectedIds ?? []);
+  const eligible = $derived([...(projection?.eligible.values() ?? [])]);
+  const eligibleCount = $derived(
+    eligible.filter((p) => batch?.selected.has(p.id)).length,
+  );
+  const timing = $derived(interfaceText().getFixedT(null, 'timing'));
+  const applying = $derived(
+    disabled ||
+      blockFix ||
+      !usable ||
+      session.stale ||
+      session.paused ||
+      !projection ||
+      batch?.plan.accepting ||
+      batch?.plan.pending,
+  );
+  let validation = $state.raw<{ before: number; after: number } | null>(null);
+  let previewPage = $state(0);
+  let savedTop = 0;
+  $effect.pre(() => {
+    const ids = selectedFixes;
+    const plan = batch?.plan;
+    validation = null;
+    if (!plan?.view || !ids.length) return;
+    let current = true;
+    const timer = setTimeout(
+      () =>
+        void plan.preview(ids).then((result) => {
+          if (current) validation = result;
+        }),
+      80,
+    );
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  });
+  const previewStart = $derived(
+    Math.max(
+      0,
+      Math.min(previewPage, Math.ceil(selectedFixes.length / 20) - 1),
+    ) * 20,
+  );
+  const action = $derived(
+    batch?.scope === 'selected' || batch?.scope === 'current'
+      ? 'applySelected'
+      : batch?.scope === 'filtered' || batch?.filteredList
+        ? 'applyFiltered'
+        : 'applyAll',
+  );
+  const all = $derived.by(() => {
+    if (!batch || !projection) return [];
+    return projection.findings.map((row) => ({
+      id: row.id,
+      plugin: row.plugin,
+      finding: row.native ?? {
+        cueId: row.plugin!.cueId,
+        cueIndex: (numbers.get(row.plugin!.cueId) ?? 1) - 1,
+        relatedCueId: null,
+        language: null,
+        rule: null,
+        severity: row.plugin!.severity,
+      },
+    }));
+  });
+  type Row = (typeof all)[number];
+  async function visit(index: number) {
+    if (!all.length || !projection) return;
+    const i = (index + all.length) % all.length;
+    const current = projection;
+    go(Math.floor(i / 100) * 100);
+    await tick();
+    if (current !== projection || !findings?.isConnected) return;
+    const row = findingRows[i % 100];
+    if (!row) return;
+    const button = findings.querySelector<HTMLButtonElement>(
+      `button[data-nav-key="${CSS.escape('issue-' + row.key)}"]`,
+    );
+    if (button) {
+      button.scrollIntoView({ block: 'nearest' });
+      inspect(row.finding, row.key, button);
+    }
+  }
+  function apply(ids: string[], origin: number | null) {
+    if (!ids.length || applying || ids.some((id) => !batch?.selected.has(id)))
+      return;
+    void onapply?.(ids, origin);
+  }
+  const changes = $derived.by(() => {
+    const kinds = { timing: 0, text: 0, plugin: 0 };
+    if (batch) for (const p of batch.selected.values()) kinds[p.kind]++;
+    return kinds;
+  });
+  const manuals = $derived(
+    new Map((batch?.plan.view?.manual ?? []).map((item) => [item.index, item])),
+  );
+
   const limitations = $derived(
     view ? profileLimitations(view.profile, interfaceText()) : [],
   );
   const summary = $derived(
-    view?.profileHash ? t('findings', { count: view.findingsCount }) : '',
+    batch?.plan.pending
+      ? t('planning')
+      : projection
+        ? t('ready', { count: selectedFixes.length })
+        : view?.profileHash
+          ? t('findings', { count: view.findingsCount })
+          : '',
   );
   const counts = $derived.by(() => {
     if (!view?.profileHash) return '';
-    const result =
-      session.rule || session.severity
+    const result = projection
+      ? [
+          batch?.filteredList || batch?.scope !== 'all'
+            ? t('match', { count: total })
+            : '',
+          t('affected', { count: projection.affected.size }),
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : session.rule || session.severity
         ? t('match', { count: view.filteredCount }) +
           ' · ' +
           interfaceText().t('start:cues', { count: view.filteredCues })
@@ -88,11 +245,25 @@
   }
   const findingRows = $derived.by(() => {
     const occurrences: Record<string, number> = {};
-    return (view?.findings ?? []).map((finding) => {
-      const identity = findingKey(finding);
+    const rows: Row[] = projection
+      ? all.slice(offset, offset + 100)
+      : (view?.findings ?? []).map((finding) => ({
+          id: '',
+          plugin: null,
+          finding,
+        }));
+    return rows.map(({ finding, id, plugin }) => {
+      const identity = finding.rule
+        ? findingKey(finding)
+        : JSON.stringify([finding.cueId, plugin?.source, plugin?.message]);
       const occurrence = occurrences[identity] ?? 0;
       occurrences[identity] = occurrence + 1;
-      return { finding, key: identity + '/' + occurrence };
+      return {
+        finding,
+        plugin,
+        proposals: projection?.byFinding.get(id) ?? [],
+        key: identity + '/' + occurrence,
+      };
     });
   });
   let followed = $state<{
@@ -100,7 +271,11 @@
     cueIndex: number;
     generation: number;
   } | null>(null);
-  function inspect(finding: Finding, key: string, button: HTMLButtonElement) {
+  function inspect(
+    finding: Pick<Finding, 'cueId' | 'cueIndex'>,
+    key: string,
+    button: HTMLButtonElement,
+  ) {
     if (!view) return;
     followed = {
       key,
@@ -142,9 +317,21 @@
       session.stale ||
       !view ||
       view.key.revision !== request.revision ||
-      (view.offset !== session.offset && session.offset < view.filteredCount)
+      batch?.plan.pending ||
+      (!projection &&
+        view.offset !== session.offset &&
+        session.offset < view.filteredCount)
     )
       return;
+    if (projection) {
+      session.followRequest = null;
+      if (batch) batch.show = false;
+      const next = all.findIndex(
+        (row) => row.finding.cueIndex >= request.cueIndex,
+      );
+      if (next >= 0 || all.length) void visit(Math.max(0, next));
+      return;
+    }
     const page = Math.floor(view.offset / 100);
     const finalPage = Math.max(0, Math.ceil(view.filteredCount / 100) - 1);
     const retained =
@@ -208,11 +395,12 @@
   $effect.pre(() => {
     // Read old row geometry immediately before publishing the replacement page.
     const page = view;
+    void findingRows;
     if (!page || !findings) return;
     const scroll = findings;
     if (scroll.scrollTop === 0) return;
     // A successful filter with no rows has no old cue to anchor to.
-    if (!page.filteredCount && scroll.querySelector('.finding')) {
+    if (!total && scroll.querySelector('.finding')) {
       scroll.scrollTop = 0;
       return;
     }
@@ -373,8 +561,8 @@
         >
       </button>
     {/if}
-    {#if onfixtiming && view?.timingFindingsCount}<button
-        disabled={!usable}
+    {#if onfixtiming && (batch?.timing || view?.timingFindingsCount)}<button
+        {disabled}
         data-review-timing
         title={t('timing')}
         aria-label={t('timing')}
@@ -404,83 +592,257 @@
         ><path stroke-width="3" d="M7 3v14M13 3v14" /></svg
       ></button
     >
-  </header>
-  <div class="filters">
-    <label
-      ><span>{t('rule')}</span>
-      <select
-        aria-label={t('filterRule')}
-        title={session.rule
-          ? interfaceText().t(`issues:${session.rule}`)
-          : t('allRules')}
-        value={session.rule ?? ''}
-        onchange={(e) => {
-          session.rule = (e.currentTarget.value ||
-            null) as QualityRequest['rule'];
-          session.offset = 0;
-        }}
-      >
-        <option value="">{t('allRules')}</option
-        >{#each qualityRules as rule (rule.id)}<option value={rule.id}
-            >{interfaceText().t(`issues:${rule.id}`)}</option
-          >{/each}
-      </select></label
-    >
-    <label
-      ><span>{t('severity')}</span>
-      <select
-        aria-label={t('filterSeverity')}
-        title={t(session.severity ?? 'all')}
-        value={session.severity ?? ''}
-        onchange={(e) => {
-          session.severity = (e.currentTarget.value ||
-            null) as QualityRequest['severity'];
-          session.offset = 0;
-        }}
-        ><option value="">{t('all')}</option><option value="violation"
-          >{t('violation')}</option
-        ><option value="advisory">{t('advisory')}</option></select
-      ></label
-    >
-    <button
-      disabled={!usable || session.stale || !view?.previousCue}
-      data-nav-key="previousCue"
-      onclick={(event) =>
-        view?.previousCue && onnavigate(view.previousCue, event.currentTarget)}
-      aria-label={t('previous', { shortcut: '⇧F4' })}
-      title={t('previous', { shortcut: '⇧F4' })}
-      ><span>{t('previous', { shortcut: '⇧F4' })}</span></button
-    >
-    <button
-      disabled={!usable || session.stale || !view?.nextCue}
-      data-nav-key="nextCue"
-      onclick={(event) =>
-        view?.nextCue && onnavigate(view.nextCue, event.currentTarget)}
-      aria-label={t('next', { shortcut: 'F4' })}
-      title={t('next', { shortcut: 'F4' })}
-      ><span>{t('next', { shortcut: 'F4' })}</span></button
-    >
-  </div>
-  {#if view?.profileHash}
-    <div class="result-summary">
-      <span title={counts}>{counts}</span>
-      {#if limitations.length}
-        <button
-          title={limitations.join(' · ')}
-          onclick={() => {
-            if (!details) return;
-            details.open = true;
-            findings.scrollTop +=
-              details.getBoundingClientRect().top -
-              findings.getBoundingClientRect().top;
-            details.querySelector('summary')?.focus({ preventScroll: true });
-          }}>{t('partial')}</button
+    {#if batch && documentLoaded}
+      <div class="primary-actions">
+        <select
+          aria-label={t('scopeLabel')}
+          value={batch.scope}
+          onchange={(e) => {
+            batch!.scope = e.currentTarget.value as IssueReview['scope'];
+            changedFilter();
+          }}
         >
+          <option value="all">{timing('all')}</option>
+          <option value="selected">{t('scopeSelected')}</option>
+          <option value="filtered">{timing('filtered')}</option>
+          <option value="current">{timing('current')}</option>
+        </select>
+        <button
+          class="apply-all"
+          disabled={applying || !selectedFixes.length || !validation}
+          onclick={() => apply(selectedFixes, selected)}
+          >{t(action, { total: selectedFixes.length })}</button
+        >
+      </div>
+    {/if}
+  </header>
+  <div class="tools">
+    <div class="filters">
+      <label
+        ><span>{t('rule')}</span>
+        <select
+          aria-label={t('filterRule')}
+          title={session.rule
+            ? interfaceText().t(`issues:${session.rule}`)
+            : t('allRules')}
+          value={session.rule ?? ''}
+          onchange={(e) => {
+            session.rule = (e.currentTarget.value ||
+              null) as QualityRequest['rule'];
+            changedFilter();
+          }}
+        >
+          <option value="">{t('allRules')}</option
+          >{#each qualityRules as rule (rule.id)}<option value={rule.id}
+              >{interfaceText().t(`issues:${rule.id}`)}</option
+            >{/each}
+        </select></label
+      >
+      <label
+        ><span>{t('severity')}</span>
+        <select
+          aria-label={t('filterSeverity')}
+          title={t(session.severity ?? 'all')}
+          value={session.severity ?? ''}
+          onchange={(e) => {
+            session.severity = (e.currentTarget.value ||
+              null) as QualityRequest['severity'];
+            changedFilter();
+          }}
+          ><option value="">{t('all')}</option><option value="violation"
+            >{t('violation')}</option
+          ><option value="advisory">{t('advisory')}</option></select
+        ></label
+      >
+      {#if batch}
+        <label
+          ><span>{t('source')}</span>
+          <select
+            aria-label={t('source')}
+            value={batch.source}
+            onchange={(e) => {
+              batch!.source = e.currentTarget.value;
+              changedFilter();
+            }}
+          >
+            <option value="">{t('allSources')}</option><option value="builtIn"
+              >{t('builtIn')}</option
+            ><option value="plugins">{t('plugins')}</option>
+            {#each sources as source (source)}<option
+                value={'checker:' + source}>{source}</option
+              >{/each}
+            {#if batch.source.startsWith('checker:') && !sources.includes(batch.source.slice(8))}<option
+                aria-label={t('source')}
+                value={batch.source}>{batch.source.slice(8)}</option
+              >{/if}
+          </select>
+        </label>
       {/if}
     </div>
-  {/if}
+    <div class="options">
+      {#if batch}
+        <label
+          ><input
+            type="checkbox"
+            checked={batch.fixable}
+            onchange={(e) => {
+              batch!.fixable = e.currentTarget.checked;
+              changedFilter();
+            }}
+          />{t('fixable')}</label
+        >
+        {#if batch.timing}
+          <span
+            >{batch.timing === 'all'
+              ? t('timingOnly')
+              : interfaceText().t(
+                  batch.timing === 'gap'
+                    ? 'repair:gaps'
+                    : batch.timing === 'duration'
+                      ? 'repair:speed'
+                      : 'repair:shots',
+                )}</span
+          >
+        {/if}
+        {#if batch.filteredList}<button onclick={() => batch?.reset()}
+            >{t('reset')}</button
+          >{/if}
+      {/if}
+      <button
+        disabled={!usable ||
+          session.stale ||
+          !(projection ? total : view?.previousCue)}
+        data-nav-key="previousCue"
+        onclick={(event) => {
+          const id = projection ? batch?.neighbour(true) : view?.previousCue;
+          if (id) onnavigate(id, event.currentTarget);
+        }}
+        aria-label={t('previous', { shortcut: '⇧F4' })}
+        title={t('previous', { shortcut: '⇧F4' })}
+        ><span>{t('previous', { shortcut: '⇧F4' })}</span></button
+      >
+      <button
+        disabled={!usable ||
+          session.stale ||
+          !(projection ? total : view?.nextCue)}
+        data-nav-key="nextCue"
+        onclick={(event) => {
+          const id = projection ? batch?.neighbour(false) : view?.nextCue;
+          if (id) onnavigate(id, event.currentTarget);
+        }}
+        aria-label={t('next', { shortcut: 'F4' })}
+        title={t('next', { shortcut: 'F4' })}
+        ><span>{t('next', { shortcut: 'F4' })}</span></button
+      >
+    </div>
+    {#if view?.profileHash}
+      <div class="result-summary">
+        <span title={counts}>{counts}</span>
+        {#if limitations.length}
+          <button
+            title={limitations.join(' · ')}
+            onclick={() => {
+              if (!details) return;
+              details.open = true;
+              findings.scrollTop +=
+                details.getBoundingClientRect().top -
+                findings.getBoundingClientRect().top;
+              details.querySelector('summary')?.focus({ preventScroll: true });
+            }}>{t('partial')}</button
+          >
+        {/if}
+      </div>
+    {/if}
+    {#if batch && documentLoaded}
+      <div class="options">
+        <label
+          ><input
+            type="checkbox"
+            checked={!!eligible.length && eligibleCount === eligible.length}
+            indeterminate={!!eligibleCount && eligibleCount !== eligible.length}
+            disabled={disabled || !eligible.length}
+            onchange={(e) => batch?.toggle(eligible, e.currentTarget.checked)}
+          />{t('eligible')}</label
+        >
+        <button
+          aria-expanded={batch.show}
+          onclick={() => {
+            batch!.show = !batch!.show;
+            previewPage = 0;
+            if (batch!.show) {
+              savedTop = findings.scrollTop;
+              findings.scrollTop = 0;
+            } else
+              void tick().then(() => {
+                if (findings) findings.scrollTop = savedTop;
+              });
+          }}>{t(batch.show ? 'hide' : 'show')}</button
+        >
+      </div>
+      {#if batch.plan.error || (selectedFixes.length && batch.plan.validationError)}
+        <div role="alert" title={batch.plan.detail}>
+          {batch.plan.error || batch.plan.validationError}
+          {t('verify')}
+        </div>
+      {/if}
+    {/if}
+  </div>
   <div class="findings" bind:this={findings} aria-busy={updating.showUpdating}>
-    {#if view?.profileHash && !view.filteredCount}<p class="empty">
+    {#if batch && projection}
+      <small class="breakdown"
+        >{t('timeFix')}
+        {changes.timing} · {t('textFix')}
+        {changes.text} · {t('pluginFix')}
+        {changes.plugin} · {t('manualCount', {
+          total: projection.manual,
+        })}</small
+      >
+      {#if blockFix}<div>{interfaceText().t('timing:dirty')}</div>{/if}
+      {#each batch.plan.view?.failures ?? [] as failure, i (i)}
+        <div role="alert">
+          {t('pluginFailure', failure)}
+          <button {disabled} onclick={() => session.restart()}
+            >{t('again')}</button
+          >
+        </div>
+      {/each}
+      {#if batch.show}
+        <section class="preview" aria-label={t('previewTitle')}>
+          <strong>{t('previewTitle')}</strong>
+          {#if policy && changes.timing}
+            {@const repair = interfaceText().getFixedT(null, 'repair')}
+            <p class="policy">
+              {repair(policy.priority)} · {repair('starts')}
+              {policy.startToleranceMs} ms · {repair('edges')}
+              {repair(policy.sceneEdges)}
+            </p>
+          {/if}
+          {#if validation}<p>{t('remaining', validation)}</p>{/if}
+          {#each selectedFixes.slice(previewStart, previewStart + 20) as id (id)}
+            <ProposalChanges
+              proposal={projection.byId.get(id)!}
+              {numbers}
+              {onnavigate}
+            />
+          {/each}
+          {#if selectedFixes.length > 20}
+            <button disabled={!previewStart} onclick={() => previewPage--}
+              >{t('prevPage')}</button
+            >
+            {t('previewPage', {
+              first: previewStart + 1,
+              last: Math.min(previewStart + 20, selectedFixes.length),
+              total: selectedFixes.length,
+            })}
+            <button
+              disabled={previewStart + 20 >= selectedFixes.length}
+              onclick={() => previewPage++}>{t('nextPage')}</button
+            >
+          {/if}
+        </section>
+      {/if}
+    {/if}
+    {#if view?.profileHash && !total}<p class="empty">
         {t(limitations.length ? 'partialEmpty' : 'empty')}
       </p>{/if}
     {#if view}<details bind:this={details} bind:open={detailsOpen}>
@@ -536,7 +898,19 @@
         {/if}
       </details>{/if}
     {#if view?.profileHash}
-      {#each findingRows as { finding, key } (key)}
+      {#each findingRows as { finding, key, plugin, proposals }, index (key)}
+        {@const expanded =
+          followed?.key === key &&
+          followed.generation === view.key.generation &&
+          String(selected) === finding.cueId}
+        {@const label = t('cue', {
+          number: finding.cueIndex + 1,
+          rule:
+            plugin?.source ??
+            (finding.rule && interfaceText().exists(`issues:${finding.rule}`)
+              ? interfaceText().t(`issues:${finding.rule}`)
+              : t('manualReview')),
+        })}
         <div
           class="finding"
           aria-busy={updating.showUpdating &&
@@ -547,8 +921,21 @@
           data-index={finding.cueIndex}
           aria-current={String(selected) === finding.cueId ? 'true' : undefined}
         >
+          {#each proposals as p (p.id)}
+            {#if batch && projection?.visible.has(p.id)}
+              <input
+                type="checkbox"
+                aria-label={t('include', { label })}
+                checked={batch.selected.has(p.id)}
+                disabled={disabled || session.paused}
+                onchange={(e) => batch?.toggle([p], e.currentTarget.checked)}
+              />
+            {/if}
+          {/each}
           <button
             {disabled}
+            aria-label={label}
+            aria-expanded={expanded}
             class="primary"
             data-inspected={followed?.key === key &&
             followed.generation === view.key.generation &&
@@ -556,123 +943,183 @@
               ? ''
               : undefined}
             data-nav-key={'issue-' + key}
-            onclick={(event) => inspect(finding, key, event.currentTarget)}
-            >{t('cue', {
-              number: finding.cueIndex + 1,
-              rule: interfaceText().t(`issues:${finding.rule}`),
-            })}</button
+            onclick={(event) => {
+              if (expanded && projection) followed = null;
+              else inspect(finding, key, event.currentTarget);
+            }}>{label}</button
           >
           <span>{t(finding.severity)}</span>
-          <small>{findingSummary(finding, interfaceText())}</small>
-          <details class="evidence">
-            <summary>{t('evidence')}</summary>
-            <span
-              >{t('measurement', {
-                severity: t(`level_${finding.severity}`),
-                value:
-                  finding.measured === null
-                    ? t('unavailable')
-                    : finding.measured,
-                expected: expectedText(finding, interfaceText()),
-              })}</span
-            >
-            <p>{explanationText(finding, interfaceText())}</p>
-          </details>
-          {#if finding.rule === 'overlap' && ongroups}
-            <button
-              disabled={!usable || blockFix}
-              onclick={() => ongroups(Number(finding.cueId))}
-              >{interfaceText().t('issues:overlapGroups')}</button
-            >
-          {/if}
-          {#if finding.relatedCueId}<button
-              {disabled}
-              data-nav-key={'related-' + key}
-              onclick={(event) =>
-                onnavigate(finding.relatedCueId!, event.currentTarget)}
-              >{t('related')}</button
+          {#if projection && !proposals.length}<span>{t('manualReview')}</span
             >{/if}
-
-          {#if followed?.key === key && followed.generation === view.key.generation && String(selected) === finding.cueId}
-            {#if onreviewcue && timingFamily(finding.rule)}
-              <button
-                disabled={!usable || session.stale || blockFix}
-                onclick={() =>
-                  onreviewcue?.(finding.rule, Number(finding.cueId))}
-                >{t('review')}</button
-              >
-            {/if}
-            {#if fixes?.plan?.cueId === finding.cueId && onfixcue && fixes.count}
-              <span>{fixSummary(fixes.plan, interfaceText())}</span>
-              <button
-                disabled={!usable ||
-                  session.stale ||
-                  !fixes.canApply ||
-                  blockFix}
-                title={fixSummary(fixes.plan, interfaceText()) +
-                  '. ' +
-                  t('apply')}
-                onclick={onfixcue}>{t('fix', { count: fixes.count })}</button
-              >
-            {:else if fixes?.plan?.cueId === finding.cueId && !finding.language}
-              <small>{t('manual')}</small>
-            {/if}
-          {/if}
-          {#if finding.language}
-            <span>{t('quoted', { word: finding.language.word })}</span>
-            {#if finding.language.manualReason}<small
-                >{manualText(finding, interfaceText())}</small
-              >
-            {:else}<button
-                disabled={!usable || wordPending}
-                onclick={() => review(finding)}
-                >{finding.rule === 'spelling'
-                  ? t('suggest')
-                  : t('correction')}</button
+          {#each proposals as p (p.id)}
+            {#if p.changes.length > 1}<span
+                >{t('group', { total: p.changes.length })}</span
               >{/if}
-            {#if finding.rule === 'spelling'}
-              <button
-                disabled={!usable}
-                aria-disabled={!usable || wordPending}
-                onclick={() =>
-                  void wordChange({
-                    kind: 'ignore',
-                    language: view.profile.languageTools?.dictionary ?? 'en-US',
-                    word: finding.language!.word,
-                  })}>{t('ignore')}</button
+            {#if p.reason !== 'eligible'}<small>{t(p.reason)}</small>
+            {:else if !projection?.visible.has(p.id)}<small
+                >{t('outsideScope')}</small
+              >{/if}
+          {/each}
+          {#if expanded && projection && batch}
+            {#each proposals as p (p.id)}
+              {#each p.dependsOn as id (id)}<small
+                  >{t('needs', {
+                    number:
+                      numbers.get(
+                        projection.byId.get(id)?.changes[0]?.cueId ?? '',
+                      ) ?? '—',
+                  })}</small
+                >{/each}
+              {#each p.conflictsWith as id (id)}<small
+                  >{t('alternative', {
+                    number:
+                      numbers.get(
+                        projection.byId.get(id)?.changes[0]?.cueId ?? '',
+                      ) ?? '—',
+                  })}</small
+                >{/each}
+              <ProposalChanges proposal={p} {numbers} {onnavigate} />
+              {#if projection.visible.has(p.id)}
+                {@const ids = withDependencies(p.id, projection.visible)}
+                <button
+                  disabled={applying ||
+                    !ids.every((id) => batch?.selected.has(id))}
+                  onclick={() => apply(ids, Number(finding.cueId))}
+                  >{t('nextFix')}</button
+                >
+              {/if}
+            {/each}
+            {@const manual = manuals.get(finding.cueIndex)}
+            {#if manual && finding.rule && manual.rules.includes(finding.rule)}
+              <small
+                >{manual.lead}
+                {manual.facts.join(' · ')}
+                {manual.budgetText ?? ''}</small
               >
+            {/if}
+            <button {disabled} onclick={onedit}>{t('edit')}</button>
+            <button
+              {disabled}
+              onclick={() => {
+                batch?.toggle(proposals, false);
+                void visit(offset + index + 1);
+              }}>{t('skip')}</button
+            >
+          {/if}
+          {#if plugin}<small>{plugin.message}</small>
+          {:else if finding.rule}
+            <small>{findingSummary(finding, interfaceText())}</small>
+            {#if !projection || expanded}<details class="evidence">
+                <summary>{t('evidence')}</summary>
+                <span
+                  >{t('measurement', {
+                    severity: t(`level_${finding.severity}`),
+                    value:
+                      finding.measured === null
+                        ? t('unavailable')
+                        : finding.measured,
+                    expected: expectedText(finding, interfaceText()),
+                  })}</span
+                >
+                <p>{explanationText(finding, interfaceText())}</p>
+              </details>
+            {/if}
+            {#if finding.rule === 'overlap' && ongroups}
               <button
-                disabled={!usable}
-                aria-disabled={!usable || wordPending}
-                onclick={() =>
-                  void wordChange({
-                    kind: 'remember',
-                    language: view.profile.languageTools?.dictionary ?? 'en-US',
-                    word: finding.language!.word,
-                  })}>{t('add')}</button
+                disabled={!usable || blockFix}
+                onclick={() => ongroups(Number(finding.cueId))}
+                >{interfaceText().t('issues:overlapGroups')}</button
               >
+            {/if}
+            {#if finding.relatedCueId}<button
+                {disabled}
+                data-nav-key={'related-' + key}
+                onclick={(event) =>
+                  onnavigate(finding.relatedCueId!, event.currentTarget)}
+                >{t('related')}</button
+              >{/if}
+
+            {#if followed?.key === key && followed.generation === view.key.generation && String(selected) === finding.cueId}
+              {#if onreviewcue && timingFamily(finding.rule)}
+                <button
+                  disabled={!usable || session.stale || blockFix}
+                  onclick={() =>
+                    onreviewcue?.(finding.rule, Number(finding.cueId))}
+                  >{t('review')}</button
+                >
+              {/if}
+              {#if !projection && !batch?.plan.pending && !batch?.filteredList && (!batch || batch.scope === 'all') && fixes?.plan?.cueId === finding.cueId && onfixcue && fixes.count}
+                <span>{fixSummary(fixes.plan, interfaceText())}</span>
+                <button
+                  disabled={!usable ||
+                    session.stale ||
+                    !fixes.canApply ||
+                    blockFix}
+                  title={fixSummary(fixes.plan, interfaceText()) +
+                    '. ' +
+                    t('apply')}
+                  onclick={onfixcue}>{t('fix', { count: fixes.count })}</button
+                >
+              {:else if !projection && fixes?.plan?.cueId === finding.cueId && !finding.language}
+                <small>{t('manual')}</small>
+              {/if}
+            {/if}
+            {#if finding.language}
+              <span>{t('quoted', { word: finding.language.word })}</span>
+              {#if finding.language.manualReason}<small
+                  >{manualText(finding, interfaceText())}</small
+                >
+              {:else}<button
+                  disabled={!usable || wordPending}
+                  onclick={() => review(finding)}
+                  >{finding.rule === 'spelling'
+                    ? t('suggest')
+                    : t('correction')}</button
+                >{/if}
+              {#if finding.rule === 'spelling'}
+                <button
+                  disabled={!usable}
+                  aria-disabled={!usable || wordPending}
+                  onclick={() =>
+                    void wordChange({
+                      kind: 'ignore',
+                      language:
+                        view.profile.languageTools?.dictionary ?? 'en-US',
+                      word: finding.language!.word,
+                    })}>{t('ignore')}</button
+                >
+                <button
+                  disabled={!usable}
+                  aria-disabled={!usable || wordPending}
+                  onclick={() =>
+                    void wordChange({
+                      kind: 'remember',
+                      language:
+                        view.profile.languageTools?.dictionary ?? 'en-US',
+                      word: finding.language!.word,
+                    })}>{t('add')}</button
+                >
+              {/if}
             {/if}
           {/if}
         </div>
       {/each}
     {/if}
-    {#if view && view.filteredCount > 100}<div class="paging">
+    {#if view && total > 100}<div class="paging">
         <button
-          disabled={!usable || !view.offset}
-          onclick={() => (session.offset = Math.max(0, view.offset - 100))}
-          >{t('prevPage')}</button
+          disabled={!usable || !offset}
+          onclick={() => go(Math.max(0, offset - 100))}>{t('prevPage')}</button
         >
         <span
           >{t('page', {
-            first: view.offset + 1,
-            last: Math.min(view.offset + 100, view.filteredCount),
-            total: view.filteredCount,
+            first: offset + 1,
+            last: Math.min(offset + 100, total),
+            total: total,
           })}</span
         >
         <button
-          disabled={!usable || view.offset + 100 >= view.filteredCount}
-          onclick={() => (session.offset = view.offset + 100)}
-          >{t('nextPage')}</button
+          disabled={!usable || offset + 100 >= total}
+          onclick={() => go(offset + 100)}>{t('nextPage')}</button
         >
       </div>{/if}
   </div>
@@ -686,7 +1133,7 @@
     margin-block-start: 0.4em;
   }
   .problems {
-    overflow-wrap: anywhere;
+    overflow-wrap: normal;
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -716,11 +1163,7 @@
     gap: 8px;
     font-size: 11px;
   }
-  .result-summary span {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+
   .result-summary button {
     flex: none;
     border: 0;
@@ -732,7 +1175,7 @@
   }
 
   .status-slot {
-    flex: 1 1 0;
+    flex: 1 1 9em;
     position: relative;
     display: grid;
     min-width: 0;
@@ -765,8 +1208,9 @@
   }
   .findings {
     margin-top: 2px;
-    flex: 1;
+    flex: 1 0 min(30%, 96px);
     min-height: 0;
+    overflow-wrap: anywhere;
     overflow: auto;
     overflow-anchor: none;
   }
@@ -785,6 +1229,7 @@
     position: absolute;
     inset: 0;
   }
+  .finding input,
   .finding .evidence,
   .finding button:not(.primary) {
     position: relative;
@@ -797,6 +1242,8 @@
     background: var(--accent-soft);
   }
   .finding small {
+    font-size: inherit;
+    line-height: 1.4;
     flex-basis: 100%;
     color: var(--text-muted);
   }
@@ -814,27 +1261,30 @@
     max-height: max(28px, 1.875em);
   }
   .filters label {
-    flex: 1 1 100px;
+    flex: 1 1 9em;
+    flex-direction: column;
     display: flex;
-    align-items: center;
+    align-items: stretch;
     gap: 3px;
     min-width: 0;
   }
-  .filters [data-nav-key] span {
+  .options [data-nav-key] span {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .filters [data-nav-key='previousCue']::before {
-    content: '‹';
+  .options [data-nav-key='previousCue']::before {
+    content: '←';
   }
-  .filters [data-nav-key='nextCue']::before {
-    content: '›';
+  .options [data-nav-key='nextCue']::before {
+    content: '→';
   }
-  .filters [data-nav-key] {
+  .options [data-nav-key] {
     min-width: 24px;
+    min-height: 23px;
+    font-weight: 700;
   }
   summary {
     cursor: pointer;
@@ -865,16 +1315,117 @@
     width: 16px;
     height: 16px;
   }
-  @container (max-width: 660px) {
+  @container (max-width: 820px) {
     header button svg {
       display: block;
     }
-    header button span,
-    .filters label span {
+    header button span {
       display: none;
     }
     .filters label:first-child {
-      flex-grow: 2;
+      flex-grow: 1.2;
     }
+  }
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: start;
+
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .filters {
+    flex: 1 1 100%;
+  }
+  .tools .options {
+    flex: 1 1 auto;
+    padding-inline-end: 4px;
+  }
+  header {
+    padding-block: 1px;
+  }
+  header .primary-actions {
+    flex: 1 1 19em;
+  }
+
+  .tools .result-summary {
+    order: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: 4px;
+    align-items: center;
+  }
+  .options,
+  .primary-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 3px 8px;
+    padding-block: 2px;
+  }
+
+  .primary-actions select {
+    flex: 1;
+    min-width: min(100%, 10em);
+    width: 0;
+  }
+  .options label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: auto;
+  }
+  .options button,
+  .primary-actions button,
+  .primary-actions select {
+    font-size: inherit;
+    padding: 3px 5px;
+    overflow-wrap: normal;
+  }
+  .apply-all {
+    font-weight: 600;
+    color: var(--text);
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  .result-summary {
+    flex-wrap: wrap;
+    gap: 2px 6px;
+  }
+
+  .preview {
+    border-block: 1px solid var(--line);
+    padding-block: 6px;
+    margin-block: 6px;
+  }
+  .breakdown {
+    color: var(--text-muted);
+  }
+  .finding .primary {
+    font-weight: 600;
+    background: transparent;
+    border: none;
+    padding: 3px;
+    text-align: start;
+    min-width: 0;
+  }
+  .finding .primary::before {
+    content: '▸ ';
+    color: var(--accent);
+  }
+  .finding .primary[aria-expanded='true']::before {
+    content: '▾ ';
+  }
+  .finding .evidence {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .options [data-nav-key] {
+    font-size: 16px;
+    padding-block: 0;
   }
 </style>

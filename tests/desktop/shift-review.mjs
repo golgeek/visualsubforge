@@ -1,3 +1,4 @@
+import { openTimingDetails } from './commands.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -187,6 +188,7 @@ export async function shiftReview({
         document.querySelector('main')?.getAttribute('aria-busy') === 'false',
     );
   await menu('fixGaps');
+  await openTimingDetails(browser);
   await until('Fix ready beside the filtered list', dockReady);
   await menu('shiftCues');
   await checkRows('following', [2, 3, 4, 5, 6]);

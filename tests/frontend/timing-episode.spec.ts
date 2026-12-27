@@ -292,7 +292,7 @@ test('Apply uses the checked units across both pages and one Undo restores every
   );
   await expect(fixture).toHaveAttribute('data-accepts', '1');
   await expect(
-    dock.getByRole('region', { name: 'Subtitle issues' }),
+    dock.getByRole('region', { name: 'Subtitle issues and fixes' }),
   ).toBeVisible();
   await expect(page.locator('.ghost, .timing-delta')).toHaveCount(0);
   const undo = page.getByRole('button', { name: 'Undo', exact: true });

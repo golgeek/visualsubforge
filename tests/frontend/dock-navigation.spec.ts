@@ -231,7 +231,7 @@ test('Back from the same cue preserves a focused draft', async ({ page }) => {
   await editor.fill('Still editing the entry cue');
   await back.click();
   await expect(
-    dock.getByRole('region', { name: 'Subtitle issues' }),
+    dock.getByRole('region', { name: 'Subtitle issues and fixes' }),
   ).toBeVisible();
   await expect(editor).toBeFocused();
   await expect(editor).toHaveValue('Still editing the entry cue');

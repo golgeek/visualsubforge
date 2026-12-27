@@ -135,6 +135,6 @@
   "openReplaced": "Another request replaced this one. Try again.",
   "openFailed": "Could not open the project. Try again.",
   "encodingPending": "Subtitles saved. The project encoding could not be updated. Check the project and save it again.",
-  "groupConflict": "In Issues, check the timing groups against the changed subtitles before saving.",
+  "groupConflict": "Open Timing groups to check the changed subtitles before saving.",
   "saveGroupsFirst": "Save the subtitles before saving timing groups."
 }

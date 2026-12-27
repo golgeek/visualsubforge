@@ -64,7 +64,7 @@ for (const minimum of [false, true]) {
       await host.evaluate((el) => el.removeAttribute('data-read-state'));
       await expectStableUnderPointer(
         page,
-        dock.getByRole('button', { name: /^Issues \d/ }),
+        dock.getByRole('button', { name: /^Issues & Fixes · \d/ }),
         async () => {
           await dock.getByLabel('Issue rule').selectOption('gap');
         },

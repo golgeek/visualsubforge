@@ -49,7 +49,7 @@ test('Issues stays ahead of dialogue and Enter opens the highlighted command', a
   expect(await search.boundingBox()).toEqual(initial);
   await search.press('Enter');
   await expect(
-    page.getByLabel('Subtitle issues', { exact: true }),
+    page.getByLabel('Subtitle issues and fixes', { exact: true }),
   ).toBeVisible();
   await expect(editor).toHaveValue('One issue');
 });

@@ -240,7 +240,7 @@ test('a provisional cue fix and pending scene counts share the Quick capture', a
   await expect(dialog).toContainText('Quick results · provisional');
   await dialog.getByRole('button', { name: 'Show all issues in file' }).click();
   await expect(
-    page.getByRole('region', { name: 'Subtitle issues' }),
+    page.getByRole('region', { name: 'Subtitle issues and fixes' }),
   ).toContainText('3 cues pending a full scene check');
 });
 
@@ -299,7 +299,7 @@ test('the selected rule changes guidance and review, while Fix keeps its cue-wid
     '“Rivenwolde” · Review spelling · Choose a suggestion',
   );
   await expect(
-    strip.getByRole('button', { name: 'Show in Issues…' }),
+    strip.getByRole('button', { name: 'Show in Issues & Fixes…' }),
   ).toBeEnabled();
   await expect(plan).toContainText('Reflow + End 500 ms later');
   expect(await editor.boundingBox()).toEqual(baseline);
@@ -345,7 +345,7 @@ test('the third chip follows its finding, falls back on removal and resets acros
   await expect(strip.locator('[aria-pressed]')).toHaveCount(2);
   await expect(active).toHaveText('Spelling');
   await expect(
-    strip.getByRole('button', { name: 'Show in Issues…' }),
+    strip.getByRole('button', { name: 'Show in Issues & Fixes…' }),
   ).toBeEnabled();
   await editor.fill(
     'If the train leaves early\nwe will miss the stop at Rivendell.',

@@ -7,7 +7,7 @@ test('Issues inspects cut evidence, applies a prepared cue fix after a status re
   await page.goto(
     '/tests/frontend/cue-editor/?inspector&noMedia&clipboardError=outcomeUnknown',
   );
-  const panel = page.getByLabel('Subtitle issues', { exact: true });
+  const panel = page.getByLabel('Subtitle issues and fixes', { exact: true });
   const scene = panel.getByRole('button', {
     name: 'Cue 9 · Start near shot change',
   });
@@ -65,7 +65,7 @@ test('inspecting a finding reveals its cue and preserves a paused range loop and
   await page.setViewportSize({ width: 1440, height: 950 });
   await page.goto('/tests/frontend/cue-editor/?inspector&assAudition');
   const host = page.locator('#test');
-  const panel = page.getByLabel('Subtitle issues', { exact: true });
+  const panel = page.getByLabel('Subtitle issues and fixes', { exact: true });
   const finding = panel.getByRole('button', {
     name: 'Cue 9 · Start near shot change',
   });
@@ -118,7 +118,7 @@ test('editor Fix N keeps the current cue and text focus after the Issues recheck
   page,
 }) => {
   await page.goto('/tests/frontend/cue-editor/?inspector&noMedia');
-  const panel = page.getByLabel('Subtitle issues', { exact: true });
+  const panel = page.getByLabel('Subtitle issues and fixes', { exact: true });
   await expect(panel.getByRole('status')).toHaveText('3 findings');
   await panel
     .getByRole('button', { name: 'Cue 9 · Start near shot change' })
@@ -147,7 +147,7 @@ test('Back restores the filtered page, exact finding, inspected cue and scroll p
     dock.getByRole('button', { name: 'Apply 160 changes' }),
   ).toBeEnabled();
   await back.click();
-  const panel = dock.getByLabel('Subtitle issues');
+  const panel = dock.getByLabel('Subtitle issues and fixes');
   const severity = panel.getByLabel('Issue severity');
   await severity.selectOption('violation');
   await expect(
@@ -182,7 +182,7 @@ test('an editor draft and its focus survive a late post-fix diagnostic reply', a
   page,
 }) => {
   await page.goto('/tests/frontend/cue-editor/?inspector&noMedia');
-  const panel = page.getByLabel('Subtitle issues', { exact: true });
+  const panel = page.getByLabel('Subtitle issues and fixes', { exact: true });
   const scene = panel.getByRole('button', {
     name: 'Cue 9 · Start near shot change',
   });
@@ -205,7 +205,7 @@ test('native cue navigation cancels a pending post-repair follow', async ({
   page,
 }) => {
   await page.goto('/tests/frontend/cue-editor/?inspector&noMedia');
-  const panel = page.getByLabel('Subtitle issues', { exact: true });
+  const panel = page.getByLabel('Subtitle issues and fixes', { exact: true });
   await panel
     .getByRole('button', { name: 'Cue 9 · Start near shot change' })
     .click();
@@ -235,7 +235,7 @@ test('playback cue following takes precedence over a delayed repair recheck', as
   page,
 }) => {
   await page.goto('/tests/frontend/cue-editor/?inspector&playing');
-  const panel = page.getByLabel('Subtitle issues', { exact: true });
+  const panel = page.getByLabel('Subtitle issues and fixes', { exact: true });
   await panel
     .getByRole('button', { name: 'Cue 9 · Start near shot change' })
     .click();
@@ -286,7 +286,7 @@ for (const [origin, next, pageRange] of [
     await dock
       .getByRole('button', { name: 'Apply 1 change', exact: true })
       .click();
-    const panel = dock.getByLabel('Subtitle issues');
+    const panel = dock.getByLabel('Subtitle issues and fixes');
     await expect(
       panel.getByRole('button', { name: new RegExp('^Cue ' + next + ' ·') }),
     ).toBeFocused();

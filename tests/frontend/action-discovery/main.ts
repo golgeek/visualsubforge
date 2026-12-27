@@ -402,7 +402,7 @@ async function run() {
     );
     assert(savedShift?.key === '', 'Clearing Shift saves an empty Custom slot');
     const issuesBinding = host.querySelector<HTMLInputElement>(
-      '[aria-label="Issues — Everywhere"]',
+      '[aria-label="Issues & Fixes — Everywhere"]',
     )!;
     issuesBinding.value = 'CmdOrCtrl+9';
     issuesBinding.dispatchEvent(new Event('change', { bubbles: true }));

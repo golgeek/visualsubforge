@@ -36,4 +36,16 @@ export async function chooseCommand(browser, id, { keyboard = false } = {}) {
         .isExisting()),
     { timeout: 5000, timeoutMsg: 'Commands menu did not close' },
   );
+
+  if (['fixAllTiming', 'fixGaps', 'fixReadingSpeed', 'snapShots'].includes(id))
+    await openTimingDetails(browser);
+}
+export async function openTimingDetails(browser) {
+  await browser.waitUntil(() => browser.$('.apply-all').isDisplayed(), {
+    timeout: 5000,
+  });
+  await (await browser.$('[data-review-timing]')).click();
+  await browser.waitUntil(() => browser.$('.timing-review').isDisplayed(), {
+    timeout: 5000,
+  });
 }

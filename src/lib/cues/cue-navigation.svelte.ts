@@ -168,7 +168,7 @@ export class CueNavigation {
         return;
       if (id !== this.subtitles.selected) this.effects.userSelectedCue?.();
       if (presentation === 'inspect') {
-        this.subtitles.inspectCue(id);
+        this.subtitles.inspectCue(id, scope !== undefined);
         this.timeline.frameCue(
           this.subtitles.cue!,
           this.effects.zoomToCue?.() ?? true,
@@ -355,7 +355,11 @@ export class CueNavigation {
     return selected;
   }
   reviewNavigating = $state(false);
-  requestProblem = async (id: string, inspect = true) => {
+  requestProblem = async (
+    id: string,
+    inspect = true,
+    preserveSelection = false,
+  ) => {
     if (
       this.workspace.busy ||
       this.workspace.confirming ||
@@ -371,6 +375,7 @@ export class CueNavigation {
         'replace',
         undefined,
         inspect ? 'inspect' : 'frame',
+        preserveSelection ? this.subtitles.cueSelection : undefined,
       );
     } finally {
       this.reviewNavigating = false;

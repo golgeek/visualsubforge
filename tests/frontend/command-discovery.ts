@@ -38,4 +38,18 @@ export async function chooseCommand(host: Element, id: ActionId) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   await tick();
+
+  // These existing lanes inspect the optional timing policy and detailed
+  // proposals. Verify the command first reached the integrated list.
+  if (
+    ['fixAllTiming', 'fixGaps', 'fixReadingSpeed', 'snapShots'].includes(id)
+  ) {
+    const details = host.querySelector<HTMLButtonElement>(
+      '[data-review-timing]',
+    );
+    if (!details || !host.querySelector('.apply-all'))
+      throw new Error('Timing scope did not open in Issues & Fixes');
+    details.click();
+    await tick();
+  }
 }

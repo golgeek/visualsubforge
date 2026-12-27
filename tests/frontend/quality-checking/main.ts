@@ -451,7 +451,10 @@ async function run() {
     );
     await chooseCommand(host, 'problems');
     await until(
-      () => !!host.querySelector('[aria-label="Subtitle issues"] .finding'),
+      () =>
+        !!host.querySelector(
+          '[aria-label="Subtitle issues and fixes"] .finding',
+        ),
       'Problems did not appear',
     );
     assert(

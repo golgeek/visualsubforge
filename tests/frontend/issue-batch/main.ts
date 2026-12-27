@@ -1,0 +1,325 @@
+import { mount } from 'svelte';
+import App from '../../../src/App.svelte';
+import { qualitySettingsData } from '../quality-settings-data';
+import { emptyQuality, fixtureIssueIndex } from '../empty-quality';
+import {
+  defaultPreferences,
+  emptyDocument,
+  emptyStatus,
+  type DocumentSnapshot,
+  type IssuePlanView,
+  type IssueProposal,
+  type QualityView,
+} from '../../../src/lib/client';
+
+const host = document.querySelector<HTMLElement>('#test')!;
+const query = new URLSearchParams(location.search);
+const original: DocumentSnapshot = {
+  ...emptyDocument,
+  loaded: true,
+  generation: 1,
+  path: '/mixed.srt',
+  cues: [
+    'Intro',
+    'Scene',
+    'An incredibly long subtitle needs another line.',
+    '“Ready?”',
+    '“Go”',
+    'Zoë',
+    'First',
+    'Second',
+  ].map((text, index) => ({
+    id: index + 1,
+    text,
+    startMs: 23000 + index * 2000,
+    endMs: index === 6 ? 37050 : 24500 + index * 2000,
+  })),
+};
+if (query.has('pages')) {
+  for (let id = 9; id <= 113; id++) {
+    original.cues.push({
+      id,
+      text: '“Page”',
+      startMs: 23000 + id * 2000,
+      endMs: 24500 + id * 2000,
+    });
+  }
+}
+let doc = structuredClone(original);
+let accepted: string[] = [];
+let applied: string[] = [];
+let serial = 0;
+
+function native(
+  number: number,
+  rule: QualityView['findings'][number]['rule'],
+  measured: number | null,
+): QualityView['findings'][number] {
+  return {
+    cueIndex: number - 1,
+    cueId: String(number),
+    rule,
+    severity: 'violation',
+    measured,
+    expected: 'Sample limit',
+    explanation: 'Checker detail',
+    relatedCueId: number === 7 ? '8' : null,
+    language: null,
+  };
+}
+const findings: IssuePlanView['findings'] = [
+  {
+    id: 'a',
+    native: {
+      ...native(2, 'scene_start', 25000),
+      expectation: {
+        kind: 'scene',
+        value: {
+          leftMs: '24870',
+          rightMs: '25130',
+          cutCount: 1,
+          timecodes: ['00:00:25,000'],
+          provisional: false,
+        },
+      },
+    },
+    plugin: null,
+  },
+  {
+    id: 'b',
+    native: {
+      ...native(3, 'line_length', 47),
+      expectation: { kind: 'maximumCharacters', value: 42 },
+    },
+    plugin: null,
+  },
+  ...['4', '5'].map((cueId) => ({
+    id: cueId,
+    native: null,
+    plugin: {
+      source: 'Quotes',
+      severity: 'advisory' as const,
+      cueId,
+      message: '<literal> curly quotes',
+    },
+  })),
+  {
+    id: 'c',
+    native: {
+      ...native(6, 'spelling', null),
+      language: {
+        word: 'Zoë',
+        start: 0,
+        end: 3,
+        replacement: null,
+        manualReason: null,
+      },
+      expectation: { kind: 'language', value: { kind: 'spelling' } },
+    },
+    plugin: null,
+  },
+  { id: 'd', native: native(7, 'overlap', -50), plugin: null },
+];
+function change(
+  index: number,
+  update: Partial<
+    Pick<DocumentSnapshot['cues'][number], 'text' | 'startMs' | 'endMs'>
+  >,
+) {
+  const { text, startMs, endMs } = original.cues[index - 1]!;
+  const before = { text, startMs, endMs };
+  return { cueId: String(index), before, after: { ...before, ...update } };
+}
+function proposal(
+  id: string,
+  kind: IssueProposal['kind'],
+  findingIds: string[],
+  changes: IssueProposal['changes'],
+): IssueProposal {
+  return {
+    kind,
+    id,
+    findingIds,
+    changes,
+    dependsOn: [],
+    conflictsWith: [],
+    reason: 'eligible',
+    unit: null,
+  };
+}
+const proposals = [
+  proposal('shot', 'timing', ['a'], [change(2, { startMs: 24870 })]),
+  proposal(
+    'line',
+    'text',
+    ['b'],
+    [change(3, { text: 'An incredibly long subtitle\nneeds another line.' })],
+  ),
+  proposal(
+    'quotes',
+    'plugin',
+    ['4', '5'],
+    [change(4, { text: '"Ready?"' }), change(5, { text: '"Go"' })],
+  ),
+  proposal('overlap', 'timing', ['d'], [change(7, { endMs: 36920 })]),
+];
+if (query.has('pages')) {
+  for (let id = 9; id <= 113; id++) {
+    const cueId = String(id);
+    findings.push({
+      id: cueId,
+      native: null,
+      plugin: {
+        cueId,
+        severity: 'advisory',
+        source: 'Quotes',
+        message: 'Page',
+      },
+    });
+    proposals.push(
+      proposal('p' + id, 'plugin', [cueId], [change(id, { text: '"Page"' })]),
+    );
+  }
+}
+if (query.has('blocked')) {
+  proposals[0]!.reason = 'unsafe';
+  proposals[1]!.reason = 'conflict';
+}
+function remaining(ids: string[]) {
+  const resolved = new Set(
+    proposals.filter((p) => ids.includes(p.id)).flatMap((p) => p.findingIds),
+  );
+  return findings.filter((row) => !resolved.has(row.id));
+}
+function publish(ids: string[]) {
+  applied = ids;
+  doc = {
+    ...original,
+    revision: doc.revision + 1,
+    dirty: !!ids.length,
+    canUndo: !!ids.length,
+    canRedo: !ids.length,
+    cues: structuredClone(original.cues),
+  };
+  for (const p of proposals.filter((p) => ids.includes(p.id)))
+    for (const c of p.changes)
+      Object.assign(doc.cues[Number(c.cueId) - 1]!, c.after);
+  host.dataset.cues = JSON.stringify(doc.cues);
+  return structuredClone(doc);
+}
+host.dataset.cues = JSON.stringify(original.cues);
+Object.defineProperty(window, 'isTauri', { configurable: true, value: true });
+Object.defineProperty(window, '__TAURI_EVENT_PLUGIN_INTERNALS__', {
+  configurable: true,
+  value: { unregisterListener() {} },
+});
+Object.defineProperty(window, '__TAURI_INTERNALS__', {
+  configurable: true,
+  value: {
+    transformCallback() {
+      return 1;
+    },
+    unregisterCallback() {},
+    async invoke(
+      command: string,
+      args: { action?: { kind: string }; id: number; ids: string[] },
+    ) {
+      switch (command) {
+        case 'issue_begin':
+          return ++serial;
+        case 'issue_cancel':
+          return;
+        case 'issue_prepare':
+          return {
+            id: args.id,
+            findings: remaining(applied),
+            proposals: proposals.filter((p) => !applied.includes(p.id)),
+            manual: [],
+            failures: query.has('failure')
+              ? [{ source: 'Unavailable', message: 'Timed out' }]
+              : [],
+          } satisfies IssuePlanView;
+        case 'issue_preview':
+          if (query.has('slow') && args.ids.length === 3) {
+            host.dataset.preview = 'pending';
+            await new Promise((resolve) => setTimeout(resolve, 700));
+            host.dataset.preview = 'returned';
+          }
+          return {
+            before: remaining(applied).length,
+            after: remaining([...applied, ...args.ids]).length,
+          };
+        case 'issue_accept':
+          if (args.id !== serial || query.has('stale'))
+            throw new Error('Stale plan');
+          host.dataset.commits = String(Number(host.dataset.commits ?? 0) + 1);
+          accepted = [...applied, ...args.ids];
+          host.dataset.accepted = accepted.join(',');
+          return publish(accepted);
+        case 'quality_read': {
+          const rows = remaining(applied).flatMap((f) =>
+            f.native ? [f.native] : [],
+          );
+          return {
+            ...emptyQuality(args),
+            issueIndex: fixtureIssueIndex(args, rows),
+            findings: rows,
+            findingsCount: rows.length,
+            filteredCount: rows.length,
+            timingFindingsCount: 2,
+          };
+        }
+        case 'document_action':
+          if (args.action?.kind === 'undo') return publish([]);
+          if (args.action?.kind === 'redo') return publish(accepted);
+          return structuredClone(doc);
+        case 'preferences_get':
+          return {
+            ...structuredClone(defaultPreferences),
+            layout: { ...defaultPreferences.layout, active: 'review' },
+            automaticUpdates: false,
+            appearance: {
+              ...defaultPreferences.appearance,
+              theme: query.get('theme') ?? 'dark',
+              uiLanguage: query.get('language'),
+            },
+          };
+        case 'quality_settings':
+          return qualitySettingsData(
+            {
+              epoch: 1,
+              profile: defaultPreferences.quality,
+              timing: defaultPreferences.timing,
+            },
+            [defaultPreferences.quality],
+          );
+        case 'language_words':
+          return {
+            epoch: 1,
+            personal: { englishUs: [], french: [] },
+            ignored: { englishUs: [], french: [] },
+          };
+        case 'recovery_status':
+          return { entries: [], error: null };
+        case 'plugin_choices':
+        case 'automatic_choices':
+        case 'recent_list':
+        case 'recent_capture':
+        case 'recent_forget':
+          return [];
+        case 'plugin:event|listen':
+          return 1;
+        case 'plugin:event|unlisten':
+        case 'update_menu':
+        case 'quality_cancel':
+        case 'layout_save':
+          return;
+        case 'media_action':
+          return structuredClone(emptyStatus);
+        default:
+          throw new Error('Unexpected test command: ' + command);
+      }
+    },
+  },
+});
+mount(App, { target: host });

@@ -326,6 +326,7 @@
   nav {
     display: flex;
     gap: 2px;
+    flex-wrap: wrap;
     padding: 0;
     border-bottom: 1px solid var(--line);
     min-width: 0;
@@ -333,11 +334,13 @@
   }
   button {
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: normal;
+    hyphens: manual;
     min-width: 0;
   }
   nav button {
     flex: 1 1 auto;
+    min-width: min-content;
     padding: 3px 2px;
     font-size: 11px;
   }

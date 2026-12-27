@@ -15,7 +15,7 @@ import { featureCommands } from "../../../i18n/en-features";
   <span class="av cli">CLI · <code>vsf check</code>, <code>vsf stats</code></span>
 </div>
 
-<Screenshot scene="q1" variant="docs" caption="The Issues tab shows the rule, measured value and limit for each finding." />
+<Screenshot scene="q1" variant="docs" caption="The earlier Issues tab shows the rule, measured value and limit for each finding." />
 
 ## How it works
 
@@ -46,9 +46,11 @@ The **Fix** count covers the issue groups the whole plan can resolve. A single t
 
 **Fix** applies the changes to this cue in one Undo step. If a correction would make a flagged line longer or turn a line-length warning into a violation, VSF skips that correction. Other fixes can still apply. Check any remaining lines and shorten them by hand.
 
-## Fix timing issues
+## Issues & Fixes
 
-Choose **Review timing fixes…** on the Issues tab to preview gaps, reading speed and shot-change repairs. Select the proposed changes you want, then apply them in one Undo step. See <a href={sitePath("features/timing-repairs/")}>Timing repairs</a> for rule priority, dependencies and partial changes.
+**Preview in 0.4.0-beta.2.** Open **Review → Issues & Fixes**. Drag the divider beside the cue list for more room. Select a finding to see its explanation and any suggested correction. The tab counts findings, including those for related cues. The Apply button counts checked proposals. One proposal can resolve multiple findings.
+
+Eligible corrections start checked. Filter by rule, severity, source or **Fixable only** and uncheck anything you want to keep. **Show changes** is optional. **Apply All** commits immediately across all matching pages, with one Undo for the batch. Use **Apply filtered** or **Apply selected** to limit the scope. Finish any pending cue draft before applying. See <a href={sitePath("features/timing-repairs/")}>Timing repairs</a> for rule priority, dependencies and partial changes.
 
 ## Run your own checkers
 

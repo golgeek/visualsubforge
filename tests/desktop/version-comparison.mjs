@@ -1,3 +1,4 @@
+import { openTimingDetails } from './commands.mjs';
 // Isolated real Rust/WebView review lane. All subtitles/media are generated here.
 // File choices and DOM events are supplied; native-window observations are separate.
 import {
@@ -812,10 +813,12 @@ async function comparisonWorkflows() {
     },
   );
   await menu('fixGaps');
+  await openTimingDetails(browser);
   await acceptReview(browser, status, until);
   const afterGaps = (await status()).cues;
   assert.notDeepEqual(afterGaps, initial);
   await menu('snapShots');
+  await openTimingDetails(browser);
   await acceptReview(browser, status, until);
   const final = (await status()).cues;
   assert.notDeepEqual(final, afterGaps);

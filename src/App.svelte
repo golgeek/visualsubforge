@@ -121,6 +121,7 @@
   import ReviewShift from './lib/timing/ReviewShift.svelte';
   import ReviewDock from './lib/workspace/ReviewDock.svelte';
   import type { TimingPreview } from './lib/timing/review-preview';
+  import { IssueReview } from './lib/quality/issue-review.svelte';
   import ProblemsPanel from './lib/quality/ProblemsPanel.svelte';
   import TranslationPanel from './lib/translation/TranslationPanel.svelte';
   import { TranslationSession } from './lib/translation/translation-session.svelte';
@@ -480,6 +481,28 @@
     }),
   );
 
+  const issueReview = disposeWithComponent(
+    new IssueReview(subtitles, quality, () => tableView.filteredScopeIds),
+  );
+  $effect.pre(() => {
+    // A failed write may temporarily clear stateConfirmed while the document
+    // is read back. Keep the rejection visible until Check again.
+    if (issueReview.plan.accepting) return;
+    issueReview.configure(
+      media.status.session,
+      JSON.stringify([
+        preferences.qualityContext,
+        scenes.sceneState.qualityKey,
+        plugins.automaticKey,
+      ]),
+      workspace.ready &&
+        doc.loaded &&
+        !!doc.cues.length &&
+        subtitles.stateConfirmed,
+      preferences.preferences.timingRepair,
+    );
+  });
+
   const timeline = disposeWithComponent(
     new TimelineView({
       status: () => status,
@@ -621,6 +644,7 @@
       preferences,
       timeline,
       {
+        integratedTiming: (kind) => issueReview.openTiming(kind, false),
         pluginQuality: () =>
           `${preferences.qualityContext}/${scenes.sceneState.qualityKey}`,
         shiftMedia: () => ({
@@ -724,7 +748,9 @@
       ? shiftPreview
       : view.repairOpen
         ? dockPreview
-        : null,
+        : view.problemsOpen && view.reviewTab === 'issues'
+          ? issueReview.ghosts(reviewPreviewIds())
+          : null,
   );
   const reviewGhosts = $derived(
     timingPreview &&
@@ -1455,6 +1481,7 @@
 
   const commands: WorkspaceCommands = new WorkspaceCommands({
     projectAttached: () => !!projects.path,
+    issueReview,
     clipboard,
     review,
     preferences,
@@ -1611,7 +1638,7 @@
   <WorkspaceToolbar
     onchanges={() => view.openReview('changes')}
     issueCount={!quality.stale && quality.view?.phase === 'ready'
-      ? quality.view.findingsCount
+      ? (issueReview.plan.view?.findings.length ?? quality.view.findingsCount)
       : null}
     onissues={() => view.openReview('issues')}
     recoveryAvailable={!startVisible &&
@@ -1873,7 +1900,9 @@
                   });
                 });
               }}
-              issueCount={quality.view?.findingsCount ?? 0}
+              issueCount={issueReview.plan.view?.findings.length ??
+                quality.view?.findingsCount ??
+                0}
               {view}
               {subtitles}
               {tableView}
@@ -1904,7 +1933,15 @@
                 }
               }}
               onclose={() => view.closeProblems()}
-              onnavigate={navigation.requestProblem}
+              onnavigate={(id, inspect) =>
+                navigation.requestProblem(
+                  id,
+                  inspect,
+                  view.reviewTab === 'issues' &&
+                    (view.reviewingFixes
+                      ? view.fixScope
+                      : issueReview.scope) === 'selected',
+                )}
               navigating={() =>
                 navigation.reviewNavigating &&
                 !workspace.confirming &&
@@ -1920,17 +1957,75 @@
                       );
                   }}
                   groupConflict={!!doc.groupsConflict}
-                  onfixtiming={() => void dialogs.openTimingReview('all')}
+                  batch={issueReview}
+                  policy={preferences.preferences.timingRepair}
+                  cues={doc.cues}
+                  onfixtiming={() => {
+                    void dialogs.openTimingReview(
+                      issueReview.timing ?? 'all',
+                      false,
+                      true,
+                    );
+                    if (view.reviewingFixes) view.fixScope = issueReview.scope;
+                  }}
+                  onapply={async (ids, origin) => {
+                    if (
+                      !workspace.canAct ||
+                      subtitles.dirty ||
+                      timeline.interacting ||
+                      !subtitles.stateConfirmed
+                    )
+                      return;
+                    const before = subtitles.snapshot;
+                    const current = subtitles.selected;
+                    let moved = false;
+                    const mark = () => {
+                      moved = true;
+                    };
+                    document.addEventListener('pointerdown', mark, true);
+                    document.addEventListener('keydown', mark, true);
+                    try {
+                      await workspace.task(async () => {
+                        if (!(await issueReview.plan.apply(ids, subtitles)))
+                          return;
+                        workspace.notice =
+                          interfaceText().t('findings:applied');
+                        quality.restart();
+                        if (
+                          !moved &&
+                          view.problemsOpen &&
+                          view.reviewTab === 'issues' &&
+                          subtitles.selected === current &&
+                          before.generation === subtitles.snapshot.generation
+                        )
+                          quality.followAfterRepair(
+                            subtitles.snapshot,
+                            origin,
+                            current,
+                          );
+                      });
+                    } finally {
+                      document.removeEventListener('pointerdown', mark, true);
+                      document.removeEventListener('keydown', mark, true);
+                    }
+                  }}
+                  onedit={() => textEditor?.focus()}
                   fixes={cueFixes}
                   blockFix={subtitles.dirty}
                   onfixcue={() => fixCurrentCue('issues')}
                   onreviewcue={(rule, id) => {
-                    if (id === subtitles.selected) reviewCueIssue(rule);
+                    if (id === subtitles.selected) {
+                      const family = timingFamily(rule);
+                      if (family)
+                        void dialogs.openTimingReview(family, true, true);
+                    }
                   }}
                   session={quality}
                   selected={subtitles.selected}
                   documentLoaded={doc.loaded}
-                  disabled={workspace.busy || workspace.confirming}
+                  disabled={workspace.busy ||
+                    workspace.confirming ||
+                    timeline.interacting}
                   onnavigate={navigate}
                   onlanguage={(operation) => void dialogs.openText(operation)}
                 />

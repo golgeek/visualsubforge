@@ -600,7 +600,7 @@
     "order": 44
   },
   "problems": {
-    "label": "Issues",
+    "label": "Issues & Fixes",
     "group": "Review",
     "native": true,
     "shortcut": "CmdOrCtrl+1",

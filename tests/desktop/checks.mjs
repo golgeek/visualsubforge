@@ -167,13 +167,13 @@ export async function qualityChecking({
   assert.ok(layout.editorHeight >= 34, 'Metrics squeezed out the text editor');
   await browser.execute(() => {
     document.querySelector(
-      '[aria-label="Subtitle issues"] .findings',
+      '[aria-label="Subtitle issues and fixes"] .findings',
     ).scrollTop = 0;
   });
   await browser.saveScreenshot(join(evidence, 'quality-problems.png'));
   await browser.execute(() => {
     const panel = document.querySelector(
-      '[aria-label="Subtitle issues"] .findings',
+      '[aria-label="Subtitle issues and fixes"] .findings',
     );
     panel.scrollTop = panel.scrollHeight;
   });

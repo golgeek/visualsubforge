@@ -110,7 +110,11 @@ export async function languageTools({
   const settings = join(root, 'settings-v1.json');
   async function spellingFilter() {
     await ready();
-    if (!(await browser.$('[aria-label="Subtitle issues"]').isExisting()))
+    if (
+      !(await browser
+        .$('[aria-label="Subtitle issues and fixes"]')
+        .isExisting())
+    )
       await chooseCommand(browser, 'problems');
     await until('Problems filter', () =>
       browser.execute(
@@ -122,7 +126,9 @@ export async function languageTools({
   async function findings(expected) {
     await until(`settled spelling findings: ${expected}`, () =>
       browser.execute((n) => {
-        const panel = document.querySelector('[aria-label="Subtitle issues"]');
+        const panel = document.querySelector(
+          '[aria-label="Subtitle issues and fixes"]',
+        );
         return (
           panel &&
           panel.querySelector('[aria-busy]')?.getAttribute('aria-busy') ===

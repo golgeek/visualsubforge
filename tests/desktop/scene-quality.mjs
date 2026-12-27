@@ -257,12 +257,15 @@ export async function sceneQuality({
   assert.equal(checked.findingsCount, 4);
   const before = await status();
   // Actual Problems filtering and draft-protected navigation.
-  if (!(await browser.$('[aria-label="Subtitle issues"]').isExisting()))
+  if (
+    !(await browser.$('[aria-label="Subtitle issues and fixes"]').isExisting())
+  )
     await chooseCommand(browser, 'problems');
   await until(
     'scene Problems rows',
     async () =>
-      (await browser.$$('[aria-label="Subtitle issues"] .finding')).length > 0,
+      (await browser.$$('[aria-label="Subtitle issues and fixes"] .finding'))
+        .length > 0,
   );
   await browser.execute(() => {
     const s = document.querySelector('[aria-label="Issue rule"]');
@@ -272,8 +275,8 @@ export async function sceneQuality({
   await until(
     'scene end filter',
     async () =>
-      (await browser.$$('[aria-label="Subtitle issues"] .finding')).length ===
-      1,
+      (await browser.$$('[aria-label="Subtitle issues and fixes"] .finding'))
+        .length === 1,
   );
   const text = await browser.$('[aria-label="Subtitle text"]');
   await (await browser.$('[aria-label="Cue start"]')).setValue('invalid');

@@ -205,8 +205,8 @@ export class DocumentSession {
     this.selection = this.multi.primary;
     this.revert();
   }
-  inspectCue(id: number) {
-    if (this.multi.ids.size <= 1) {
+  inspectCue(id: number, preserveSelection = false) {
+    if (!preserveSelection && this.multi.ids.size <= 1) {
       this.select(id);
       return;
     }
