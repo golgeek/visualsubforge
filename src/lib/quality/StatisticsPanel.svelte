@@ -96,22 +96,24 @@
     <h2 id="statistics-title">{t('title')}</h2>
     <button onclick={onclose}>{text.t('timing:close')}</button>
   </header>
-  {#if session.error || view?.phase === 'stale' || view?.phase === 'failed'}
-    <button
-      class="retry"
-      disabled={!session.canStart && !session.pending}
-      aria-disabled={session.pending || undefined}
-      aria-describedby={session.error ? 'statistics-error' : undefined}
-      onclick={() => void session.start()}>{t('retry')}</button
-    >
-  {/if}
-  {#if input.error || session.error}<p
-      id="statistics-error"
-      role="alert"
-      title={input.error ? undefined : session.detail || undefined}
-    >
-      {input.error || session.error}
-    </p>{/if}
+  <div class="recovery">
+    {#if session.error || view?.phase === 'stale' || view?.phase === 'failed'}
+      <button
+        class="retry"
+        disabled={!session.canStart && !session.pending}
+        aria-disabled={session.pending || undefined}
+        aria-describedby={session.error ? 'statistics-error' : undefined}
+        onclick={() => void session.start()}>{t('retry')}</button
+      >
+    {/if}
+    {#if input.error || session.error}<p
+        id="statistics-error"
+        role="alert"
+        title={input.error ? undefined : session.detail || undefined}
+      >
+        {input.error || session.error}
+      </p>{/if}
+  </div>
   <p>{t('intro')}</p>
   {#if subtitles.dirty}<p class="notice">{t('dirty')}</p>{/if}
   {#if !session.error || summary}
@@ -436,12 +438,21 @@
   .page-status .hidden {
     visibility: hidden;
   }
-  .retry {
+  /* Keep Retry and its reason together when the dock is short. Align
+     their tops so scrolling to the focused button also reveals the error. */
+  .recovery {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 4px 10px;
+  }
+  .recovery:not(:empty) {
     margin-top: 6px;
   }
   #statistics-error {
+    flex: 1 1 210px;
     line-height: 1.2;
-    margin-block: 4px;
+    margin: 0;
   }
   .page-error,
   [role='alert'] {
