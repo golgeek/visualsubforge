@@ -64,6 +64,7 @@
       >{t('between')}
       <input
         type="number"
+        required
         min="0"
         max="10000"
         step="1"
@@ -84,6 +85,7 @@
       >{t('before')}
       <input
         type="number"
+        required
         min="0"
         max="10000"
         step="1"
@@ -95,6 +97,7 @@
       >{t('after')}
       <input
         type="number"
+        required
         min="0"
         max="10000"
         step="1"
@@ -106,6 +109,7 @@
       >{t('distance')}
       <input
         type="number"
+        required
         min="1"
         max="32"
         step="1"

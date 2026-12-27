@@ -145,7 +145,10 @@ accepted report, including related cues, and are unavailable while checks are st
 With a project attached, choose **Edit project rules** on the Quality profile,
 Timing and snapping, or Spelling and language page. **Rules for this project**
 opens the same controls with the project’s effective values. **Cancel** drops
-the draft. **Apply project rules** changes the active checks and timing. Save
+the draft. **Apply project rules** changes the active checks and timing.
+Fill in all four timing values, including zero where allowed. If an entry
+is invalid, Apply opens its page and focuses the first field to correct.
+Save
 Project writes the snapshot. Closing or switching with unsaved rules offers a
 project save. Discard restores the saved project rules if the project stays
 attached. To revise an applied change, reopen the editor. Settings Undo

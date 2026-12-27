@@ -623,6 +623,58 @@ async function run() {
       project.timing.cueGapMs === replacement.timing.cueGapMs,
     'Applying project rules changes only the project policy',
   );
+  await open();
+  await page('Quality profile');
+  button('Edit project rules').click();
+  await until(
+    () =>
+      host.querySelector('h2')?.textContent?.trim() ===
+      'Rules for this project',
+  );
+  button('Customize a copy').click();
+  await tick();
+  set('Custom profile name', '', 'input');
+  await page('Timing and snapping');
+  const oldEpoch = epoch;
+  button('Apply project rules').click();
+  await tick();
+  check(
+    document.activeElement === field('Custom profile name') &&
+      epoch === oldEpoch,
+    'Apply reveals the invalid quality profile without updating the project',
+  );
+  set('Custom profile name', 'Interview', 'input');
+  const numbers = [
+    'Between cues',
+    'Before scene change',
+    'After scene change',
+    'Snap distance',
+  ];
+  for (const [index, label] of numbers.entries()) {
+    await page('Timing and snapping');
+    set(label, '');
+    await page('Quality profile');
+    button('Apply project rules').click();
+    await tick();
+    check(
+      document.activeElement === field(label) &&
+        field(label).value === '' &&
+        epoch === oldEpoch,
+      'Apply finds and focuses the empty field: ' + label,
+    );
+    set(label, String(17 + index));
+    await tick();
+  }
+  button('Apply project rules').click();
+  await until(() => epoch > oldEpoch);
+  check(
+    project.timing.cueGapMs === 17 &&
+      project.timing.sceneBeforeMs === 18 &&
+      project.timing.sceneAfterMs === 19 &&
+      project.timing.snapDistancePx === 20 &&
+      project.profile.name === 'Interview',
+    'Corrected values reach project rules in one Apply',
+  );
   let resolve!: (value: QualitySettingsData) => void;
   reads = new Promise((done) => {
     resolve = done;

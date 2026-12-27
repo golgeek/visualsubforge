@@ -62,6 +62,11 @@
   let transferNotice = $state('');
   let alive = true;
   const t = $derived(interfaceText().getFixedT(null, 'settings'));
+  function firstInvalid() {
+    return form?.querySelector<
+      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+    >('input:invalid, select:invalid, textarea:invalid');
+  }
   const session = untrack(
     () =>
       new SettingsSession(
@@ -69,9 +74,7 @@
         (value, projectOwned) => onapply(value, projectOwned),
         () => {
           if (importing) return t('transferWait');
-          const invalid = form?.querySelector<
-            HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-          >('input:invalid, select:invalid, textarea:invalid');
+          const invalid = firstInvalid();
           if (!invalid) return null;
           const label =
             invalid.labels?.[0]?.textContent?.trim() || t('setting');
@@ -117,7 +120,20 @@
     transferNotice = '';
   }
   async function applyProject() {
-    if (!project || applying || !form.reportValidity()) return;
+    if (!project || disabled) return;
+    const invalid = firstInvalid();
+    if (invalid) {
+      // Hidden controls participate in validation but cannot receive focus.
+      // Remove a search filter that could keep the target page hidden.
+      query = '';
+      page = invalid.closest('[data-snapping]') ? 'timing' : 'quality';
+      await tick();
+      if (alive && form.contains(invalid)) {
+        invalid.focus();
+        invalid.reportValidity();
+      }
+      return;
+    }
     applying = true;
     transferError = '';
     try {
