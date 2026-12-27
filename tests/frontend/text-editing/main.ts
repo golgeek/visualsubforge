@@ -14,6 +14,7 @@ import {
   type TextOperation,
   type TextTarget,
   type QualityView,
+  type IssuePlanView,
   type LanguageWordChange,
 } from '../../../src/lib/client';
 import {
@@ -63,6 +64,36 @@ let languageEnabled = false,
   rememberedWord = false,
   wordFailure = false;
 let wordEpoch = 1;
+let planId = 0;
+function spellingFindings(): QualityView['findings'] {
+  if (!languageEnabled) return [];
+  const at = doc.cues[0]!.text.indexOf('helo');
+  return at < 0 || ignoredWord || rememberedWord
+    ? []
+    : [
+        {
+          rule: 'spelling',
+          cueId: String(doc.cues[0]!.id),
+          cueIndex: 0,
+          relatedCueId: null,
+          severity: 'advisory',
+          measured: null,
+          expectation: {
+            kind: 'language',
+            value: { kind: 'spelling' },
+          },
+          expected: 'Review spelling',
+          explanation: 'Fixture spelling finding',
+          language: {
+            start: at,
+            end: at + 4,
+            word: 'helo',
+            replacement: null,
+            manualReason: null,
+          },
+        },
+      ];
+}
 function assert(value: unknown, message: string) {
   if (!value) throw new Error(message);
 }
@@ -178,38 +209,30 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return { entries: [], error: null };
         case 'media_action':
           return structuredClone(emptyStatus);
+        case 'issue_begin':
+          return ++planId;
+        case 'issue_cancel':
+          return;
+        case 'issue_prepare':
+          // Ambiguous spellings need a user decision. The planner and the
+          // background check should agree after ignore, remember or undo.
+          return {
+            id: args.id!,
+            findings: spellingFindings().map((native, i) => ({
+              id: String(i),
+              native,
+              plugin: null,
+            })),
+            proposals: [],
+            manual: [],
+            failures: [],
+          } satisfies IssuePlanView;
         case 'quality_read':
           if (find) return emptyQuality(args);
           if (!languageEnabled)
             throw new Error('Quality disabled in this fixture');
           {
-            const at = doc.cues[0]!.text.indexOf('helo');
-            const findings: QualityView['findings'] =
-              at < 0 || ignoredWord || rememberedWord
-                ? []
-                : [
-                    {
-                      rule: 'spelling',
-                      cueId: String(doc.cues[0]!.id),
-                      cueIndex: 0,
-                      relatedCueId: null,
-                      severity: 'advisory',
-                      measured: null,
-                      expectation: {
-                        kind: 'language',
-                        value: { kind: 'spelling' },
-                      },
-                      expected: 'Review spelling',
-                      explanation: 'Fixture spelling finding',
-                      language: {
-                        start: at,
-                        end: at + 4,
-                        word: 'helo',
-                        replacement: null,
-                        manualReason: null,
-                      },
-                    },
-                  ];
+            const findings = spellingFindings();
             return {
               ...structuredClone(qualitySample),
               issueIndex: fixtureIssueIndex(args, findings),

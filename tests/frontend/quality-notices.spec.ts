@@ -198,3 +198,29 @@ for (const language of layoutLocales) {
     });
   }
 }
+
+test('French Pause stays in place while waiting for suggestions at enlarged type', async ({
+  page,
+}) => {
+  const t = localeText('fr').getFixedT(null, 'findings');
+  await page.setViewportSize({ width: 400, height: 300 });
+  await page.goto('/tests/frontend/issue-batch/?language=fr');
+  const panel = page.locator('.problems');
+  await expect(panel.locator('.apply-all')).toBeEnabled();
+  await page.addStyleTag({
+    content: '.problems header,.problems header *{font-size:16px!important}',
+  });
+  const host = page.locator('#test');
+  await host.evaluate((el) => el.setAttribute('data-delay-checker', 'yes'));
+  await panel.getByRole('button', { name: t('again'), exact: true }).click();
+  await expect(host).toHaveAttribute('data-checker', 'waiting');
+  await expect(panel.getByRole('status')).toHaveText(t('planning'));
+  const pause = panel.getByRole('button', { name: t('pause'), exact: true });
+  await pause.scrollIntoViewIfNeeded();
+  await expectStableLayout(panel, 'header button,.filters select', async () => {
+    await pause.click();
+    await expect(panel.getByRole('status')).toHaveText(t('paused'));
+    await host.dispatchEvent('checker-ready');
+    await expect(panel.locator('.apply-all')).toBeDisabled();
+  });
+});

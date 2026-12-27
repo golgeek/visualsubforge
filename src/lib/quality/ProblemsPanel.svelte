@@ -586,9 +586,11 @@
       data-summary={summary || t('open')}
       data-failure={t('failed')}
     >
-      <!-- Enlarged translations can wrap onto a second line when paused.
-           Keep the Pause and Check again buttons in place. -->
-      <span aria-hidden="true" class="reserve" data-paused={t('paused')}></span>
+      <!-- At enlarged type a translated status can wrap as suggestions
+           start or stop. Keep Pause and Check again under the pointer. -->
+      {#each [t('paused'), t('planning'), t( 'ready', { count: 0 } )] as message, i (i)}
+        <span aria-hidden="true" class="reserve" data-status={message}></span>
+      {/each}
       {#if view?.languageCoverage?.enabled}
         <!-- Keep the largest translated retry message in the same grid cell
              so an unsuccessful dictionary write cannot push findings down. -->
@@ -1347,8 +1349,8 @@
   .status-slot .reserve {
     visibility: hidden;
   }
-  .reserve[data-paused]::before {
-    content: attr(data-paused);
+  .reserve[data-status]::before {
+    content: attr(data-status);
   }
   .status-slot::before {
     content: attr(data-summary);
