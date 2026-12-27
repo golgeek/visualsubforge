@@ -69,3 +69,23 @@ for (const lang of layoutLocales) {
     });
   }
 }
+
+test('context selection spans styles, stages locks and cancels without publication', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/timing-groups/?selection');
+  const host = page.locator('#test');
+  await expect(page.getByLabel('Apply to')).toHaveValue('selection');
+  await page.getByRole('button', { name: 'Assign', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(host).not.toHaveAttribute('data-groups', /.+/);
+  await page.reload();
+  await page.getByRole('button', { name: 'Assign', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply groups' }).click();
+  const sign = { role: 'sign', group: 2, locked: true };
+  expect(JSON.parse((await host.getAttribute('data-groups'))!)).toEqual([
+    sign,
+    null,
+    sign,
+  ]);
+});

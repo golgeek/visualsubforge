@@ -52,11 +52,16 @@ export class WorkspaceModal {
     return this.video.active;
   }
 
-  async open(identity: WorkspaceModalIdentity) {
+  groupIds = $state.raw<number[] | null>(null);
+  async open(
+    identity: WorkspaceModalIdentity,
+    groupIds: number[] | null = null,
+  ) {
     if (this.video.disposed || this.active) return;
     this.restoreFocus = this.effects.captureFocus(identity);
     try {
       await this.video.open(() => {
+        this.groupIds = groupIds;
         this.identity = identity;
       });
     } catch (error) {

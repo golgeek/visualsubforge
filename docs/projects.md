@@ -10,7 +10,7 @@ inside the project folder use relative paths with forward slashes.
 Projects with [cue roles and timing groups](subtitle-quality.md#timing-groups)
 use at least version 7. Save the project after editing the subtitle file so the
 assignments match its latest saved bytes. If another program changes the
-file, VSF leaves the saved assignments aside. In **Issues → Timing groups**,
+file, VSF leaves the saved assignments aside. In **Timing → Timing groups**,
 check the current cues and confirm the new assignments before replacing
 the old ones. Reopen the original matching pair of files to retain the old
 assignments.

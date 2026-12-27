@@ -10,7 +10,15 @@ import type {
 
 export type ActionId = keyof typeof descriptions;
 export type ActionGroup =
-  'File' | 'Edit' | 'Cue' | 'View' | 'Playback' | 'Tools' | 'Review' | 'Help';
+  | 'File'
+  | 'Edit'
+  | 'Cue'
+  | 'View'
+  | 'Playback'
+  | 'Tools'
+  | 'Timing'
+  | 'Review'
+  | 'Help';
 export interface ActionDescription {
   label: string;
   group: string;
@@ -82,6 +90,7 @@ export function nativeMenuLabels(text: i18n): Record<string, string> {
     'Cue',
     'View',
     'Playback',
+    'Timing',
     'Review',
     'Help',
     'Layout',
@@ -276,6 +285,7 @@ export function unavailable(
         : state.webvtt
           ? t('webvtt')
           : null;
+    case 'timingGroups':
     case 'fixAllTiming':
     case 'fixGaps':
     case 'fixReadingSpeed':

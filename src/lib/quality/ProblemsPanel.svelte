@@ -41,7 +41,7 @@
     onreviewcue?: (rule: Finding['rule'], cueId: number) => void;
     blockFix?: boolean;
     onfixtiming?: () => void;
-    ongroups?: () => void;
+    ongroups?: (id?: number) => void;
     groupConflict?: boolean;
     documentLoaded?: boolean;
     disabled: boolean;
@@ -351,12 +351,12 @@
         >
       {/if}
     </div>
-    {#if ongroups}
+    {#if ongroups && groupConflict}
       {@const name = interfaceText().t(
         groupConflict ? 'issues:conflict' : 'issues:timingGroups',
       )}
       <button
-        onclick={ongroups}
+        onclick={() => ongroups()}
         disabled={disabled || blockFix || !documentLoaded}
         aria-label={name}
         title={name}
@@ -567,6 +567,13 @@
               expected: expectedText(finding, interfaceText()),
             })}</span
           >
+          {#if finding.rule === 'overlap' && ongroups}
+            <button
+              disabled={!usable || blockFix}
+              onclick={() => ongroups(Number(finding.cueId))}
+              >{interfaceText().t('issues:overlapGroups')}</button
+            >
+          {/if}
           {#if finding.relatedCueId}<button
               {disabled}
               data-nav-key={'related-' + key}

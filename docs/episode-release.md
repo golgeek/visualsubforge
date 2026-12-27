@@ -56,7 +56,7 @@ decode in a different code page can still produce incorrect letters.
 ## Protect the sign while checking dialogue
 
 Open the ASS working copy. At 2.95 s both speakers and the sign are active.
-In [Issues → Timing groups](subtitle-quality.md#timing-groups), assign the
+In [Timing → Timing groups](subtitle-quality.md#timing-groups), assign the
 Title style to Sign, group 2, with **Lock timing**. Assign Default to Speech,
 group 1. Set cue 4 to Mask in group 2 and cue 6 to Lyric in group 3. Choose
 **Apply groups**. Save the project to keep those choices.

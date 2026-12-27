@@ -5,6 +5,7 @@
   "scanScenes": "plan coupe scène",
   "previousScene": "plan coupe scène",
   "nextScene": "plan coupe scène",
+  "timingGroups": "chevauchement volontaire verrouiller le calage",
   "fixAllTiming": "tout corriger réparer la synchronisation",
   "fixGaps": "imposer un intervalle minimal",
   "fixReadingSpeed": "réparer la durée et la vitesse",

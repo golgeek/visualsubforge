@@ -109,6 +109,8 @@
   "readFailed": "Cannot read results",
   "pauseFailed": "Pause unconfirmed",
   "metricsReadFailed": "Cannot read metrics",
+  "groupSelection": "Selected cues ({{total}})",
+  "overlapGroups": "Intentional overlap? Manage timing groups…",
   "timingGroups": "Timing groups",
   "assign": "Assign roles",
   "active": "On screen",

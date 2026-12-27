@@ -36,6 +36,7 @@ mount(TimingGroups, {
       ],
     },
     selected: 1,
+    groupIds: query.has('selection') ? [1, 3] : null,
     playhead: 2950,
     frameRate: 24,
     onclose: async () => {

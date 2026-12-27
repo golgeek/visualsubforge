@@ -569,6 +569,7 @@
   const cueMenu = disposeWithComponent(
     new CueMenu(workspace, subtitles, media, timeline, gestures, navigation, {
       clipboard,
+      openGroups: (ids) => workspaceModal.open('timingGroups', ids),
       openShift: (ids) => dialogs.openShift(ids),
       markers,
       snapDistancePx: () => preferences.timingSettings.snapDistancePx,
@@ -1911,9 +1912,12 @@
             >
               {#snippet issues(navigate)}
                 <ProblemsPanel
-                  ongroups={() => {
+                  ongroups={(id) => {
                     if (doc.cues.length)
-                      void workspaceModal.open('timingGroups');
+                      void workspaceModal.open(
+                        'timingGroups',
+                        id ? [id] : null,
+                      );
                   }}
                   groupConflict={!!doc.groupsConflict}
                   onfixtiming={() => void dialogs.openTimingReview('all')}
@@ -2120,7 +2124,8 @@
   {#if workspaceModal.identity === 'timingGroups' && doc.cues.length}
     <TimingGroups
       {doc}
-      selected={subtitles.selected}
+      selected={workspaceModal.groupIds?.[0] ?? subtitles.selected}
+      groupIds={workspaceModal.groupIds}
       playhead={status.loaded && status.positionSeconds !== null
         ? Math.floor(status.positionSeconds * 1000)
         : null}

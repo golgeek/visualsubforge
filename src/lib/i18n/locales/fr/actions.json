@@ -47,6 +47,7 @@
   "quit": "Quitter",
   "find": "Rechercher…",
   "replace": "Remplacer…",
+  "timingGroups": "Groupes de calage…",
   "fixAllTiming": "Corriger toute la synchronisation…",
   "fixGaps": "Corriger les intervalles et les chevauchements…",
   "fixReadingSpeed": "Corriger la vitesse de lecture…",

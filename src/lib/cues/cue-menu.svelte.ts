@@ -64,6 +64,7 @@ interface MenuContext {
 }
 interface Effects extends HideVideoEffects {
   clipboard: CueClipboard;
+  openGroups: (cueIds: number[]) => Promise<void>;
   openShift: (cueIds: number[]) => Promise<void>;
   markers: SceneMarkers;
   snapDistancePx: () => number;
@@ -129,13 +130,19 @@ export class CueMenu {
         reason: this.effects.clipboard.reason(id, menu.cursorMs),
       }));
     if (ids) {
-      items.push({
-        id: 'shiftCues',
-        label: t('shift', {
-          action: text.t('actions:shiftCues'),
-          count: ids.length,
-        }),
-      });
+      items.push(
+        {
+          id: 'timingGroups',
+          label: text.t('actions:timingGroups'),
+        },
+        {
+          id: 'shiftCues',
+          label: t('shift', {
+            action: text.t('actions:shiftCues'),
+            count: ids.length,
+          }),
+        },
+      );
     }
     if (menu.markers) {
       const { target, reason, detail } = menu.markers;
@@ -469,7 +476,10 @@ export class CueMenu {
         return;
       }
       this.navigation.suspendFollowing();
-      if (action === 'shiftCues' && context.tableIds) {
+      if (
+        (action === 'shiftCues' || action === 'timingGroups') &&
+        context.tableIds
+      ) {
         if (context.revision !== this.subtitles.snapshot.revision)
           throw new Error(interfaceText().t('cueMenu:changed'));
         const ids = orderedGroupIds(
@@ -480,7 +490,8 @@ export class CueMenu {
         // Return focus to the invoking row so the dialog can restore it on close.
         this.committing = false;
         returnFocus?.();
-        await this.effects.openShift(ids);
+        if (action === 'timingGroups') await this.effects.openGroups(ids);
+        else await this.effects.openShift(ids);
       } else if (action === 'create' && context.range) {
         const plan = planCueOperation(
           'createCue',

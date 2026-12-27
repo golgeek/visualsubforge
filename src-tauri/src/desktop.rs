@@ -76,6 +76,7 @@ pub enum WorkspaceAction {
     LayoutBigPicture,
     Problems,
     Statistics,
+    TimingGroups,
     FixAllTiming,
     FixGaps,
     FixReadingSpeed,
@@ -275,7 +276,9 @@ pub fn install(app: &tauri::App) -> tauri::Result<()> {
     let mut ordered: Vec<_> = descriptions.iter().collect();
     ordered.sort_by_key(|(_, action)| action.order);
     let mut groups = Vec::new();
-    for name in ["File", "Edit", "Cue", "Playback", "Review", "View", "Help"] {
+    for name in [
+        "File", "Edit", "Cue", "Playback", "Timing", "Review", "View", "Help",
+    ] {
         let mut group = SubmenuBuilder::with_id(app, name, name);
         if name == "Edit" {
             group = group.item(&item("undo")?).item(&item("redo")?).separator();

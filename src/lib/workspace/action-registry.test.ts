@@ -80,6 +80,7 @@ test('unavailable actions explain the missing condition and become available', (
     'editLyrics',
     'placeSubtitle',
     'importSequence',
+    'timingGroups',
     'fixGaps',
     'fixReadingSpeed',
     'snapShots',

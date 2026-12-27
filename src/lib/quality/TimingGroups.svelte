@@ -16,6 +16,7 @@
   let {
     doc,
     selected,
+    groupIds = null,
     playhead,
     frameRate,
     onclose,
@@ -24,6 +25,7 @@
   }: {
     doc: DocumentSnapshot;
     selected: number | null;
+    groupIds?: number[] | null;
     playhead: number | null;
     frameRate: number | null;
     onclose: () => Promise<void>;
@@ -70,7 +72,17 @@
   let stale = $derived(
     target.generation !== doc.generation || target.revision !== doc.revision,
   );
-  let mode = $state<'cue' | 'style'>(cues[initial]?.style ? 'style' : 'cue');
+  const selectedRows = untrack(() => {
+    const ids = new Set(groupIds);
+    return cues.flatMap((cue, index) => (ids.has(cue.id) ? [index] : []));
+  });
+  let mode = $state<'cue' | 'style' | 'selection'>(
+    selectedRows.length > 1
+      ? 'selection'
+      : !selectedRows.length && cues[initial]?.style
+        ? 'style'
+        : 'cue',
+  );
   const draft = (i: number) => rows[i] ?? suggestion(suggestedRole(cues[i]!));
   let choice = $state({ ...draft(initial) });
   let valid = $derived(
@@ -86,7 +98,12 @@
   function stage(clear: boolean) {
     const updated = rows.slice();
     const item = clear ? null : { ...choice };
-    for (const i of mode === 'style' ? sameStyle : [row]) updated[i] = item;
+    for (const i of mode === 'selection'
+      ? selectedRows
+      : mode === 'style'
+        ? sameStyle
+        : [row])
+      updated[i] = item;
     rows = updated;
     changed = true;
     failed = false;
@@ -190,6 +207,9 @@
         <label
           >{t('applyTo')}
           <select bind:value={mode}>
+            {#if selectedRows.length > 1}<option value="selection"
+                >{t('groupSelection', { total: selectedRows.length })}</option
+              >{/if}
             <option value="style"
               >{t('styleCount', {
                 name: cue.style || t('noStyle'),

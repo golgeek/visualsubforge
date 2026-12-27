@@ -216,7 +216,8 @@ limitations remain visible even when there are no findings.
 ## Timing groups
 
 A sign may stay visible through several lines of dialogue. To check the
-spacing between those lines, open **Issues → Timing groups**.
+spacing between those lines, open **Timing → Timing groups**.
+Right-click selected rows to assign just that selection. For a reported overlap, choose **Intentional overlap? Manage timing groups…** to inspect the cue. Nothing changes until you choose **Apply groups**.
 
 1. Choose a sample by style or enter a cue number. Review the role, timing
    group and lock. The sample time and approximate frame help locate the cue.

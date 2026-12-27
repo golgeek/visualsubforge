@@ -272,6 +272,9 @@ export class WorkspaceCommands {
       case 'replace':
         await dialogs.openText(id);
         break;
+      case 'timingGroups':
+        await workspaceModal.open('timingGroups');
+        break;
       case 'fixAllTiming':
         await dialogs.openTimingReview('all');
         return;

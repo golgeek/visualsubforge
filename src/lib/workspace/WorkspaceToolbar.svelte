@@ -8,6 +8,7 @@
     'Cue',
     'View',
     'Playback',
+    'Timing',
     'Review',
     'Help',
   ];

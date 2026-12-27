@@ -114,6 +114,8 @@
   "readFailed": "Lecture impossible",
   "pauseFailed": "Pause non confirmée",
   "metricsReadFailed": "Mesures manquantes",
+  "groupSelection": "Sous-titres sélectionnés ({{total}})",
+  "overlapGroups": "Chevauchement volontaire ? Gérer les groupes de calage…",
   "timingGroups": "Groupes de calage",
   "assign": "Attribuer les rôles",
   "active": "À l’écran",
