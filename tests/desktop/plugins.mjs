@@ -946,6 +946,7 @@ Eight
       assert.deepEqual(redone.cues, accepted.cues);
       await ready();
       await menu('save');
+      await click('Save subtitles only');
       await documentIs('mixed batch saved', (d) => !d.dirty);
       await ready();
       const saved = await readFile(file, 'utf8');
