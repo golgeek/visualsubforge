@@ -397,6 +397,7 @@
     header {
       justify-content: flex-start;
       gap: 4px;
+      padding-block: 2px;
     }
     header > button span,
     header strong {
@@ -418,7 +419,15 @@
       border: 0;
     }
     nav button {
+      /* Keep two translated lines and leave room for the timing policy
+         and Apply row in a short dock with enlarged interface text. */
       flex-basis: 0;
+      line-height: 1.15;
+      min-height: 24px;
+      padding-block: 1px;
+    }
+    nav button:first-child {
+      flex-grow: 2;
     }
     .policy-button {
       margin-inline-start: 0;

@@ -29,6 +29,13 @@ for (const language of layoutLocales) {
       const summary = panel.locator('.result-summary');
       const rule = panel.locator('.filters select').first();
       const controls = 'header button,.filters button,.filters select';
+      const filters = panel.locator('.filters-toggle');
+      const showFilters = async (open: boolean) => {
+        if (!(await filters.count())) return;
+        if ((await filters.getAttribute('aria-expanded')) !== String(open))
+          await filters.click();
+        await expect(filters).toHaveAttribute('aria-expanded', String(open));
+      };
       const photo = async (key: string) => {
         await dock.scrollIntoViewIfNeeded();
         await dock.screenshot({ path: info.outputPath(key + '.png') });
@@ -50,7 +57,9 @@ for (const language of layoutLocales) {
       };
       await expect(row).toBeAttached();
       await expect(panel).toHaveAccessibleName(text.t('findings:region'));
+      await showFilters(true);
       await expect(rule).toHaveAccessibleName(text.t('findings:filterRule'));
+      await showFilters(false);
       await expect(summary).toContainText(
         text.t('findings:affected', { count: 70 }),
       );
@@ -61,14 +70,20 @@ for (const language of layoutLocales) {
       await expect(finding).toContainText(
         text.t('findings:maximumCps', { value: 20 }),
       );
+      const note = finding.locator('.evidence p');
+      await expect(note).toHaveText(text.t('findings:why_cps_high'));
       await expect(finding.locator('small')).toHaveText(
-        text.t('findings:why_cps_high'),
+        text.t('findings:highRate', {
+          metric: text.t('issues:cpsRate', { value: '41' }),
+          limit: '20',
+        }),
       );
       const checkText = async (suffix: string) => {
-        const note = finding.locator('small');
+        await finding.locator('.evidence summary').click();
         await note.evaluate((el) => el.scrollIntoView({ block: 'start' }));
         await expect(note).toBeInViewport();
         await photo('reason' + suffix);
+        await finding.locator('.evidence summary').click();
       };
       await photo('first');
       await checkText('');
@@ -77,7 +92,7 @@ for (const language of layoutLocales) {
         notes.join(' · '),
       );
       await summary.getByRole('button').click();
-      const details = list.locator('summary');
+      const details = list.locator(':scope > details > summary');
       await expect(details).toBeFocused();
       await expect(details).toHaveText(text.t('findings:details'));
       await photo('details');
@@ -122,6 +137,7 @@ for (const language of layoutLocales) {
       await photo('large');
       await checkText('-large');
       await host.evaluate((el) => el.removeAttribute('data-read-state'));
+      await showFilters(true);
       await expectStableLayout(dock, controls, async () => {
         await rule.selectOption('gap');
         await expect(host).toHaveAttribute('data-read-state', 'done');
@@ -131,6 +147,7 @@ for (const language of layoutLocales) {
       await expect(rule.locator('option:checked')).toHaveText(
         text.t('issues:gap'),
       );
+      await showFilters(false);
       await expect(list.locator('.empty')).toHaveText(
         text.t('findings:partialEmpty'),
       );
@@ -144,11 +161,17 @@ for (const language of layoutLocales) {
       await photo('counts');
       await review('-large');
       await details.press('Enter');
-      await expect(list.locator('details')).not.toHaveAttribute('open', '');
+      await expect(list.locator(':scope > details')).not.toHaveAttribute(
+        'open',
+        '',
+      );
       const pause = panel.getByRole('button', {
         name: text.t('findings:pause'),
         exact: true,
       });
+      // At enlarged type the pane can scroll. Finish bringing Pause into
+      // view before measuring the check transition, as for finding rows.
+      await pause.scrollIntoViewIfNeeded();
       await expectStableLayout(dock, controls, async () => {
         await pause.click();
         await expect(panel.getByRole('status')).toHaveText(

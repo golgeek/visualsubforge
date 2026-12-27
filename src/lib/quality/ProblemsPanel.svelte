@@ -603,10 +603,17 @@
         >
       {/if}
     </div>
-    {#if compact && proposalError && !toolsOpen}
-      <div role="alert" class="compact-error">
+    {#if compact}
+      <!-- Keep navigation and pause under the pointer while a check
+           transitions between failed, pending and paused. -->
+      <div
+        role="alert"
+        class="compact-error"
+        class:inactive={!proposalError || toolsOpen}
+      >
         <button
           class="warn"
+          disabled={!proposalError || toolsOpen}
           title={proposalError + ' · ' + t('verify')}
           aria-label={proposalError}
           onclick={async () => {
@@ -616,15 +623,13 @@
           }}>⚠</button
         >
       </div>
-    {/if}
-    {#if compact}
       <button
         class="filters-toggle"
         aria-expanded={toolsOpen}
         title={t('filterTools')}
         onclick={() => (toolsOpen = !toolsOpen)}
       >
-        {toolsOpen ? t('list') : t('filters')}{activeFilters
+        {toolsOpen ? t('list') : t('filters')}{!toolsOpen && activeFilters
           ? ' · ' + activeFilters
           : ''}
       </button>
@@ -694,9 +699,10 @@
         </select>
         <button
           class="apply-all"
+          data-filtered={t('applyFiltered', { total: selectedFixes.length })}
           disabled={applying || !selectedFixes.length || !validation}
           onclick={() => apply(selectedFixes, selected)}
-          >{t(action, { total: selectedFixes.length })}</button
+          ><bdi>{t(action, { total: selectedFixes.length })}</bdi></button
         >
       </div>
     {/if}
@@ -1143,8 +1149,11 @@
           {/if}
           {#if plugin}<small>{plugin.message}</small>
           {:else if finding.rule}
-            <small>{findingSummary(finding, interfaceText())}</small>
-            {#if !projection || expanded}<details class="evidence">
+            {@const advice = findingSummary(finding, interfaceText())}
+            <small>{advice}</small>
+            {#if !projection || expanded}
+              {@const reason = explanationText(finding, interfaceText())}
+              <details class="evidence">
                 <summary>{t('evidence')}</summary>
                 <span
                   >{t('measurement', {
@@ -1156,7 +1165,7 @@
                     expected: expectedText(finding, interfaceText()),
                   })}</span
                 >
-                <p>{explanationText(finding, interfaceText())}</p>
+                {#if reason !== advice}<p>{reason}</p>{/if}
               </details>
             {/if}
             {#if finding.rule === 'overlap' && ongroups}
@@ -1276,7 +1285,7 @@
     box-sizing: border-box;
     min-width: 0;
     min-height: 0;
-    overflow: hidden;
+    overflow: auto;
     padding: 1px 6px;
     border-left: 1px solid var(--line);
     background: var(--surface-raised);
@@ -1345,7 +1354,7 @@
   .findings {
     margin-top: 2px;
     flex: 1 0 min(30%, 96px);
-    min-height: 0;
+    min-height: 38px;
     overflow-wrap: anywhere;
     overflow: auto;
     overflow-anchor: none;
@@ -1521,10 +1530,22 @@
     overflow-wrap: normal;
   }
   .apply-all {
+    display: grid;
+    align-items: center;
+    font-variant-numeric: tabular-nums;
     font-weight: 600;
     color: var(--text);
     background: var(--accent-soft);
     border-color: var(--accent);
+  }
+  /* Changing the filter must not move the commit target or scope field. */
+  .apply-all::before,
+  .apply-all bdi {
+    grid-area: 1 / 1;
+  }
+  .apply-all::before {
+    content: attr(data-filtered);
+    visibility: hidden;
   }
   .result-summary {
     flex-wrap: wrap;
@@ -1542,14 +1563,26 @@
   }
   .compact .breakdown,
   .tools.collapsed .filters,
-  .tools.collapsed .options > :not([data-nav-key]),
-  .findings.covered {
+  .tools.collapsed .options > :not([data-nav-key]) {
     display: none;
+  }
+  /* Keep the scroll box alive while filters are open so an empty result
+     resets the previous page position before returning to the list. */
+  .findings.covered {
+    visibility: hidden;
+    flex: none;
+    height: 0;
+    min-height: 0;
+  }
+  .compact-error.inactive {
+    visibility: hidden;
   }
   .compact .tools:not(.collapsed) {
     flex: 1;
+    min-height: 38px;
   }
   .tools.collapsed {
+    flex: none;
     scrollbar-gutter: auto;
   }
   .tools.collapsed .options {

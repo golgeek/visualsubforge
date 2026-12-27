@@ -67,13 +67,15 @@
           <li>
             <strong>{cueIssueLabel(issue.rule, interfaceText())}</strong>
             {#each issue.findings as finding, findingIndex (findingIndex)}
+              {@const advice = findingSummary(finding, interfaceText())}
+              {@const reason = explanationText(finding, interfaceText())}
               <p>
-                {findingSummary(finding, interfaceText())}<br />
+                {advice}<br />
                 {measurement(finding, interfaceText())} · {expectedText(
                   finding,
                   interfaceText(),
                 )}
-                <br />{explanationText(finding, interfaceText())}
+                {#if reason !== advice}<br />{reason}{/if}
                 {#if finding.language?.manualReason}<br />{manualText(
                     finding,
                     interfaceText(),
