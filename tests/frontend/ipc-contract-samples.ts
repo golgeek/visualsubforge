@@ -3240,6 +3240,7 @@ export const mediaStatus = {
   positionSeconds: null,
   previewDocumentGeneration: null,
   previewDocumentRevision: null,
+  previewFontsOmitted: false,
   queuedAudioClock: false,
   renderedFrames: 0,
   runState: 'idle',

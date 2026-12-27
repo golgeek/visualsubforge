@@ -79,7 +79,7 @@ pub struct Renderer {
     track: Option<u64>,
     unknown_track: bool,
     pub error: Option<String>,
-    pub font_notice: Option<&'static str>,
+    pub fonts_omitted: bool,
 }
 impl Renderer {
     pub fn reset(&mut self, session: u64) {
@@ -100,7 +100,7 @@ impl Renderer {
             return;
         }
         self.revision = Some(snapshot.revision);
-        self.font_notice = None;
+        self.fonts_omitted = false;
         if self.unknown_track {
             // Do not accumulate unidentifiable tracks on subsequent edits.
             self.error =
@@ -128,11 +128,7 @@ impl Renderer {
                     output.command(&["set", "sid", "no"])?;
                     return Err("Native player did not select the accepted subtitle preview".into());
                 }
-                if source.fonts_omitted {
-                    self.font_notice = Some(
-                        "Embedded fonts are too large for VSF’s preview (about 1.5 MiB in total), so the preview uses installed fonts. The fonts are still saved in the file.",
-                    );
-                }
+                self.fonts_omitted = source.fonts_omitted;
             }
             Ok(())
         })();
@@ -274,9 +270,9 @@ mod tests {
             .fonts_omitted = true;
         renderer.replace(&mut player, large);
         assert!(renderer.error.is_none());
-        assert!(renderer.font_notice.unwrap().contains("installed fonts"));
+        assert!(renderer.fonts_omitted);
         renderer.replace(&mut player, snapshot(2, None));
-        assert!(renderer.font_notice.is_none());
+        assert!(!renderer.fonts_omitted);
     }
 
     #[test]

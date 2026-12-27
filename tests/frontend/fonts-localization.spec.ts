@@ -6,6 +6,23 @@ for (const language of layoutLocales) {
   const text = localeText(language);
   const t = text.getFixedT(null, 'fonts');
   const query = language === 'pseudo' ? 'en&pseudo' : language;
+  test(`installed-font fallback notice ${language}`, async ({ page }, info) => {
+    await page.goto(
+      '/tests/frontend/font-authoring/?omitted&language=' + query,
+    );
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    const notices = page.locator('details');
+    await notices.locator('summary').press('Enter');
+    await expect(notices).toContainText(t('noticeCount', { count: 3 }));
+    await expect(notices.locator('li').first()).toHaveText(
+      t('playingWithoutFonts'),
+    );
+    await expect(notices.locator('li').nth(1)).toHaveText('<b>Fixture.ttf</b>');
+    await notices.locator('li').first().scrollIntoViewIfNeeded();
+    await notices.screenshot({ path: info.outputPath('fallback.png') });
+  });
+
   for (const [width, height] of [
     [1100, 720],
     [400, 300],

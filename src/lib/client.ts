@@ -581,6 +581,7 @@ export const emptyStatus: MediaStatus = {
   error: null,
   subtitlePreviewError: null,
   subtitleFontDiagnostics: [],
+  previewFontsOmitted: false,
   previewDocumentGeneration: null,
   previewDocumentRevision: null,
 };

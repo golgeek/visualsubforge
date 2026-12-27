@@ -11,7 +11,6 @@ use subtitle_core::Document;
 type Result<T> = std::result::Result<T, String>;
 use subtitle_formats::Source;
 use vsf_application::authoring::{
-    attachments,
     font_use::{self, Usage},
     fonts,
 };
@@ -214,7 +213,11 @@ pub(crate) fn scan(
         rows.push(row);
     }
     check()?;
-    let (header, omitted) = attachments::preview_header(script);
+    let preview_omitted = match vsf_application::ass_preview::document(doc, script) {
+        Ok(track) => track.is_some_and(|track| track.fonts_omitted),
+        Err(vsf_application::ass_preview::PacketError::Limit) => true,
+        Err(error) => return Err(error.to_string()),
+    };
     Ok(FontAudit {
         rows,
         incomplete,
@@ -223,7 +226,7 @@ pub(crate) fn scan(
             .into_iter()
             .map(|id| id.0.to_string())
             .collect(),
-        preview_omitted: omitted || header.len() > attachments::PREVIEW_HEADER_LIMIT,
+        preview_omitted,
         video_checked: video.is_some(),
     })
 }

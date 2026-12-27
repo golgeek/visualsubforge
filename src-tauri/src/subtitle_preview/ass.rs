@@ -4,12 +4,16 @@
 //! memory stream copies the bytes and owns their lifetime with the subtitle track.
 use subtitle_core::Document;
 
-const MAX_BYTES: usize = 4 * 1024 * 1024;
+use vsf_application::ass_preview;
+
+#[cfg(test)]
+use ass_preview::MAX_BYTES;
 // SRT has no style sheet or script resolution. These are explicit preview defaults,
 // matching the conventional 384x288 ASS canvas. Inline overrides take precedence.
 const HEADER: &str = "[Script Info]\nScriptType: v4.00+\nPlayResX: 384\nPlayResY: 288\nWrapStyle: 0\nScaledBorderAndShadow: yes\nYCbCr Matrix: None\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,sans-serif,20,&H00FFFFFF,&H0000FFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,1,0,2,10,10,10,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
 
 pub(super) use vsf_application::subtitle_text::has_markup;
+#[cfg(test)]
 use vsf_application::subtitle_text::srt_to_ass as preview_text;
 
 /// The bounded source URL is the only object handed to the existing command
@@ -21,119 +25,27 @@ pub(super) fn serialize(document: &Document) -> Result<Option<String>, String> {
     } else {
         HEADER.to_owned()
     };
-    packets(document, &header, "S_TEXT/ASS", |index, cue| {
-        Ok(format!(
-            "{index},0,Default,,0,0,0,,{}",
-            preview_text(cue.text())
-        ))
-    })
+    ass_preview::styled_srt(document, &header)
+        .map(|bytes| bytes.map(hex_url))
+        .map_err(|error| error.to_string())
 }
 
 pub(super) fn serialize_document(
     document: &Document,
     source: &subtitle_formats::ass::Source,
 ) -> Result<Option<super::Source>, String> {
-    let (header, fonts_omitted) = vsf_application::authoring::attachments::preview_header(source);
-    let ssa = source.variant() == subtitle_formats::ass::Variant::Ssa;
-    packets(
-        document,
-        &header,
-        if ssa { "S_TEXT/SSA" } else { "S_TEXT/ASS" },
-        |index, cue| {
-            let metadata = cue
-                .metadata()
-                .ok_or("ASS/SSA preview requires event metadata")?;
-            let get = |name, fallback| metadata.get(name).map(str::trim).unwrap_or(fallback);
-            Ok(format!(
-                "{index},{},{},{},{},{},{},{},{}",
-                if ssa { "" } else { get("Layer", "0") },
-                get("Style", "Default"),
-                get("Name", ""),
-                get("MarginL", "0"),
-                get("MarginR", "0"),
-                get("MarginV", "0"),
-                get("Effect", ""),
-                cue.text()
-            ))
-        },
-    )
-    .map(|url| {
-        url.map(|url| super::Source {
-            url,
-            styled: true,
-            fonts_omitted,
+    ass_preview::document(document, source)
+        .map(|track| {
+            track.map(|track| super::Source {
+                url: hex_url(track.bytes),
+                styled: true,
+                fonts_omitted: track.fonts_omitted,
+            })
         })
-    })
+        .map_err(|error| error.to_string())
 }
 
-fn packets(
-    document: &Document,
-    header: &str,
-    codec: &str,
-    packet: impl Fn(usize, &subtitle_core::Cue) -> Result<String, String>,
-) -> Result<Option<String>, String> {
-    if header.len() > vsf_application::authoring::attachments::PREVIEW_HEADER_LIMIT {
-        return Err(limit());
-    }
-    let mut cues: Vec<_> = document
-        .cues()
-        .iter()
-        .enumerate()
-        .filter(|(_, cue)| !cue.text().trim().is_empty())
-        .collect();
-    if cues.is_empty() {
-        return Ok(None);
-    }
-    if cues.iter().map(|(_, cue)| cue.text().len()).sum::<usize>() > MAX_BYTES / 2 {
-        return Err(limit());
-    }
-    cues.sort_by_key(|(index, cue)| (cue.start().get(), *index));
-    let mut ebml = Vec::new();
-    for (id, value) in [(0x4286, 1), (0x42f7, 1), (0x42f2, 4), (0x42f3, 8)] {
-        uint(id, value, &mut ebml);
-    }
-    element(0x4282, b"matroska", &mut ebml);
-    uint(0x4287, 4, &mut ebml);
-    uint(0x4285, 2, &mut ebml);
-    let mut output = Vec::new();
-    element(0x1a45dfa3, &ebml, &mut output);
-
-    let mut segment = Vec::new();
-    let mut info = Vec::new();
-    uint(0x2ad7b1, 1_000_000, &mut info); // one timestamp tick = one millisecond
-    element(0x4d80, b"VisualSubForge", &mut info);
-    element(0x5741, b"VisualSubForge", &mut info);
-    let duration = cues.iter().map(|(_, c)| c.end().get()).max().unwrap_or(0) as f64;
-    element(0x4489, &duration.to_be_bytes(), &mut info);
-    element(0x1549a966, &info, &mut segment);
-
-    let mut track = Vec::new();
-    for (id, value) in [(0xd7, 1), (0x73c5, 1), (0x83, 17), (0x9c, 0)] {
-        uint(id, value, &mut track);
-    }
-    element(0x86, codec.as_bytes(), &mut track);
-    element(0x63a2, header.as_bytes(), &mut track);
-    let mut tracks = Vec::new();
-    element(0xae, &track, &mut tracks);
-    element(0x1654ae6b, &tracks, &mut segment);
-
-    for (index, cue) in cues {
-        let mut block = vec![0x81, 0, 0, 0]; // track 1, relative timestamp 0, no lacing
-        block.extend_from_slice(packet(index, cue)?.as_bytes());
-        let mut group = Vec::new();
-        element(0xa1, &block, &mut group);
-        uint(0x9b, cue.end().get() - cue.start().get(), &mut group);
-        let mut cluster = Vec::new();
-        uint(0xe7, cue.start().get(), &mut cluster);
-        element(0xa0, &group, &mut cluster);
-        element(0x1f43b675, &cluster, &mut segment);
-        // Account for the hex expansion and small EBML/segment wrappers before
-        // constructing the URL. Input and intermediate allocations are bounded.
-        if segment.len() * 2 + 256 > MAX_BYTES {
-            return Err(limit());
-        }
-    }
-    element(0x18538067, &segment, &mut output);
+fn hex_url(output: Vec<u8>) -> String {
     let mut url = String::with_capacity(6 + output.len() * 2);
     url.push_str("hex://");
     const HEX: &[u8] = b"0123456789abcdef";
@@ -141,35 +53,7 @@ fn packets(
         url.push(HEX[(byte >> 4) as usize] as char);
         url.push(HEX[(byte & 15) as usize] as char);
     }
-    Ok(Some(url))
-}
-
-fn limit() -> String {
-    "Document exceeds the 4 MiB native preview transport limit; editing and saving remain available"
-        .into()
-}
-
-// This is a writer for one fixed internal Matroska shape, not a general muxer.
-// IDs are the official Matroska element IDs; sizes exclude the reserved all-ones
-// value. Inputs are bounded above, so every size fits in at most four bytes.
-fn element(id: u32, body: &[u8], out: &mut Vec<u8>) {
-    let id = id.to_be_bytes();
-    out.extend_from_slice(&id[id.iter().position(|&b| b != 0).unwrap_or(3)..]);
-    let mut width = 1;
-    while body.len() as u64 >= (1u64 << (7 * width)) - 1 {
-        width += 1;
-    }
-    let size = ((body.len() as u64) | (1u64 << (7 * width))).to_be_bytes();
-    out.extend_from_slice(&size[8 - width..]);
-    out.extend_from_slice(body);
-}
-fn uint(id: u32, value: u64, out: &mut Vec<u8>) {
-    let bytes = value.to_be_bytes();
-    element(
-        id,
-        &bytes[bytes.iter().position(|&b| b != 0).unwrap_or(7)..],
-        out,
-    );
+    url
 }
 
 #[cfg(test)]

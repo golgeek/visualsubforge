@@ -585,6 +585,7 @@ async function preview() {
   subtitles.text = 'Brouillon';
   const media = new MediaSession(console.error, async () => ({
     ...emptyStatus,
+    previewFontsOmitted: new URLSearchParams(location.search).has('omitted'),
     subtitleFontDiagnostics: ['<b>Fixture.ttf</b>', 'Missing glyph U+3001'],
   }));
   await media.poll();

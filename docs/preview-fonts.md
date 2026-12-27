@@ -17,11 +17,13 @@ none. Verify licensing before including fonts in a release.
 Task 018 is complete within the Mac runtime scope below. Accepted subtitle text,
 style declarations, save bytes and history are unchanged by font selection.
 
-When embedded fonts push the ASS/SSA preview header over 2 MiB (roughly
-1.5 MiB of decoded fonts), VSF tries the same preview without its Fonts
-section. Subtitle font notices explains that installed fonts are being used.
-Saving or exporting the subtitle file retains its embedded fonts. The normal
-transport limit still applies to the remaining headers and cue packets.
+If an ASS/SSA preview exceeds the 4 MiB transport limit, VSF tries once
+without its Fonts section when that makes the track smaller. The limit
+includes the encoded header, cues, container overhead and URL encoding.
+Open **Subtitle font notices** to see when playback uses installed fonts
+instead. If the smaller track still exceeds the limit, the preview remains
+unavailable. You can still edit, save and export. Saving in the original
+format and supported ASS/SSA exports retain the embedded fonts.
 
 Font attachment extraction reads the Matroska attachment header using a zero-duration stream copy. It supports audio-only and subtitle-only containers under the same ten-second timeout as video containers.
 

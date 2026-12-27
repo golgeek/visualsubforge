@@ -583,3 +583,65 @@ fn font_addition_and_replacement_at_the_inventory_limit_report_the_verified_font
         original
     );
 }
+
+#[test]
+fn full_preview_budget_includes_cues_and_preserves_fonts_on_save_and_export() {
+    use vsf_application::{
+        ass_preview::{self, MAX_BYTES, PacketError},
+        conversion::{self, ConversionFormat, ConversionOptions, ConversionPrecision},
+    };
+
+    let font = large_font(1400 * 1024);
+    let input = ASS.replace("Red title", &"A".repeat(300_000));
+    let parsed = subtitle_formats::parse(&input, None).unwrap();
+    let proposal = attachments::propose(
+        &parsed.document,
+        &parsed.source,
+        put(None, "test.ttf", &font),
+        || Ok(()),
+    )
+    .unwrap();
+    assert!(proposal.summary.preview_fonts_omitted);
+    let script = proposal.source().ass().unwrap();
+    assert!(script.preview_header().len() < MAX_BYTES / 2);
+    let track = ass_preview::document(proposal.document(), script)
+        .unwrap()
+        .unwrap();
+    assert!(track.fonts_omitted);
+    assert!(track.bytes.len() * 2 + 6 <= MAX_BYTES);
+    assert!(!track.bytes.windows(7).any(|w| w == b"[Fonts]"));
+    assert!(track.bytes.windows(6).any(|w| w == b"AAAAAA"));
+    let normal = ass_preview::document(
+        &subtitle_formats::parse(ASS, None).unwrap().document,
+        script,
+    )
+    .unwrap()
+    .unwrap();
+    assert!(!normal.fonts_omitted);
+    assert!(normal.bytes.windows(7).any(|w| w == b"[Fonts]"));
+
+    let saved = proposal.source().serialize(proposal.document()).unwrap();
+    let export = conversion::propose(
+        proposal.document(),
+        proposal.source(),
+        ConversionOptions {
+            target: ConversionFormat::Ssa,
+            precision: ConversionPrecision::Exact,
+        },
+        || Ok(()),
+    )
+    .unwrap();
+    for text in [&saved, export.output().unwrap()] {
+        let parsed = subtitle_formats::parse(text, None).unwrap();
+        let script = parsed.source.ass().unwrap();
+        let id = script.attachments(1).entries[0].id;
+        assert_eq!(fonts::decode(script, id, || Ok(())).unwrap(), font);
+    }
+
+    let oversized = ASS.replace("Red title", &"A".repeat(MAX_BYTES / 2));
+    let parsed = subtitle_formats::parse(&oversized, None).unwrap();
+    assert_eq!(
+        ass_preview::document(&parsed.document, script).unwrap_err(),
+        PacketError::Limit
+    );
+}

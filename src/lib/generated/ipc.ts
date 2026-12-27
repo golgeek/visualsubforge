@@ -5855,6 +5855,7 @@ export type visualsubforge_media_Status_Deserialize = {
   openReason: visualsubforge_media_OpenReason | null;
   subtitlePreviewError: string | null;
   subtitleFontDiagnostics?: string[];
+  previewFontsOmitted?: boolean;
   previewDocumentGeneration?: number | null;
   previewDocumentRevision?: number | null;
 };
@@ -5893,6 +5894,7 @@ export type visualsubforge_media_Status_Serialize = {
   openReason?: visualsubforge_media_OpenReason | null;
   subtitlePreviewError: string | null;
   subtitleFontDiagnostics: string[];
+  previewFontsOmitted: boolean;
   previewDocumentGeneration: number | null;
   previewDocumentRevision: number | null;
 };

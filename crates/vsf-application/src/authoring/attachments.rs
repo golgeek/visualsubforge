@@ -9,20 +9,6 @@ use subtitle_formats::{Source, ass::AttachmentKind};
 
 const MAX_ATTACHMENTS: usize = 200;
 
-pub const PREVIEW_HEADER_LIMIT: usize = 2 * 1024 * 1024;
-
-/// Share the exact encoded-header decision between the proposal and the renderer.
-pub fn preview_header(script: &subtitle_formats::ass::Source) -> (String, bool) {
-    let header = script.preview_header();
-    if header.len() > PREVIEW_HEADER_LIMIT {
-        let without_fonts = script.preview_header_without_fonts();
-        if without_fonts.len() <= PREVIEW_HEADER_LIMIT {
-            return (without_fonts, true);
-        }
-    }
-    (header, false)
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -325,7 +311,14 @@ pub fn propose_detailed(
             )
         }
     };
-    let (_, preview_fonts_omitted) = preview_header(&next);
+    checkpoint()?;
+    let (preview_size_exceeded, preview_fonts_omitted) =
+        match crate::ass_preview::document(document, &next) {
+            Ok(Some(track)) => (track.fonts_omitted, track.fonts_omitted),
+            Ok(None) => (false, false),
+            Err(crate::ass_preview::PacketError::Limit) => (true, false),
+            Err(error) => return Err(error.to_string().into()),
+        };
     let next = Source::Ass(next);
     crate::subtitle_file::validate_document(document, &next)?;
     let after = if let Some((name, hash)) = expected_font {
@@ -359,7 +352,7 @@ pub fn propose_detailed(
             before,
             after,
             document_bytes: number(length)?,
-            preview_size_exceeded: length > 4 * 1024 * 1024,
+            preview_size_exceeded,
             preview_fonts_omitted,
         },
     })

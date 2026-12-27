@@ -4,18 +4,23 @@
   let { media }: { media: MediaSession } = $props();
   const t = $derived(interfaceText().getFixedT(null, 'fonts'));
   const status = $derived(media.status);
+  const notices = $derived(
+    status.previewFontsOmitted
+      ? [t('playingWithoutFonts'), ...status.subtitleFontDiagnostics]
+      : status.subtitleFontDiagnostics,
+  );
 </script>
 
-{#if status.subtitleFontDiagnostics.length > 0}
+{#if notices.length > 0}
   <details class="shortcut-help" aria-label={t('notices')}>
     <summary
       >{t('noticeCount', {
-        count: status.subtitleFontDiagnostics.length,
+        count: notices.length,
       })}</summary
     >
     <p>{t('explanation')}</p>
     <ul>
-      {#each status.subtitleFontDiagnostics as message, index (index)}<li>
+      {#each notices as message, index (index)}<li>
           {message}
         </li>{/each}
     </ul>

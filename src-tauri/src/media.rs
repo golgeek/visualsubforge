@@ -221,6 +221,8 @@ pub struct Status {
     pub subtitle_preview_error: Option<String>,
     #[serde(default)]
     pub subtitle_font_diagnostics: Vec<String>,
+    #[serde(default)]
+    pub preview_fonts_omitted: bool,
     #[serde(default, with = "crate::ipc_number::optional")]
     #[specta(type = Option<crate::ipc_number::SafeU64>)]
     pub preview_document_generation: Option<u64>,
@@ -790,9 +792,7 @@ impl Media {
                         preview.reconcile(player, &documents);
                         status.subtitle_preview_error = preview.error.clone();
                         status.subtitle_font_diagnostics = player.font_diagnostics();
-                        if let Some(notice) = preview.font_notice {
-                            status.subtitle_font_diagnostics.insert(0, notice.into());
-                        }
+                        status.preview_fonts_omitted = preview.fonts_omitted;
                         let revision = preview.revision().filter(|_| preview.error.is_none());
                         status.preview_document_generation = revision.map(|r| r.0);
                         status.preview_document_revision = revision.map(|r| r.1);
