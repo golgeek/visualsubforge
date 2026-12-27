@@ -36,7 +36,7 @@ fn quote_fixture(count: usize) -> String {
         };
         srt.push_str(&format!(
             "{index}\n{} --> {}\n{text}\n\n",
-            timestamp(3 * index - 2),
+            timestamp(3 * index - 1),
             timestamp(3 * index)
         ));
     }
@@ -132,7 +132,7 @@ fn opposing_rule_is_detected_even_when_the_initial_document_passes_it() {
         let mut ready = prepare(&file, 2);
         assert!(ready.failures.is_empty());
         assert_eq!(ready.groups.len(), 2);
-        let parsed = subtitle_formats::parse("1\n00:00:01,000 --> 00:00:03,000\n“Ready?”\n\n2\n00:00:01,000 --> 00:00:03,000\n“Go”\n",None).unwrap();
+        let parsed = subtitle_formats::parse(&quote_fixture(2), None).unwrap();
         let mut plan = vsf_application::quality::issue_plan::prepare(
             parsed.document,
             (&Profile::default()).into(),
@@ -477,11 +477,7 @@ fn excluding_a_checker_on_the_next_cue_invalidates_a_dependent_claim() {
     fs::write(&file, json!([first, second]).to_string()).unwrap();
     let ready = prepare(&file, 2);
     assert!(ready.failures.is_empty());
-    let parsed = subtitle_formats::parse(
-        "1\n00:00:01,000 --> 00:00:03,000\n“Ready?”\n\n2\n00:00:01,000 --> 00:00:03,000\n“Go”\n",
-        None,
-    )
-    .unwrap();
+    let parsed = subtitle_formats::parse(&quote_fixture(2), None).unwrap();
     let plan = issue_plan::prepare(
         parsed.document,
         (&Profile::default()).into(),
