@@ -82,12 +82,14 @@ export async function nativeMenus(
       .map(({ id }) => id),
   ];
   const edit = ['editCut', 'editCopy', 'editPaste', 'editSelectAll'];
+  // GTK converts the displayed literal & back to muda's && when reading
+  // labels. Windows also keeps the escape. AppKit returns the display title.
+  const displayTitle = (text) =>
+    platform === 'darwin' ? text : text.replaceAll('&&', '&');
   const roleTitles = (parent) =>
     roles
       .filter((item) => item.parent === parent)
-      .map(({ text }) =>
-        platform === 'win32' ? text.replaceAll('&&', '&') : text,
-      );
+      .map(({ text }) => displayTitle(text));
   if (platform === 'linux') expected.push(...edit);
   else
     assert.deepEqual(
@@ -108,10 +110,8 @@ export async function nativeMenus(
   for (const id of expected) {
     const item = byId.get(id);
     assert.ok(item, 'missing native menu item ' + id);
-    // Windows keeps escaped mnemonics. The app can append a keyboard
-    // hint or the reason why splitting a cue is unavailable.
-    const title =
-      platform === 'win32' ? item.text.replaceAll('&&', '&') : item.text;
+    // Some commands append a keyboard hint or a reason for unavailability.
+    const title = displayTitle(item.text);
     const label = labels[id];
     assert.ok(
       title === label ||

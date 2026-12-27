@@ -196,10 +196,13 @@ test('keyboard inspection, Skip and Apply & next preserve unresolved findings', 
     'indeterminate',
     true,
   );
-  await rows
-    .nth(1)
-    .getByRole('button', { name: 'Apply & next' })
-    .press('Enter');
+  // Skip navigates to another cue. Keyboard press does not wait for the
+  // control to become enabled after the accepted cue selection refreshes.
+  const applyNext = rows.nth(1).getByRole('button', { name: 'Apply & next' });
+  await expect(applyNext).toBeEnabled();
+  await applyNext.focus();
+  await expect(applyNext).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(page.locator('#test')).toHaveAttribute('data-accepted', 'line');
   await expect(rows).toHaveCount(5);
   await expect(rows.nth(1).locator('.primary')).toBeFocused();

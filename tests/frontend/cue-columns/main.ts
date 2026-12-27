@@ -57,8 +57,8 @@ function passed(message: string) {
   li.textContent = `PASS: ${message}`;
   output.append(li);
 }
-function button(label: string) {
-  return [...host.querySelectorAll('button')].find(
+function button(label: string, scope: ParentNode = host) {
+  return [...scope.querySelectorAll('button')].find(
     (b) =>
       b.getAttribute('aria-label') === label || b.textContent?.trim() === label,
   );
@@ -255,7 +255,10 @@ async function choose(label: string) {
   await until(
     () => !!host.querySelector('dialog[aria-label="Workspace layout"][open]'),
   );
-  button(label)!.click();
+  button(
+    label,
+    host.querySelector('dialog[aria-label="Workspace layout"][open]')!,
+  )!.click();
   await until(
     () =>
       !host.querySelector('dialog[open]') &&
