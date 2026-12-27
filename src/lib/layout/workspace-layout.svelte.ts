@@ -24,6 +24,7 @@ import type { WorkspacePreferences } from '../settings/workspace-preferences.sve
 import type { DocumentSession } from '../document/document-session.svelte';
 
 type Layout = Preferences['layout'];
+const presets = Object.keys(layoutPresets) as LayoutPreset[];
 interface Effects extends HideVideoEffects {
   preset: (preset: LayoutPreset) => void;
   error: (error: unknown) => void;
@@ -68,7 +69,12 @@ export class WorkspaceLayout {
     return this.project;
   }
   get projectSnapshot(): Layout | null {
-    return this.project ? structuredClone($state.snapshot(this.current)) : null;
+    if (!this.project) return null;
+    // Older project readers reject unknown PaneSizes fields. The preset
+    // divider is personal. Custom rows already have a portable split field.
+    const layout = structuredClone($state.snapshot(this.current));
+    for (const preset of presets) delete layout[preset].cuesPct;
+    return layout;
   }
   get arrangement(): Arrangement {
     const visible = this.effects.visiblePanels?.() ?? {
@@ -154,9 +160,13 @@ export class WorkspaceLayout {
     await this.change(() => {
       check();
       this.project = !!value;
-      this.current = structuredClone(
+      const restored = structuredClone(
         value ? $state.snapshot(value) : this.userLayout,
       );
+      if (value)
+        for (const preset of presets)
+          restored[preset].cuesPct = this.userLayout[preset].cuesPct ?? null;
+      this.current = restored;
       this.publishVisibility();
     }, false);
   }
@@ -269,6 +279,8 @@ export class WorkspaceLayout {
         ...structuredClone(this.description.defaults),
         columns: this.current[this.preset].columns,
       };
+      if (this.project && this.userLayout[this.preset].cuesPct != null)
+        this.savePresetSplit();
     }).catch(() => {});
   }
   get cuesPct() {
@@ -305,9 +317,20 @@ export class WorkspaceLayout {
         : reviewSplit(divider.width, value, divider.reversed).value;
     // This divider never moves video or changes row heights.
     const row = this.custom?.rows.find(reviewPair);
-    if (row) row.split = pct;
-    else this.current[this.preset].cuesPct = pct === 58 ? null : pct;
-    this.scheduleSave();
+    if (row) {
+      row.split = pct;
+      this.scheduleSave();
+    } else {
+      this.current[this.preset].cuesPct = pct === 58 ? null : pct;
+      this.savePresetSplit();
+    }
+  }
+  private savePresetSplit() {
+    // A project can override the active layout, columns and row heights.
+    // Never copy those into personal preferences when saving this divider.
+    const preset = this.preset;
+    this.userLayout[preset].cuesPct = this.current[preset].cuesPct ?? null;
+    this.queuePersonalSave();
   }
   resizeWaveform(value: number) {
     void this.change(() => {
@@ -399,6 +422,9 @@ export class WorkspaceLayout {
   private scheduleSave() {
     if (this.project) return;
     this.userLayout = structuredClone($state.snapshot(this.current));
+    this.queuePersonalSave();
+  }
+  private queuePersonalSave() {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = null;

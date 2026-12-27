@@ -1,3 +1,8 @@
+import { defaultLayout } from '../../../src/lib/layout/layout-presets';
+import {
+  presetArrangement,
+  reviewPair,
+} from '../../../src/lib/layout/arrangement';
 import { WorkspaceLayout } from '../../../src/lib/layout/workspace-layout.svelte';
 import { WorkspacePreferences } from '../../../src/lib/settings/workspace-preferences.svelte';
 import type { Preferences } from '../../../src/lib/client';
@@ -69,6 +74,7 @@ export async function layoutCases(passed: (message: string) => void) {
   } finally {
     owner.dispose();
   }
+  const savedLayouts: Layout[] = [];
   const heights = new WorkspaceLayout(
     new WorkspacePreferences(),
     { cue: undefined },
@@ -81,7 +87,9 @@ export async function layoutCases(passed: (message: string) => void) {
         throw error;
       },
     },
-    async () => {},
+    async (layout) => {
+      savedLayouts.push(layout);
+    },
   );
   try {
     heights.resizePreview(30);
@@ -110,6 +118,66 @@ export async function layoutCases(passed: (message: string) => void) {
     );
     passed(
       'Preset changes inherit preview height and preserve explicit per-preset resizing',
+    );
+    heights.workspaceHeight = 940;
+    heights.viewportHeight = 1000;
+    // The beta.1 project reader rejects any new preset field, even one
+    // belonging to a preset that is not active in the saved project.
+    await heights.select('bigPicture');
+    heights.resizeReview(61);
+    await heights.select('review');
+    heights.resizeReview(54);
+    await until(() => savedLayouts.at(-1)?.review.cuesPct === 54);
+    const personal = structuredClone(savedLayouts.at(-1)!);
+    await heights.rememberForProject(true);
+    assert(
+      personal.review.cuesPct === 54 &&
+        personal.bigPicture.cuesPct === 61 &&
+        !JSON.stringify(heights.projectSnapshot).includes('"cuesPct"'),
+      'Remembering layout introduced a personal field into the project',
+    );
+    const remembered = defaultLayout();
+    remembered.active = 'bigPicture';
+    remembered.bigPicture.wavePct = 42;
+    remembered.bigPicture.columns.density = 'comfortable';
+    await heights.restoreProject(remembered);
+    assert(
+      heights.cuesPct === 61,
+      'Project restore lost the personal preset split',
+    );
+    heights.resizeReview(48);
+    await until(() => savedLayouts.at(-1)?.bigPicture.cuesPct === 48);
+    personal.bigPicture.cuesPct = 48;
+    assert(
+      JSON.stringify(savedLayouts.at(-1)) === JSON.stringify(personal) &&
+        JSON.stringify(heights.projectSnapshot) === JSON.stringify(remembered),
+      'A project resize changed the project or overwrote personal preferences',
+    );
+    await heights.reset();
+    await until(() => savedLayouts.at(-1)?.bigPicture.cuesPct === null);
+    personal.bigPicture.cuesPct = null;
+    assert(
+      heights.cuesPct === 58 &&
+        JSON.stringify(savedLayouts.at(-1)) === JSON.stringify(personal),
+      'Reset must clear only this preset divider in personal preferences',
+    );
+    const count = savedLayouts.length;
+    await heights.arrange(presetArrangement('review', 65, true, false));
+    heights.resizeReview(60);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert(
+      heights.projectSnapshot?.custom?.rows.find(reviewPair)?.split === 60 &&
+        !JSON.stringify(heights.projectSnapshot).includes('"cuesPct"') &&
+        savedLayouts.length === count,
+      'Custom project rows should keep their original portable split field',
+    );
+    await heights.restoreProject(null);
+    assert(
+      heights.preset === 'review' && heights.cuesPct === 54 && !heights.custom,
+      'The project replaced the personal layout or another preset split',
+    );
+    passed(
+      'preset dividers stay personal and custom project rows remain portable',
     );
   } finally {
     heights.dispose();
