@@ -314,7 +314,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             nextCue: '2',
           };
         }
+        case 'cue_group_actions':
+          host.dataset.groupIds = args.ids.join(',');
+          return { mergeRun: null, mergeAsDialog: null, deleteMany: null };
         case 'document_action':
+          if (args.action?.kind === 'assignGroups')
+            host.dataset.assigned = 'true';
           if (args.action?.kind === 'edit') {
             host.dataset.edits = String(Number(host.dataset.edits ?? 0) + 1);
             throw {

@@ -116,6 +116,11 @@
     if (batch) batch.page = 0;
   }
   const selectedFixes = $derived(batch?.selectedIds ?? []);
+  const proposalError = $derived(
+    batch?.plan.error ||
+      (selectedFixes.length ? batch?.plan.validationError : ''),
+  );
+  let proposalWarning: HTMLDivElement | undefined = $state();
   const eligible = $derived([...(projection?.eligible.values() ?? [])]);
   const eligibleCount = $derived(
     eligible.filter((p) => batch?.selected.has(p.id)).length,
@@ -565,11 +570,6 @@
           role="alert"
           title={detail ? error + ' · ' + detail : error}>{error}</span
         >
-      {:else if compact && batch?.plan.error}<span
-          role="alert"
-          title={batch.plan.error + ' · ' + batch.plan.detail}
-          >{t('verify')}</span
-        >
       {:else}<span role="status"
           >{!documentLoaded
             ? t('open')
@@ -583,6 +583,20 @@
         >
       {/if}
     </div>
+    {#if compact && proposalError && !toolsOpen}
+      <div role="alert" class="compact-error">
+        <button
+          class="warn"
+          title={proposalError + ' · ' + t('verify')}
+          aria-label={proposalError + ' · ' + t('verify')}
+          onclick={async () => {
+            toolsOpen = true;
+            await tick();
+            proposalWarning?.focus();
+          }}>⚠</button
+        >
+      </div>
+    {/if}
     {#if compact}
       <button
         class="filters-toggle"
@@ -839,9 +853,14 @@
           }}>{t(batch.show ? 'hide' : 'show')}</button
         >
       </div>
-      {#if (!compact && batch.plan.error) || (selectedFixes.length && batch.plan.validationError)}
-        <div role="alert" title={batch.plan.detail}>
-          {batch.plan.error || batch.plan.validationError}
+      {#if proposalError}
+        <div
+          role="alert"
+          tabindex="-1"
+          bind:this={proposalWarning}
+          title={batch.plan.detail}
+        >
+          {proposalError}
           {t('verify')}
         </div>
       {/if}
@@ -1529,8 +1548,11 @@
   .compact .primary-actions select {
     min-width: min(100%, 9em);
   }
-  .compact .tools.collapsed [role='alert'] {
-    flex-basis: 100%;
+  .tools.collapsed [role='alert'] {
+    display: none;
+  }
+  .compact-error button {
+    font-size: inherit;
   }
   .finding .primary {
     font-weight: 600;

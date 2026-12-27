@@ -75,8 +75,21 @@ test('selection excludes linked writes and stale acceptance is not replayed', as
   await expect(dock).toContainText('A linked change falls outside this scope');
   await expect(dock.locator('.apply-all')).toBeDisabled();
   await dock.getByLabel('Issues & Fixes scope').selectOption('all');
+  await dock.evaluate((el) =>
+    Object.assign(el.style, { width: '320px', height: '160px', flex: 'none' }),
+  );
   await dock.locator('.apply-all').click();
-  await expect(dock).toContainText('Check again to refresh suggestions');
+  const warning = dock.getByRole('button', {
+    name: /Check again to refresh suggestions/,
+  });
+  await expect(warning).toBeInViewport();
+  await expect(dock.getByRole('status')).toContainText('findings');
+  await warning.click();
+  const details = dock
+    .getByRole('alert')
+    .filter({ hasText: 'Check again to refresh suggestions' });
+  await expect(details).toBeFocused();
+  await expect(details).toBeInViewport();
   await expect(host).not.toHaveAttribute('data-commits', /.+/);
 });
 test('the French light dock keeps fields and actions readable at 320, 660 and 680 px', async ({
@@ -356,4 +369,95 @@ test('French proposal and manual details use actual edits without timing-only es
   await rows.last().locator('.primary').click();
   await expect(rows.last()).toContainText('Vérifiez aussi le sous-titre 8.');
   await expect(rows.last()).not.toContainText('Outdated timing estimate');
+});
+
+test('Timing groups targets an overlap or the explicit context selection and works with Review closed', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 970 });
+  // Exercise the app-rendered Timing menu in both browser engines.
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' }),
+  );
+  await page.goto('/tests/frontend/issue-batch/');
+  const host = page.locator('#test');
+  const dock = page.locator('.review-dock');
+  const dialog = page.getByRole('dialog', { name: 'Timing groups' });
+  const mode = dialog.getByLabel('Apply to');
+  const cue = dialog.getByRole('spinbutton', { name: 'Cue', exact: true });
+  const cancel = dialog.getByRole('button', { name: 'Cancel' });
+  const row = (id: number) => page.locator('[data-cue-id="' + id + '"]');
+  await expect(dock.locator('.apply-all')).toBeEnabled();
+  const before = await host.getAttribute('data-cues');
+  await dock.locator('.finding .primary').last().click();
+  await dock.getByRole('button', { name: /Intentional overlap/ }).click();
+  await expect(cue).toHaveValue('7');
+  await expect(mode).toHaveValue('cue');
+  await cancel.click();
+  await dock.getByRole('button', { name: 'Close review panel' }).click();
+  await expect(dock).not.toBeVisible();
+
+  await row(7).click();
+  await row(8).click({ modifiers: ['Shift'] });
+  await row(7).press('Shift+F10');
+  await page.getByRole('menuitem', { name: /Timing groups/ }).click();
+  await expect(host).toHaveAttribute('data-group-ids', '7,8');
+  await expect(mode).toHaveValue('selection');
+  await expect(mode.locator('option:checked')).toContainText('2');
+  await dialog.getByLabel('Lock timing').check();
+  await dialog.getByRole('button', { name: 'Assign', exact: true }).click();
+  await expect(
+    dialog.getByRole('button', { name: 'Apply groups' }),
+  ).toBeEnabled();
+  await cancel.click();
+  await expect(host).toHaveAttribute('data-cues', before!);
+
+  const menus = page.getByRole('navigation', { name: 'Application menus' });
+  await menus.getByRole('button', { name: 'Timing', exact: true }).click();
+  await page.locator('[data-action="timingGroups"]').click();
+  await expect(dialog.getByLabel('Lock timing')).not.toBeChecked();
+  await cancel.click();
+
+  await page.keyboard.press('Control+k');
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  const search = palette.getByLabel('Search actions or cues');
+  await search.fill('intentional overlap');
+  await expect(palette.locator('[aria-current=true]')).toHaveAttribute(
+    'data-action',
+    'timingGroups',
+  );
+  await search.press('Enter');
+  await expect(dialog.getByLabel('Lock timing')).not.toBeChecked();
+  await cancel.click();
+  await expect(dock).not.toBeVisible();
+  await expect(host).not.toHaveAttribute('data-assigned', 'true');
+});
+
+test('Skip excludes an inseparable checker fix after widening the cue scope', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 970 });
+  await page.goto('/tests/frontend/issue-batch/');
+  const dock = page.locator('.review-dock');
+  const scope = dock.getByLabel('Issues & Fixes scope');
+  const action = dock.locator('.apply-all');
+  await expect(action).toBeEnabled();
+  await page.locator('[data-cue-id="4"]').click();
+  await scope.selectOption('selected');
+  await expect(dock).toContainText('A linked change falls outside this scope');
+  await expect(action).toBeDisabled();
+  await dock.locator('.finding .primary').click();
+  await dock.getByRole('button', { name: 'Skip' }).click();
+  await scope.selectOption('all');
+  await expect(action).toHaveText('Apply All (3)');
+  const linked = dock
+    .locator('.finding')
+    .filter({ hasText: '2 linked changes' });
+  await expect(linked).toHaveCount(2);
+  await expect(linked.locator('input:checked')).toHaveCount(0);
+  await action.click();
+  await expect(page.locator('#test')).toHaveAttribute(
+    'data-accepted',
+    'shot,line,overlap',
+  );
 });

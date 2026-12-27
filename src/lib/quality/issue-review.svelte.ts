@@ -186,7 +186,9 @@ export class IssueReview {
       items.length === projection.eligible.size &&
       items.every((p) => projection.eligible.has(p.id));
     for (const p of items) {
-      if (!projection.visible.has(p.id)) continue;
+      // A visible finding can describe a linked edit outside the current
+      // scope. Skip still excludes that exact edit if the scope widens.
+      if (checked && !projection.visible.has(p.id)) continue;
       if (!checked) {
         excluded.add(exclusionKey(p));
         opted.delete(p.id);
