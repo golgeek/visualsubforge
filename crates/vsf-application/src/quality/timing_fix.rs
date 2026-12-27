@@ -3,6 +3,7 @@
 mod dependencies;
 mod effects;
 mod fit_end;
+pub mod issue_plan;
 mod manual;
 mod precision;
 pub mod review;

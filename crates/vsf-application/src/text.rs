@@ -653,3 +653,70 @@ fn same_markup(before: &str, after: &str, format: subtitle_formats::Format) -> b
 
 #[cfg(test)]
 mod tests;
+
+/// Apply only checker-supplied, unambiguous source ranges, right to left so
+/// offsets remain those of the accepted cue. Reuse the manual preview guards.
+pub(crate) fn issue_text(
+    cue: &Cue,
+    context: quality::Evaluation<'_>,
+    findings: &[(usize, &quality::Finding)],
+    checkpoint: &mut impl FnMut() -> Result<()>,
+) -> Result<Option<(String, Vec<usize>)>> {
+    use quality::Rule;
+    if cue.text().len() > MAX_CUE_BYTES
+        || cue
+            .metadata()
+            .and_then(|m| m.get("Effect"))
+            .is_some_and(|e| !e.trim().is_empty())
+    {
+        return Ok(None);
+    }
+    let mut text = cue.text().to_owned();
+    let mut ids = Vec::new();
+    let mut ranges: Vec<_> = findings
+        .iter()
+        .filter_map(|(id, f)| {
+            let detail = f.language.as_ref()?;
+            if detail.manual_reason.is_some() || f.rule == Rule::Spelling {
+                return None;
+            }
+            Some((*id, detail, detail.replacement.as_deref()?))
+        })
+        .collect();
+    ranges.sort_by_key(|(_, d, _)| std::cmp::Reverse(d.start));
+    let mut edge = u32::MAX;
+    for (id, d, replacement) in ranges.into_iter().take(200) {
+        checkpoint()?;
+        if d.end > edge {
+            continue;
+        }
+        let p = Projection::for_format(&text, context.format);
+        if let Ok(Row {
+            after: Some(next), ..
+        }) = correction_row(0, &text, &p, d.start, d.end, &d.word, replacement)
+        {
+            edge = d.start;
+            text = next;
+            ids.push(id);
+        }
+    }
+    let lines = findings
+        .iter()
+        .filter(|(_, f)| matches!(f.rule, Rule::LineLength | Rule::LineCount))
+        .map(|(id, _)| *id)
+        .collect::<Vec<_>>();
+    if !lines.is_empty() {
+        let mut p = Projection::for_format(&text, context.format);
+        if context.format == subtitle_formats::Format::WebVtt {
+            p.layout |= cue
+                .metadata()
+                .and_then(|m| m.get("Settings"))
+                .is_some_and(|s| !s.is_empty());
+        }
+        if let Some(next) = reflow::row(0, &text, &p, context.profile, false).after {
+            text = next;
+            ids.extend(lines);
+        }
+    }
+    Ok((text != cue.text() && !ids.is_empty()).then_some((text, ids)))
+}
