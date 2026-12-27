@@ -944,6 +944,13 @@ Eight
         (d) => !d.canRedo && d.canUndo,
       );
       assert.deepEqual(redone.cues, accepted.cues);
+      await ready();
+      await menu('save');
+      await documentIs('mixed batch saved', (d) => !d.dirty);
+      await ready();
+      const saved = await readFile(file, 'utf8');
+      for (const cue of accepted.cues)
+        assert.ok(saved.replaceAll('\r\n', '\n').includes(cue.text));
       report.controls.push({
         name: 'Issues & Fixes mixed batch',
         findings: 6,
