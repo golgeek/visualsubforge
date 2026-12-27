@@ -18,7 +18,7 @@
         count: notices.length,
       })}</summary
     >
-    <p>{t('explanation')}</p>
+    {#if status.subtitleFontDiagnostics.length}<p>{t('explanation')}</p>{/if}
     <ul>
       {#each notices as message, index (index)}<li>
           {message}

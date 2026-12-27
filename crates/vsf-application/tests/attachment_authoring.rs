@@ -592,7 +592,14 @@ fn full_preview_budget_includes_cues_and_preserves_fonts_on_save_and_export() {
     };
 
     let font = large_font(1400 * 1024);
-    let input = ASS.replace("Red title", &"A".repeat(300_000));
+    // Exceed the preview budget in aggregate while keeping every event
+    // within the converter's independent 64 KiB per-cue limit.
+    let line = ASS
+        .lines()
+        .find(|line| line.ends_with("Red title"))
+        .unwrap();
+    let packet = line.replace("Red title", &"A".repeat(6000));
+    let input = ASS.replace(line, &format!("{packet}\n").repeat(50));
     let parsed = subtitle_formats::parse(&input, None).unwrap();
     let proposal = attachments::propose(
         &parsed.document,
@@ -631,6 +638,7 @@ fn full_preview_budget_includes_cues_and_preserves_fonts_on_save_and_export() {
         || Ok(()),
     )
     .unwrap();
+    assert!(!export.report().blocked(), "{:?}", export.report());
     for text in [&saved, export.output().unwrap()] {
         let parsed = subtitle_formats::parse(text, None).unwrap();
         let script = parsed.source.ass().unwrap();
