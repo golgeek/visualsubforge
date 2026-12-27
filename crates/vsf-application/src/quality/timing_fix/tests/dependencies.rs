@@ -318,3 +318,30 @@ fn a_forced_candidate_limit_explains_whole_file_withholding() {
             .any(|row| row.lead.starts_with("Depends on a change"))
     );
 }
+
+#[test]
+fn issue_plan_refuses_an_isolated_dependent_from_the_timing_corpus() {
+    let mut dependent = 0;
+    for case in [2499, 2821, 8513, 8914] {
+        let trial = trial_for_case(case);
+        let plan = issue_plan::prepare(
+            trial.document,
+            Evaluation::from(&trial.profile).with_format(trial.format),
+            &trial.scenes,
+            trial.request,
+            &[],
+            || Ok(()),
+        )
+        .unwrap();
+        for row in &plan.proposals {
+            if !row.depends_on.is_empty() {
+                dependent += 1;
+                assert!(
+                    plan.select(std::slice::from_ref(&row.id), || Ok(()))
+                        .is_err()
+                );
+            }
+        }
+    }
+    assert!(dependent > 0);
+}

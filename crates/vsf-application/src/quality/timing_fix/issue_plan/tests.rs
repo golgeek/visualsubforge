@@ -265,3 +265,46 @@ fn combined_reading_speed_can_invalidate_an_otherwise_safe_subset() {
     assert!(plan.select(&["g0".into()], || Ok(())).is_err());
     assert!(!ready(&plan).contains(&"g0".into()));
 }
+
+#[test]
+fn shot_boundary_and_partial_scene_evidence_in_a_mixed_file() {
+    let (mut profile, doc, group) = fixture();
+    profile.timing.scene_before_ms = 130;
+    profile.timing.scene_after_ms = 130;
+    let mut cues = doc.cues().to_vec();
+    cues[1] = cue(2, 3000, 4500, "Two");
+    let doc = Document::new(cues).unwrap();
+    let cuts = vec![Milliseconds::new(3000).unwrap()];
+    for scenes in [Scenes::Complete(cuts.clone()), Scenes::Provisional(cuts)] {
+        let plan = prepare(
+            doc.clone(),
+            (&profile).into(),
+            &scenes,
+            Request::default(),
+            std::slice::from_ref(&group),
+            || Ok(()),
+        )
+        .unwrap();
+        let mut ids = ready(&plan);
+        if matches!(scenes, Scenes::Provisional(_)) {
+            assert_eq!(ids.len(), 2);
+            ids.extend(
+                plan.proposals
+                    .iter()
+                    .filter(|p| p.reason == Reason::Provisional)
+                    .map(|p| p.id.clone()),
+            );
+        }
+        assert_eq!(ids.len(), 4);
+        let result = plan.select(&ids, || Ok(())).unwrap();
+        assert_eq!((result.before, result.after), (6, 1));
+        let mut editor = Editor::new(doc.clone());
+        editor.apply_edit(0, result.edit, |_| Ok(())).unwrap();
+        let fixed = editor.document().clone();
+        assert_eq!(fixed.cues()[1].start().get(), 3130);
+        assert!(editor.undo(1).unwrap());
+        assert_eq!(editor.document(), &doc);
+        assert!(editor.redo(2).unwrap());
+        assert_eq!(editor.document(), &fixed);
+    }
+}
