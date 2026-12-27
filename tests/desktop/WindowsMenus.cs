@@ -13,7 +13,7 @@ public static class WindowsMenus
     const int WM_SYSCOMMAND = 0x0112, SC_KEYMENU = 0xF100, WM_CANCELMODE = 0x001F;
     const int WM_KEYDOWN = 0x0100, VK_RIGHT = 0x27, VK_DOWN = 0x28;
     const int MN_GETHMENU = 0x01E1, SMTO_ABORTIFHUNG = 2;
-    static readonly string[] Names = { "File", "Edit", "Cue", "Playback", "Review", "View", "Help" };
+    static readonly string[] Names = { "File", "Edit", "Cue", "Playback", "Timing", "Review", "View", "Help" };
 
     [StructLayout(LayoutKind.Sequential)]
     struct Rect {

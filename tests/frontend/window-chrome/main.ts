@@ -193,7 +193,10 @@ async function run() {
   try {
     await tick();
     const menu = [...host.querySelectorAll('nav button')];
-    assert(menu.length === 7, 'All application groups available');
+    assert(
+      menu.length === 8 && menu[5]?.textContent?.trim() === 'Timing',
+      'All application groups including Timing available',
+    );
     (menu[0] as HTMLButtonElement).click();
     assert(selected === 'File', 'Top bar routes group');
     const move = host.querySelector<HTMLButtonElement>('[data-window-drag]')!;

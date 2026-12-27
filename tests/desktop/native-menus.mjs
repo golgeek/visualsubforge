@@ -68,6 +68,7 @@ export async function nativeMenus(
     'Edit',
     'Cue',
     'Playback',
+    'Timing',
     'Review',
     'View',
     'Help',
@@ -192,6 +193,6 @@ export async function nativeMenuImages(pid, evidence, record, language, width) {
     ...report,
     images,
     warning:
-      warning || (images.length === 7 ? null : 'Incomplete menu capture'),
+      warning || (images.length === 8 ? null : 'Incomplete menu capture'),
   });
 }

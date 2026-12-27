@@ -91,7 +91,7 @@ struct MacMenus {
             throw InspectionError("Missing menu titles")
         }
         let labels = try JSONDecoder().decode([String: String].self, from: Data(titles.utf8))
-        for key in ["File", "Edit", "Cue", "Playback", "Review", "View", "Help"] {
+        for key in ["File", "Edit", "Cue", "Playback", "Timing", "Review", "View", "Help"] {
             guard !app.isTerminated, let title = labels[key],
                   let heading = headings.first(where: {
                       attribute($0, kAXRoleAttribute) as? String == kAXMenuBarItemRole &&

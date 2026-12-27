@@ -79,6 +79,7 @@ export async function startChrome({
       'Cue',
       'View',
       'Playback',
+      'Timing',
       'Review',
       'Help',
     ]);
@@ -91,6 +92,7 @@ export async function startChrome({
       'Cue',
       'View',
       'Playback',
+      'Timing',
       'Review',
       'Help',
     ]);
