@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/station.yml'
       - 'tests/desktop/station.mjs'
+      - 'tests/desktop/station.test.mjs'
       - 'tests/desktop/native-audio.mjs'
       - 'tests/native/station/**'
       - 'tests/native/pulse-stream-capture.py'
@@ -42,6 +43,7 @@ jobs:
         with:
           cache-bin: false
           key: station-x11
+      - run: node --test tests/desktop/station.test.mjs
       - name: Generate the station and verify the independent signal and renderer
         run: |
           export VSF_RELEASE_FIXTURES="$PWD/test-results/station"

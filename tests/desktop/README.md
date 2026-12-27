@@ -761,7 +761,9 @@ Inspect the `station-linux-<commit>-<attempt>` artifact within 14 days.
   To replay it install Pillow and NumPy, then run
   `python3 tests/native/station/verify_frames.py <evidence>/station.json`.
 - The station uses the Lyrics dialog’s `startRun` and `stopRun` commands on the
-  actual cue bounds. It does not simulate tapping syllables. On the isolated CI
+  actual cue bounds. The WebView polls the native session and stops after
+  observing both sides of the wrap and the second attack, all in one
+  WebDriver call. No keyboard taps are simulated. On the isolated CI
   display, `watch_picture.py` samples the white square left of the counter.
   `station.flashes.json` records at least four rising edges across a wrap.
   A slow stop may capture more. Every observed pulse and flash must match.
