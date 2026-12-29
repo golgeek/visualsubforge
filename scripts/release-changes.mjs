@@ -19,6 +19,85 @@ function resolve(ref) {
   return git('rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`);
 }
 
+// Compare committed files with only dependency versions masked. A bot author
+// alone must never exempt a script, workflow step or application change.
+function withoutVersions(file, source) {
+  if (file.endsWith('package.json')) {
+    const pkg = JSON.parse(source);
+    for (const section of [pkg.dependencies, pkg.devDependencies]) {
+      for (const [name, version] of Object.entries(section ?? {})) {
+        if (typeof version === 'string' && /^\d+\.\d+\.\d+$/.test(version))
+          section[name] = '\0';
+      }
+    }
+    return JSON.stringify(pkg);
+  }
+  if (file.endsWith('Cargo.toml')) {
+    let dependencies = false;
+    return source
+      .split('\n')
+      .map((line) => {
+        if (line.startsWith('['))
+          dependencies = /(?:\[|\.)(?:build-|dev-)?dependencies\]$/.test(line);
+        return dependencies
+          ? line.replace(
+              /^([\w-]+ = (?:\{ version = )?"=?)\d+\.\d+\.\d+(?=")/,
+              '$1\0',
+            )
+          : line;
+      })
+      .join('\n');
+  }
+  return source.replace(
+    /^( +(?:- )?uses: [\w./-]+@)[a-f0-9]{40}(?: # v[\d.]+)?$/gm,
+    '$1\0',
+  );
+}
+
+function dependabotUpdate(parent, commit, fields) {
+  // Ignore GitHub's synthetic merge during review. A published squash has
+  // one author, while a merge can contain several topic commits.
+  const authors = git(
+    'log',
+    '--no-merges',
+    '--format=%ae',
+    parent + '..' + commit,
+  );
+  if (
+    !authors
+      .split('\n')
+      .every(
+        (email) =>
+          email === '49699333+dependabot[bot]@users.noreply.github.com',
+      )
+  )
+    return false;
+
+  if (fields.length < 2) return false;
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const file = fields[i + 1];
+    if (fields[i] !== 'M') return false;
+    if (
+      file === 'Cargo.lock' ||
+      /^(?:website\/|tests\/desktop\/readers\/)?package-lock\.json$/.test(file)
+    )
+      continue;
+    const npm = /^(?:website\/|tests\/desktop\/readers\/)?package\.json$/;
+    const cargo = /^(?:crates\/[\w-]+\/|src-tauri\/)?Cargo\.toml$/;
+    const workflow = /^\.github\/workflows\/[\w-]+\.ya?ml$/;
+    if (!npm.test(file) && !cargo.test(file) && !workflow.test(file))
+      return false;
+    const before = git('show', parent + ':' + file);
+    const after = git('show', commit + ':' + file);
+    if (
+      before === after ||
+      withoutVersions(file, before) !== withoutVersions(file, after)
+    )
+      return false;
+  }
+  return true;
+}
+
 // Read only committed blobs. An entry cannot be renamed, recycled or silently
 // edited after landing, even if it is deleted again before the tag.
 function changes(parent, commit) {
@@ -76,7 +155,10 @@ function changes(parent, commit) {
       added.delete(locale);
     }
   }
-  return { entries, translationsOnly, added };
+  const internal =
+    translationsOnly ||
+    (!entries.length && dependabotUpdate(parent, commit, fields));
+  return { entries, internal, added };
 }
 
 function history(base, head) {
@@ -113,13 +195,13 @@ export function changelog(baseRef, headRef, review = false) {
   const missing = new Map();
   const notes = new Map();
   for (const { sha, parent } of commits) {
-    const { entries, translationsOnly, added } = changes(parent, sha);
+    const { entries, internal, added } = changes(parent, sha);
     if (
       added.size &&
       !entries.some((entry) => entry.task === 'Languages' && !entry.covers)
     )
       missing.set(sha, [...added].join(', '));
-    else if (!entries.length && !translationsOnly) missing.set(sha, null);
+    else if (!entries.length && !internal) missing.set(sha, null);
     for (const entry of entries) {
       if (entry.covers && !review) {
         const matches = commits.filter(

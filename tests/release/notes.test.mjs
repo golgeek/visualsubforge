@@ -70,6 +70,76 @@ function checkout(t) {
   return { cwd, git, write, commit, render, reject, translate };
 }
 
+test('Dependabot bumps are internal during merge review and release audit', (t) => {
+  const { cwd, git, write, commit, render, reject } = checkout(t);
+  const workflow = '.github/workflows/test.yml';
+  mkdirSync(join(cwd, '.github/workflows'), { recursive: true });
+  const manifests = (v) => {
+    write(
+      'package.json',
+      JSON.stringify({ devDependencies: { vite: v + '.0.0' } }),
+    );
+    write('package-lock.json', JSON.stringify({ version: v }));
+    write('Cargo.toml', '[dependencies]\nregex = "=' + v + '.0.0"\n');
+    write('Cargo.lock', 'version = ' + v);
+    write(workflow, '  - uses: actions/checkout@' + v.repeat(40) + ' # v' + v);
+    git('add', '.');
+  };
+  manifests('1');
+  const base = commit('Setup', { setup: 'Internal: Set up dependencies.' });
+  git('switch', '-c', 'updates');
+  git(
+    'config',
+    'user.email',
+    '49699333+dependabot[bot]@users.noreply.github.com',
+  );
+  manifests('2');
+  commit('Update dependency pins');
+  const internal = 'No user-facing changes.\n';
+  assert.equal(render(), internal);
+  git('switch', 'main');
+  git('config', 'user.email', 'fixture@example.org');
+  git('merge', '--no-ff', 'updates', '-m', 'Merge updates');
+  assert.equal(render('--review', '--base', base), internal);
+  assert.equal(render(), internal);
+  manifests('3');
+  commit('Human bump');
+  reject(/Missing changes/, '--review', '--base', base);
+  reject(/Missing changes/);
+});
+
+test('a bot commit with other changes still requires a release entry', (t) => {
+  const { cwd, git, write, commit, reject } = checkout(t);
+  mkdirSync(join(cwd, '.github/workflows'), { recursive: true });
+  const workflow = '.github/workflows/test.yml';
+  write(workflow, '  - uses: actions/checkout@' + 'a'.repeat(40));
+  write('package.json', '{"scripts":{"test":"node --test"}}');
+  write('Cargo.toml', '[package]\nversion = "1.0.0"');
+  write('Cargo.lock', 'version = 1');
+  git('add', '.');
+  let base = commit('Setup', { setup: 'Internal: Setup.' });
+  git(
+    'config',
+    'user.email',
+    '49699333+dependabot[bot]@users.noreply.github.com',
+  );
+  for (const [file, value] of [
+    [workflow, '  - uses: other/checkout@' + 'b'.repeat(40)],
+    [workflow, '  - run: echo hello'],
+    ['package.json', '{"scripts":{"test":"echo skipped"}}'],
+    ['Cargo.toml', '[package]\nversion = "2.0.0"'],
+    ['app.ts', 'code'],
+  ]) {
+    write(file, value);
+    write('Cargo.lock', base);
+    git('add', '.');
+    const head = commit('Bump dependencies');
+    reject(/Missing changes/, '--base', base, '--review');
+    reject(/Missing changes/, '--base', base);
+    base = head;
+  }
+});
+
 test('a new language needs a public Languages entry in the same PR', (t) => {
   const { translate, commit, reject, render } = checkout(t);
   translate('pt-BR/start.json');

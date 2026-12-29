@@ -33,6 +33,11 @@ language, even for a partial translation. See the [two-file example](TRANSLATING
 PRs limited to adding or editing JSON files in existing non-English translation
 folders can omit the note.
 
+Dependabot updates to existing Cargo and npm dependency versions, their
+lockfiles and pinned GitHub Actions can omit the note. Both PR review and
+release publication check the committed changes. If you add a fix to a bot
+branch, include a note for the combined change.
+
 **Release notes** checks a PR as one squash. Run that workflow manually to
 audit every first-parent commit since the most recent published tag, including
 direct pushes. To cover a missed change, add an entry with a separate first
