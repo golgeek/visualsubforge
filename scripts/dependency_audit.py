@@ -47,9 +47,16 @@ def scan(lock, files, database):
         for name, data in files.items():
             (Path(work) / name).write_bytes(data)
         cargo = lock.endswith("Cargo.lock")
-        cmd = (["cargo-audit", "audit", "--json", "--no-fetch", "--db", str(database)]
+        # The runner has a fresh RustSec clone, but no crates.io index. Offline
+        # yanked checks otherwise log a lookup error for every uninstalled crate.
+        cmd = (["cargo-audit", "audit", "--json", "--no-fetch", "--no-yanked",
+                "--db", str(database)]
                if cargo else ["npm", "audit", "--json", "--package-lock-only", "--ignore-scripts"])
-        process = subprocess.run(cmd, cwd=work, stdout=subprocess.PIPE, timeout=150)
+        process = subprocess.run(cmd, cwd=work, capture_output=True, timeout=150)
+        if process.stderr:
+            print(process.stderr.decode(errors="replace"), file=sys.stderr)
+            if cargo and any(line.startswith(b"error:") for line in process.stderr.splitlines()):
+                raise RuntimeError("Cargo audit reported an incomplete scan")
         if process.returncode not in (0, 1):
             raise RuntimeError(f"Scanner failed with exit {process.returncode}")
         report = json.loads(process.stdout)

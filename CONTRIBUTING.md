@@ -191,8 +191,10 @@ against RustSec and runs npm audit on the app, website and screen reader harness
 including development packages. It reads committed files without installing project
 dependencies. On dependency PRs, it compares the proposed merge with the base commit
 and blocks new Rust vulnerabilities and new high or critical npm advisories per package
-and lockfile. Existing findings stay visible in the summary. RustSec maintenance,
-unsoundness and yanked warnings are logged for review. A failed scan fails the job.
+and lockfile. Existing findings stay visible in the summary. RustSec maintenance and
+unsoundness warnings appear in the job log. The offline check uses the freshly
+downloaded advisory database. It excludes registry yanks, which require a separate
+crates.io index. A failed scan fails the job.
 
 Run the workflow manually to check all outstanding findings at those thresholds.
 It also runs weekly so new advisories surface without a dependency change. Keep

@@ -52,6 +52,15 @@ class DependencyAudit(unittest.TestCase):
                 with self.assertRaises((ValueError, RuntimeError)):
                     audit.scan("package-lock.json", {}, None)
 
+    @patch("dependency_audit.subprocess.run")
+    def test_offline_rustsec_scan_rejects_partial_results(self, run):
+        run.return_value = subprocess.CompletedProcess([], 0, stdout=b"{}", stderr=b"error: missing data")
+        with patch("builtins.print"), self.assertRaisesRegex(RuntimeError, "incomplete scan"):
+            audit.scan("Cargo.lock", {}, Path("advisory-db"))
+        command = run.call_args.args[0]
+        self.assertIn("--no-fetch", command)
+        self.assertIn("--no-yanked", command)
+
     @patch("dependency_audit.scan")
     @patch("dependency_audit.snapshot")
     @patch.object(audit, "LOCKS", ("Cargo.lock",))
