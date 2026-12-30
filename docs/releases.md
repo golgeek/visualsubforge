@@ -372,7 +372,7 @@ compiler inputs. Build dependencies and procedural macros are included and are
 not mislabelled as necessarily linked runtime code. When a crate omits its
 monorepo's license files, its checksum-verified `.cargo_vcs_info.json` selects the
 exact additional upstream source/notices archive.
-`libappindicator-sys` 0.9.0 also omits repository metadata; a version/revision-
+`libappindicator-sys` 0.10.0 also omits repository metadata. A version/revision-
 specific mapping points to its upstream repository after comparing every source
 file and the original manifest with that commit. Upgrades require another review.
 

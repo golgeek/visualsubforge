@@ -18,7 +18,7 @@ from source_notices import is_notice
 # every source file were compared with sys/ at this exact upstream commit.
 # Version/revision matching makes dependency upgrades require a new review.
 REPOSITORY_OVERRIDES = {
-    ("libappindicator-sys", "0.9.0", "eafd1e3682a1247f595410266091e9684021cb6f"):
+    ("libappindicator-sys", "0.10.0", "d9cfa26a20f9f1f91869d0253acd7d5adeda9999"):
         "https://github.com/tauri-apps/libappindicator-rs",
 }
 
