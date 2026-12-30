@@ -1,0 +1,67 @@
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+import dependency_audit as audit
+
+
+class DependencyAudit(unittest.TestCase):
+    def test_new_and_existing_advisories(self):
+        existing = ("lib", "GHSA-old", "high")
+        critical = ("lib", "GHSA-new", "critical")
+        rust = ("crate", "RUSTSEC-test", "vulnerability")
+        current = {existing, critical, rust, ("pkg", "GHSA-low", "moderate")}
+        self.assertEqual(audit.blocking(current, {existing}), {rust, critical})
+        self.assertEqual(audit.blocking(current, set()), {existing, rust, critical})
+        self.assertEqual(audit.blocking(current, current), set())
+
+    def test_npm_counts_the_advisory_once_across_parents(self):
+        advisory = {"url": "https://github.com/advisories/GHSA-test", "severity": "high"}
+        report = {
+            "auditReportVersion": 2,
+            "metadata": {"dependencies": {"total": 2}, "vulnerabilities": {"total": 2}},
+            "vulnerabilities": {"parent": {"via": ["lib"]}, "lib": {"via": [advisory]}},
+        }
+        self.assertEqual(audit.findings(report, False), {("lib", "GHSA-test", "high")})
+        del report["vulnerabilities"]["lib"]
+        with self.assertRaises(ValueError):
+            audit.findings(report, False)
+
+    def test_rustsec_distinguishes_warnings_and_vulnerabilities(self):
+        report = {
+            "database": {"advisory-count": 10},
+            "lockfile": {"dependency-count": 20},
+            "vulnerabilities": {"count": 1, "list": [
+                {"package": {"name": "lib"}, "advisory": {"id": "RUSTSEC-test"}},
+            ]},
+            "warnings": {"unmaintained": [{"package": {"name": "old"}}]},
+        }
+        self.assertEqual(audit.findings(report, True), {("lib", "RUSTSEC-test", "vulnerability")})
+        report["database"]["advisory-count"] = 0
+        with self.assertRaises(ValueError):
+            audit.findings(report, True)
+
+    @patch("dependency_audit.subprocess.run")
+    def test_scanner_errors_cannot_pass(self, run):
+        for code, output in [(2, b""), (1, b'{"error": {}}'), (0, b"not JSON")]:
+            with self.subTest(code=code):
+                run.return_value = subprocess.CompletedProcess([], code, stdout=output)
+                with self.assertRaises((ValueError, RuntimeError)):
+                    audit.scan("package-lock.json", {}, None)
+
+    @patch("dependency_audit.scan")
+    @patch("dependency_audit.snapshot")
+    @patch.object(audit, "LOCKS", ("Cargo.lock",))
+    @patch.dict("os.environ", {"GITHUB_STEP_SUMMARY": ""})
+    @patch("builtins.print")
+    def test_pr_compares_both_revisions_and_full_scan_blocks_existing(self, log, snapshot, scan):
+        snapshot.side_effect = lambda lock, revision: {"Cargo.lock": revision.encode()}
+        scan.return_value = {("crate", "RUSTSEC-test", "vulnerability")}
+        self.assertEqual(audit.main(None, "base"), 0)
+        self.assertEqual(scan.call_count, 2)
+        self.assertEqual(audit.main(None, None), 1)
+        scan.side_effect = [scan.return_value, set()]
+        self.assertEqual(audit.main(None, "base"), 1)
