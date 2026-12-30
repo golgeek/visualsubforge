@@ -74,6 +74,11 @@ The CLI also serves as the application’s plugin helper. NSIS, the GUI and the 
 record the same product, publisher, version and copyright. The metadata check
 binds FFmpeg and ffprobe to their original build and records their own fields.
 
+The dark menu bar in `muda` 0.22.3 uses
+[AlphaBlend](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-alphablend)
+for menu icons. The PE graph records `msimg32.dll` as a Windows platform import.
+Do not redistribute a private copy.
+
 The [Windows package inventory](https://github.com/golgeek/visualsubforge/actions/runs/44834011693)
 contains 27 MSYS2 packages supplying shipped DLLs. The table records their
 package declarations and retained upstream notices. The release build captures the actual versions,

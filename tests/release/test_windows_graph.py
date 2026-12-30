@@ -46,6 +46,18 @@ class WindowsGraph(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Unexpected fixture codec library"):
                     PACKAGER.resolve_graph([app], [root], {app: [ffmpeg.name], ffmpeg: [name]}.__getitem__)
 
+    def test_menu_alpha_blending_uses_only_the_windows_system_dll(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            app = root / "visualsubforge.exe"
+            app.touch()
+            (root / "msimg32.dll").touch()
+            graph, imports = PACKAGER.resolve_graph([app], [root], lambda _: ["msimg32.dll"])
+            self.assertEqual(graph, {app.name: app})
+            self.assertEqual(imports[app.name], ["msimg32.dll"])
+            with self.assertRaisesRegex(ValueError, "Missing or ambiguous DLL"):
+                PACKAGER.resolve_graph([app], [root], lambda _: ["msimg32-helper.dll"])
+
     def test_compiler_runtime_is_not_assumed_to_be_an_os_library(self):
         self.assertFalse(PACKAGER.is_platform("vcruntime140.dll"))
         self.assertFalse(PACKAGER.is_platform("libc++.dll"))
