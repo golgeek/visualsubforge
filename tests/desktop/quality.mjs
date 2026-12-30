@@ -1,6 +1,7 @@
 // Real Settings UI, generated IPC and isolated filesystem. This does not replace
 // the controlled-response browser tests or native media/GPU validation.
 import assert from 'node:assert/strict';
+import { Key } from 'webdriverio';
 import { saveAppearance } from './start-appearance.mjs';
 import { settingsPathForEditor } from './settings-path.mjs';
 import { mkdir, readFile, rmdir, rename } from 'node:fs/promises';
@@ -100,6 +101,9 @@ export async function qualitySettings({
     '//label[contains(., "Maximum duration")]/input',
   );
   await maximum.setValue('6000');
+  // The number field commits on change. Driver 2 sends input while typing
+  // and change on focus loss, so finish the edit before checking Rust.
+  await browser.keys(Key.Tab);
   await until(
     'custom quality acceptance',
     async () =>
