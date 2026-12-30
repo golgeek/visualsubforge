@@ -1,8 +1,8 @@
 """Build and inventory the code embedded by the Windows NSIS installer.
 
 The upstream helper release has no retained Cargo.lock. Build its pinned source
-with our lock/toolchain and select it through one generated template change.
-The ordinary Tauri cache and its upstream hash verification remain untouched.
+with our lock/toolchain. Select only our own helper in the pinned template
+and run the compiler from the verified NSIS distribution.
 """
 import hashlib
 import json
@@ -27,16 +27,26 @@ PINS = ROOT / 'tests/native/nsis-installer'
 TARGET = 'i686-pc-windows-msvc'
 PLUGIN = 'nsis_tauri_utils.dll'
 TEMPLATE_DIRECTIVE = '!addplugindir "${ADDITIONALPLUGINSPATH}"'
+PLUGIN_PATHS = """{{#if signed_plugins_path}}
+!addplugindir "{{signed_plugins_path}}"
+{{else}}
+{{#each additional_plugins_paths}}
+!addplugindir "{{this}}"
+{{/each}}
+{{/if}}"""
 
 
 def select_plugin_template(original):
-    if original.count(TEMPLATE_DIRECTIVE) != 1:
+    if (original.count(TEMPLATE_DIRECTIVE) != 1 or original.count(PLUGIN_PATHS) != 1
+            or original.lower().count('!addplugindir') != 3):
         raise ValueError('Pinned installer template plugin selection changed')
     product_key = 'VIAddVersionKey "ProductName" "${PRODUCTNAME}"'
     if original.count(product_key) != 1:
         raise ValueError('Pinned installer product metadata changed')
     original = original.replace(product_key, product_key + '\nVIAddVersionKey "CompanyName" "${MANUFACTURER}"')
-    return original.replace(TEMPLATE_DIRECTIVE, '\n'.join([
+    # Select before the first include. Drop the later legacy registration too.
+    original = original.replace(TEMPLATE_DIRECTIVE, '')
+    return original.replace(PLUGIN_PATHS, '\n'.join([
         '; VSF builds this helper from pinned source, Cargo.lock and Rust.',
         '!if "$%VSF_NSIS_PLUGIN_DIR%" == ""',
         '  !error "VSF_NSIS_PLUGIN_DIR is required for the inventoried helper"',
@@ -64,12 +74,8 @@ def prepare(output, cached=None):
     receipt['rust_dependencies'] = collect_locked((PINS / 'Cargo.lock').read_bytes(), output / 'rust')
     recipe = output / 'recipe'
     recipe.mkdir()
-    for name in ['sources.json', 'Cargo.lock', 'README.md', 'allocator-control.rs']:
+    for name in ['sources.json', 'Cargo.lock', 'README.md', 'allocator-control.rs', 'sid-control.rs']:
         shutil.copy2(PINS / name, recipe)
-    receipt['patches'] = {}
-    for patch in sorted(PINS.glob('*.patch')):
-        shutil.copy2(patch, recipe)
-        receipt['patches'][patch.name] = digest(patch)
     for name in ['windows_installer.py', 'windows_bundle.py', 'windows-associations.nsh', 'windows_link_inputs.py', 'windows_notices.py',
                  'rust_runtime_sources.py', 'dependency_sources.py', 'locked_crate_sources.py',
                  'native_evidence.py', 'source_notices.py']:
@@ -80,7 +86,8 @@ def prepare(output, cached=None):
         prefix = 'tauri-' + pins['tauri_commit'] + '/crates/tauri-bundler/src/bundle/windows/nsis/'
         original = archive.extractfile(prefix + 'installer.nsi').read().decode('utf-8')
         bundler = archive.extractfile(prefix + 'mod.rs').read().decode('utf-8')
-        if pins['archives']['nsis-3.11.zip']['url'] not in bundler:
+        if (pins['archives']['nsis-3.13.zip']['url'] not in bundler
+                or 'nsis_tauri_utils-v0.6.1/nsis_tauri_utils.zip' not in bundler):
             raise ValueError('Pinned bundler selected a different NSIS version')
     (recipe / 'original-installer.nsi').write_text(original, encoding='utf-8')
     (recipe / 'installer.nsi').write_text(select_plugin_template(original), encoding='utf-8')
@@ -101,11 +108,13 @@ def build(output):
         archive.extractall(work, filter='data')
     source = work / ('nsis-tauri-utils-' + receipt['pins']['plugin_commit'])
     shutil.copy2(PINS / 'Cargo.lock', source / 'Cargo.lock')
-    allocator = source / 'crates/nsis-plugin-api/src/lib.rs'
-    with allocator.open('a', encoding='utf-8') as file:
-        file.write('\n' + (PINS / 'allocator-control.rs').read_text(encoding='utf-8'))
+    # These test-only modules are outside the markers used to combine the DLL.
+    with (source / 'crates/nsis-process/src/lib.rs').open('a', encoding='utf-8') as file:
+        for control in ['allocator-control.rs', 'sid-control.rs']:
+            file.write('\n' + (PINS / control).read_text(encoding='utf-8'))
     channel = tomllib.loads((ROOT / 'rust-toolchain.toml').read_text())['toolchain']['channel']
     env = dict(os.environ)
+    env['NSISDIR'] = str(output / 'nsis-control/nsis-3.13')
     env.pop('RUSTFLAGS', None)
     env['RUST_BACKTRACE'] = '1'
     flags = ['-C', 'target-feature=+crt-static']
@@ -115,34 +124,33 @@ def build(output):
     receipt['commands'] = commands
     try:
         with (output / 'commands.log').open('w', encoding='utf-8') as log:
-            with zipfile.ZipFile(output / 'archives/nsis-3.11.zip') as archive:
+            with zipfile.ZipFile(output / 'archives/nsis-3.13.zip') as archive:
                 archive.extractall(output / 'nsis-control')
             receipt['notice_layout_control'] = check_nsis(
-                output, output / 'nsis-control/nsis-3.11/makensis.exe', log)
-            def run(*args, check=True):
+                output, output / 'nsis-control/nsis-3.13/makensis.exe', log)
+            def run(*args):
                 args = list(map(str, args))
                 commands.append(args)
                 print('RUN', json.dumps(args), flush=True)
-                return subprocess.run(args, cwd=source, env=env, stdout=log, stderr=subprocess.STDOUT, check=check)
+                return subprocess.run(args, cwd=source, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
             run('rustup', 'target', 'add', '--toolchain', channel, TARGET)
-            control = run('cargo', '+' + channel, 'test', '--locked', '-p', 'nsis-plugin-api',
-                '--target', TARGET, '--target-dir', output / 'target', 'vsf_allocator_control',
-                '--', '--nocapture', '--test-threads=1', check=False)
-            log.flush()
-            diagnostics = (output / 'commands.log').read_text(encoding='utf-8')
-            if control.returncode == 0 or 'alignment=' not in diagnostics or '1 failed' not in diagnostics:
-                raise ValueError('Unpatched allocator did not reproduce the expected alignment failure')
-            receipt['unpatched_allocator_control'] = {'exit': control.returncode,
-                'result': 'Requested alignment violated; expected failure before patch'}
-            for patch in sorted(PINS.glob('*.patch')):
-                run('git', 'apply', '--check', patch)
-                run('git', 'apply', patch)
-            tests = ['cargo', '+' + channel, 'test', '--locked', '--workspace', '--features', 'test',
+            tests = ['cargo', '+' + channel, 'test', '--locked', '--workspace',
                      '--target', TARGET, '--target-dir', output / 'target', '--no-fail-fast']
             # NSIS calls these plugins serially. Their tests share a process
             # token (temporary privileges) and the global NSIS stack adapter.
             # Keep all assertions; separate test bodies must not race this state.
-            run(*tests, '--', '--nocapture', '--test-threads=1')
+            # Include the upstream installer integration test with NSISDIR pinned.
+            run(*tests, '--', '--include-ignored', '--show-output', '--test-threads=1')
+            log.flush()
+            diagnostics = (output / 'commands.log').read_text(encoding='utf-8', errors='replace')
+            controls = ['alignment_zeroing_and_reallocation_preserve_the_layout',
+                        'sid_ownership_survives_another_token_query']
+            for control in controls:
+                if control + ' ... ok' not in diagnostics:
+                    raise ValueError(f'Expected helper test did not pass: {control}')
+            if 'Native x86-unicode installer checks passed:' not in diagnostics:
+                raise ValueError('Native installer smoke test did not run')
+            receipt['helper_controls'] = controls + ['native_installer']
             # Only the shipped DLL owns this receipt. Applying the option to
             # workspace tests makes their concurrent linkers race for one file.
             run('cargo', '+' + channel, 'rustc', '--locked', '--release', '--lib', '--target', TARGET,
@@ -232,7 +240,7 @@ def verify(output, installers, nsis_cache):
     receipt = json.loads((output / 'installer-build.json').read_text())
     if receipt['status'] != 'passed' or digest(output / receipt['plugin']['file']) != receipt['plugin']['sha256']:
         raise ValueError('Installer verification requires a successful, unchanged helper build')
-    with zipfile.ZipFile(output / 'archives/nsis-3.11.zip') as archive:
+    with zipfile.ZipFile(output / 'archives/nsis-3.13.zip') as archive:
         plugins, checked = {}, 0
         for item in archive.infolist():
             if item.is_dir():

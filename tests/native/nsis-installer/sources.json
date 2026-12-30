@@ -1,23 +1,23 @@
 {
-  "tauri_cli": "2.12.0",
-  "plugin_commit": "13d9edd27b69310e108d6fbd49f90992f8a05390",
-  "tauri_commit": "447fa9f3f993fe77724189e355078b38ce20baea",
+  "tauri_cli": "2.13.1",
+  "plugin_commit": "0e7fc3e4bb8abef88a58c2f8a0644c75bf4334ab",
+  "tauri_commit": "e8a798648533627cda58889c09ec970a47e56dc8",
   "archives": {
-    "nsis-3.11.zip": {
-      "url": "https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.11/nsis-3.11.zip",
-      "sha256": "c7d27f780ddb6cffb4730138cd1591e841f4b7edb155856901cdf5f214394fa1"
+    "nsis-3.13.zip": {
+      "url": "https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip",
+      "sha256": "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8"
     },
-    "nsis-3.11-src.tar.bz2": {
-      "url": "https://prdownloads.sourceforge.net/nsis/nsis-3.11-src.tar.bz2",
-      "sha256": "19e72062676ebdc67c11dc032ba80b979cdbffd3886c60b04bb442cdd401ff4b"
+    "nsis-3.13-src.tar.bz2": {
+      "url": "https://prdownloads.sourceforge.net/nsis/nsis-3.13-src.tar.bz2",
+      "sha256": "a8ffe024602d46b6d766f9e1ce30c324ad2a24daeacd3efc2642d436a0c157ac"
     },
     "nsis-tauri-utils-source.tar.gz": {
-      "url": "https://codeload.github.com/tauri-apps/nsis-tauri-utils/tar.gz/13d9edd27b69310e108d6fbd49f90992f8a05390",
-      "sha256": "9b277f7cdec4277b48d319c32e10b5dc4303e9efce8c3b44f1db77f86a8131c7"
+      "url": "https://codeload.github.com/tauri-apps/nsis-tauri-utils/tar.gz/0e7fc3e4bb8abef88a58c2f8a0644c75bf4334ab",
+      "sha256": "3d177dfd700632a441d8239e33d22dda2c5f8158b2ae3d3d59afb1628e4e8c33"
     },
     "tauri-cli-source.tar.gz": {
-      "url": "https://codeload.github.com/tauri-apps/tauri/tar.gz/447fa9f3f993fe77724189e355078b38ce20baea",
-      "sha256": "d9acd81de549b49eae1cce3cbec87b4852742c4fdd9d08293fd33298538e913f"
+      "url": "https://codeload.github.com/tauri-apps/tauri/tar.gz/e8a798648533627cda58889c09ec970a47e56dc8",
+      "sha256": "383e807617a15254f3e5b323ed47de9d44d996a55b8da59bb1941465486275f3"
     }
   }
 }

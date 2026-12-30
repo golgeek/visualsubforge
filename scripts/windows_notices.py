@@ -1,6 +1,6 @@
 """Give installed Windows notices short paths without losing provenance or bytes.
 
-NSIS 3.11 cannot open some expanded dependency-source paths beyond MAX_PATH.
+NSIS 3.11 failed to open expanded dependency-source paths beyond MAX_PATH.
 Only the new, assembled package is rewritten; source archives keep their names.
 The index maps every original notice path to a content-addressed installed file.
 """
@@ -83,11 +83,18 @@ def check_nsis(output, executable, log):
         log.flush()
         return installer, result.returncode, diagnostic
 
-    _, original_exit, diagnostic = compile_installer('original', [(source, Path('LICENSE.txt'))])
+    original, original_exit, diagnostic = compile_installer('original', [(source, Path('LICENSE.txt'))])
     path_errors = ('failed opening file', '-> no files found.')
-    if (original_exit == 0 or str(source) not in diagnostic
-            or not any(message in diagnostic for message in path_errors)):
-        raise ValueError('Pinned NSIS did not reproduce the expanded notice-path failure')
+    if original_exit == 0:
+        # A compiler with long-path support must actually install the bytes.
+        expanded = root / 'Expanded Notice Control'
+        command = f'"{original}" /S /D={expanded}'
+        commands.append(command)
+        subprocess.run(command, check=True, timeout=60, stdout=log, stderr=subprocess.STDOUT)
+        if digest(expanded / 'LICENSE.txt') != checksum:
+            raise ValueError('NSIS changed the expanded notice')
+    elif str(source) not in diagnostic or not any(message in diagnostic for message in path_errors):
+        raise ValueError('Unexpected compiler failure for long notice path')
     index = compact(bundle)
     files = [(p, p.relative_to(bundle)) for p in sorted(bundle.rglob('*')) if p.is_file()]
     installer, exit_code, _ = compile_installer('compact', files)

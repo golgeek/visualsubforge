@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -61,9 +62,30 @@ def main():
         previous = {ext: association(ext) for ext in (".vsfproject", ".mkv", ".srt")}
         subprocess.run(command, timeout=300, check=True)
         check_associations(installed, previous)
-        # Keep the uninstaller in-process so the registry checks cannot race
-        # a detached temporary copy. NSIS requires _?= last and unquoted.
-        subprocess.run(f'"{installed / "uninstall.exe"}" /S _?={installed}', timeout=300, check=True)
+        # Default updates and silent uninstalls must preserve both app data
+        # locations. Create only fresh, uniquely named files in the runner.
+        bundle_id = json.loads((ROOT / "src-tauri/tauri.conf.json").read_text())["identifier"]
+        markers = []
+        try:
+            for variable in ("APPDATA", "LOCALAPPDATA"):
+                directory = Path(os.environ[variable]) / bundle_id
+                directory.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(dir=directory, delete=False) as marker:
+                    marker.write(b"preserve user settings")
+                    markers.append(Path(marker.name))
+            # Exercise the updater's silent reinstall and the ordinary uninstall.
+            # NSIS requires both /D and _?= last and unquoted.
+            update = f'"{installers[0].resolve()}" /S /UPDATE /D={installed}'
+            uninstall = f'"{installed / "uninstall.exe"}" /S _?={installed}'
+            for operation in (update, uninstall):
+                subprocess.run(operation, timeout=300, check=True)
+                if any(marker.read_bytes() != b"preserve user settings" for marker in markers):
+                    raise ValueError(f"Installer changed application data during {operation}")
+                if operation == update:
+                    check_associations(installed, previous)
+        finally:
+            for marker in markers:
+                marker.unlink(missing_ok=True)
         for ext, original in previous.items():
             if association(ext) != original:
                 raise ValueError(f"Uninstaller changed the default for {ext}")

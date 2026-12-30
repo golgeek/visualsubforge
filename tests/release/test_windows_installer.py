@@ -8,12 +8,24 @@ from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
-from windows_installer import verify
+from windows_installer import PLUGIN_PATHS, TEMPLATE_DIRECTIVE, select_plugin_template, verify
 from windows_bundle import write_config
 from windows_notices import compact
 
 
 class InstallerProvenance(unittest.TestCase):
+    def test_only_our_helper_is_registered_before_includes(self):
+        template = '\n'.join([PLUGIN_PATHS, '!include MUI2.nsh', TEMPLATE_DIRECTIVE,
+                              'VIAddVersionKey "ProductName" "${PRODUCTNAME}"'])
+        selected = select_plugin_template(template)
+        self.assertEqual(selected.count('!addplugindir'), 1)
+        self.assertIn('!addplugindir "$%VSF_NSIS_PLUGIN_DIR%"', selected)
+        self.assertLess(selected.index('!addplugindir'), selected.index('!include'))
+        self.assertIn('VIAddVersionKey "CompanyName" "${MANUFACTURER}"', selected)
+        for changed in [template.replace(PLUGIN_PATHS, ''), template + '\n!addplugindir "other"']:
+            with self.assertRaisesRegex(ValueError, 'plugin selection'):
+                select_plugin_template(changed)
+
     def test_only_the_installer_registers_file_handlers(self):
         with tempfile.TemporaryDirectory() as directory:
             package = Path(directory)
@@ -64,8 +76,8 @@ class InstallerProvenance(unittest.TestCase):
                 'file': 'plugin/nsis_tauri_utils.dll', 'sha256': hashlib.sha256(helper).hexdigest()}}))
             system_path = cache / 'Plugins/x86-unicode/System.dll'
             system_path.write_bytes(system)
-            with zipfile.ZipFile(output / 'archives/nsis-3.11.zip', 'w') as archive:
-                archive.writestr('nsis-3.11/Plugins/x86-unicode/System.dll', system)
+            with zipfile.ZipFile(output / 'archives/nsis-3.13.zip', 'w') as archive:
+                archive.writestr('nsis-3.13/Plugins/x86-unicode/System.dll', system)
             (installers / 'preview.exe').write_bytes(b'opaque installer, inspected by 7z')
             payloads = {'$PLUGINSDIR\\nsis_tauri_utils.dll': helper, '$PLUGINSDIR\\System.dll': system}
 

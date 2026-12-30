@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Build, attach or verify the pinned Windows installer inputs."""
 import argparse
-import os
 from pathlib import Path
 
 from windows_installer import attach, build, verify
@@ -23,5 +22,5 @@ elif args.operation == 'attach':
 else:
     if args.installers is None:
         parser.error('--installers is required for verify')
-    cache = args.nsis_cache or Path(os.environ['LOCALAPPDATA']) / 'tauri/NSIS'
+    cache = args.nsis_cache or root / 'nsis-control/nsis-3.13'
     verify(root, args.installers.resolve(strict=True), cache)

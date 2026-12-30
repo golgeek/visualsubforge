@@ -37,9 +37,10 @@ boundary and resource limits still apply. Collect the engine license and the
 upstream notice for rquickjs-core from its packaged Git revision.
 
 For Linux, zbus 5.19.2 and zvariant 5.15.2 address the D-Bus disconnection
-and memory advisories. Tao 0.37.2 checks for failed X11 display opens.
-GLib 0.18.5 still carries a VariantStrIter soundness warning in the GTK 0.18
-dependency graph. Recheck it when upgrading GTK and WebKit together.
+and memory advisories. Tao 0.38.1 includes the X11 display-open fix.
+GTK 0.19 and WebKitGTK 3.1 now resolve GLib 0.22.11, clearing the earlier
+VariantStrIter soundness warning on GLib 0.18.5. RustSec maintenance and
+yanked-package warnings still require separate review.
 
 ## Desktop text clipboard
 
@@ -59,7 +60,7 @@ The published `clipboard-win` crate omits its license file, so the collector
 retrieves the notices from the upstream revision recorded in the crate. See the pinned
 [arboard platform implementation](https://github.com/1Password/arboard/tree/5f5c8637911ba219edee619105a19b4f74e66a9f/src/platform).
 
-The Linux desktop directly depends on `webkit2gtk = "=2.0.2"` (MIT) for
+The Linux desktop directly depends on `webkit2gtk = "=3.1.0"` (MIT) for
 `WebViewExt::execute_editing_command`. Tauri/wry already resolve this version.
 The direct dependency adds no crate versions or optional features. The Edit
 menu uses the webview on its main thread. Whole-cue clipboard IO continues to
@@ -67,7 +68,7 @@ use the Rust clipboard owner.
 
 ## Windows release inventory and signing preparation
 
-The Windows release uses **tauri-winres 0.3.6** (MIT), already locked through
+The Windows release uses **tauri-winres 0.3.7** (MIT), already locked through
 `tauri-build`, as a direct build dependency of the CLI for its PE version resource.
 The CLI also serves as the application’s plugin helper. NSIS, the GUI and the CLI
 record the same product, publisher, version and copyright. The metadata check
@@ -115,8 +116,8 @@ platform evidence described below.
 | --- | --- |
 | Custom FFmpeg 8.1.2 libraries and tools | This build reports LGPL-3.0-or-later, with version 3 enabled and GPL/nonfree disabled. |
 | Custom mpv at `c1529642089b` with the repository patches | The build receipt enables mpv’s GPL-2.0-or-later configuration. |
-| Tauri 2.12.0 bundler template and nsis_tauri_utils 0.5.3 helper | The pinned sources carry the MIT and Apache-2.0 alternatives. The helper’s locked Rust inputs have their own notices. |
-| NSIS 3.11 stub and plugins | NSIS’s COPYING specifies the zlib/libpng license by default, the bzip2 license for bzip2 and CPL-1.0 for its LZMA module. The installer archive preserves the distribution and per-plugin notices. |
+| Tauri 2.13.1 bundler template and nsis_tauri_utils 0.6.1 helper | The pinned sources carry the MIT and Apache-2.0 alternatives. The helper’s locked Rust inputs have their own notices. |
+| NSIS 3.13 stub and plugins | NSIS’s COPYING specifies the zlib/libpng license by default, the bzip2 license for bzip2 and CPL-1.0 for its LZMA module. The installer archive preserves the distribution and per-plugin notices. |
 | WebView2Loader static library from Microsoft.Web.WebView2 1.0.3800.47 | The SDK has BSD-3-Clause terms and additional NOTICE.txt. The nine loader objects are compared to the locked webview2-com-sys crate. Evergreen WebView2 is installed separately. |
 | Rust, npm and Microsoft toolchain link inputs | The application, installer and platform inventories enumerate each dependency and its licenses/notices. The audit identifies proprietary platform inputs and their available provenance. |
 
@@ -497,7 +498,7 @@ this source-availability limit visible during final redistribution review;
 do not describe the Windows archive as an entirely source-built native stack.
 
 The Windows installer adds a separate inventory requirement: the pinned Tauri
-CLI 2.12.0 selects NSIS 3.11 and `nsis_tauri_utils` 0.5.3. These are embedded
+CLI 2.13.1 selects NSIS 3.13 and `nsis_tauri_utils` 0.6.1. These are embedded
 installer code, outside the GUI/CLI dependency graph. The NSIS binary/source
 archives and helper release source are recovered, but the helper's release tree
 has no Cargo.lock and its publication
@@ -507,30 +508,23 @@ not be presented as evidence of those historical versions.
 
 The workflow now builds that helper from its pinned release source with VSF's
 pinned Rust toolchain and an explicit lockfile. It captures its sources, notices,
-standard-library inputs and SDK link identities. A generated template changes
-one plugin-directory directive; the final EXE must embed the exact built helper
-and unchanged plugins from the pinned NSIS distribution. The native source archive
-includes NSIS sources, notices, matching Tauri templates and the build recipe.
-Local source capture verified four archives and all seven registry dependencies;
-unit controls reject missing/changed embedded plugins and a changed NSIS cache.
-The i686 helper now has two retained VSF patches: honoring Rust allocation
-alignment and retaining the token-user buffer while comparing process ownership.
-[Run 38220455020](https://github.com/golgeek/visualsubforge/actions/runs/38220455020)
-reproduced the original allocator's alignment failure, passed all seven helper
-tests after patching (including 36 allocation layouts), and compiled the release
-DLL. It stopped later in platform metadata collection. The Windows environment
-key lookup and DLL export-definition parser are corrected. Replacement 38221142186
-passes the complete helper inventory, with 45 standard-library files and ten
-linker inputs. Its final installer failed on a separate long notice path. Windows
-now stages byte-identical notices under short names, with an index preserving
-each original path and checksum. The pinned-NSIS path regression and completed
-installer verification pass in 38227273736. The independently audited receipt
-compares 441 NSIS cache files and all five embedded plugins, including the exact
-source-built helper, with their pinned or built inputs.
+standard-library inputs and SDK link identities. The generated template
+selects only our helper directory. The final EXE must embed the exact built
+helper and unmodified distribution plugins. Verify the compiler directory
+selected by `NSIS_PATH` against the pinned archive. The native source archive
+includes NSIS sources, notices, the Tauri template and the build recipe.
+
+Helper 0.6.1 uses the alignment-aware `nsis-plugin` allocator and retains the
+token buffer during SID comparisons. The earlier alignment and ownership
+patches are retired. Keep the 36-layout control, SID ownership checks, native
+installer smoke test, short notice paths and byte-for-byte resource checks.
+[Run 38227273736](https://github.com/golgeek/visualsubforge/actions/runs/38227273736)
+covered the previous NSIS 3.11 build. Revalidate the new toolset and the
+frontend inventory with API 2.13.0 before release.
 See [the recipe and evidence scope](../tests/native/nsis-installer/README.md).
-Sources: [pinned Tauri bundler](https://github.com/tauri-apps/tauri/blob/447fa9f3f993fe77724189e355078b38ce20baea/crates/tauri-bundler/src/bundle/windows/nsis/mod.rs),
-[helper release source](https://github.com/tauri-apps/nsis-tauri-utils/tree/13d9edd27b69310e108d6fbd49f90992f8a05390)
-and [publication recipe](https://github.com/tauri-apps/nsis-tauri-utils/blob/13d9edd27b69310e108d6fbd49f90992f8a05390/.changes/config.json).
+Sources: [pinned Tauri bundler](https://github.com/tauri-apps/tauri/blob/e8a798648533627cda58889c09ec970a47e56dc8/crates/tauri-bundler/src/bundle/windows/nsis/mod.rs),
+[helper release source](https://github.com/tauri-apps/nsis-tauri-utils/tree/0e7fc3e4bb8abef88a58c2f8a0644c75bf4334ab)
+and [publication recipe](https://github.com/tauri-apps/nsis-tauri-utils/blob/0e7fc3e4bb8abef88a58c2f8a0644c75bf4334ab/.changes/config.json).
 
 ## Acceptance still required
 

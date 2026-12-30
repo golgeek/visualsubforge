@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #[cfg(test)]
 mod vsf_allocator_control {
-    use super::*;
+    use core::alloc::{GlobalAlloc, Layout};
+    use nsis_plugin::rt::NsisAllocator;
 
     #[test]
     fn alignment_zeroing_and_reallocation_preserve_the_layout() {
@@ -12,18 +13,18 @@ mod vsf_allocator_control {
                 // optimizer eliding allocations. Never dereference a failed
                 // or misaligned result; release it before asserting failure.
                 unsafe {
-                    let pointer = Heapalloc.alloc_zeroed(layout);
+                    let pointer = NsisAllocator.alloc_zeroed(layout);
                     assert!(!pointer.is_null());
                     let aligned = pointer as usize % alignment == 0;
                     if !aligned {
-                        Heapalloc.dealloc(pointer, layout);
+                        NsisAllocator.dealloc(pointer, layout);
                         assert!(aligned, "alignment={alignment}, size={size}");
                     }
                     assert!(core::slice::from_raw_parts(pointer, size)
                         .iter()
                         .all(|byte| *byte == 0));
                     pointer.write_bytes(0x5a, size);
-                    let grown = Heapalloc.realloc(pointer, layout, size + 513);
+                    let grown = NsisAllocator.realloc(pointer, layout, size + 513);
                     assert!(!grown.is_null());
                     assert_eq!(
                         grown as usize % alignment,
@@ -34,7 +35,7 @@ mod vsf_allocator_control {
                         .iter()
                         .all(|byte| *byte == 0x5a));
                     let grown_layout = Layout::from_size_align(size + 513, alignment).unwrap();
-                    let shrunk = Heapalloc.realloc(grown, grown_layout, 1);
+                    let shrunk = NsisAllocator.realloc(grown, grown_layout, 1);
                     assert!(!shrunk.is_null());
                     assert_eq!(
                         shrunk as usize % alignment,
@@ -42,7 +43,7 @@ mod vsf_allocator_control {
                         "alignment={alignment}, size={size}, operation=shrink"
                     );
                     assert_eq!(*shrunk, 0x5a);
-                    Heapalloc.dealloc(shrunk, Layout::from_size_align(1, alignment).unwrap());
+                    NsisAllocator.dealloc(shrunk, Layout::from_size_align(1, alignment).unwrap());
                 }
             }
         }

@@ -14,6 +14,11 @@ uses the desktop harness, a pinned Linux runtime and a virtual display and
 audio sink. It records playback evidence separately from reference decoding
 and physical device acceptance.
 
+The Tauri 2.13 shell uses the GTK 3 and WebKitGTK 4.1 system libraries on
+Linux through gtk 0.19 and webkit2gtk 3.1. The WebDriver plugin is restricted
+to the `desktop-e2e` feature. Windows packaging selects an inventoried NSIS
+compiler and a helper built from [locked source](tests/native/nsis-installer/README.md).
+
 The three platform package workflows own assembly, source capture and native
 checks. The tag listener requests a dispatch on main without checking out tag code.
 The release workflow pins the tag object and its commit, verifies the package
