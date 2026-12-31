@@ -123,7 +123,7 @@ const referenceRows = Array.from({ length: 201 }, (_, index) => ({
         : null,
   timed: false,
   layout: index === 0,
-  truncated: false,
+  truncated: index === 0 && query.has('showExcerpt'),
 }));
 const calls: string[] = [];
 const saves: Record<string, unknown>[] = [];
@@ -755,7 +755,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 dirty: true,
                 languages: action.languages,
               };
-          } else if (action.kind === 'setOffset' && doc.translation?.reference)
+          } else if (
+            action.kind === 'setOffset' &&
+            document.body.dataset.rejectOffset
+          )
+            throw new Error('Rejected offset update');
+          else if (action.kind === 'setOffset' && doc.translation?.reference)
             doc.translation = {
               ...doc.translation,
               epoch: key().epoch + 1,

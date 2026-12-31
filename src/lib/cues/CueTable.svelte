@@ -854,6 +854,7 @@
                         )}{/if}{#if column.id === 'text' && change && review.attached}<DiffText
                           words={cueWords(change, 'revised', part)}
                           side="revised"
+                          language={doc.translation?.languages.target ?? ''}
                           singleLine
                         />{:else if column.id === 'text' && findMatch?.cueId === item.id}{item.text
                           .slice(0, findMatch.start)

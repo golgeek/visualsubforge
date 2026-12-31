@@ -40,7 +40,7 @@
   "empty": "Aucun sous-titre de référence.",
   "noMatch": "Aucun sous-titre de référence correspondant.",
   "list": "Sous-titres de référence",
-  "excerpt": "{{text}}… (extrait)",
+  "excerpt": "… (extrait)",
   "selected": "Sous-titre de référence sélectionné",
   "cue": "Sous-titre de référence n° {{number}}",
   "timed": "Contient des effets synchronisés.",

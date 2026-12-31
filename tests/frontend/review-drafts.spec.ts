@@ -412,6 +412,9 @@ test('translation context survives keyboard toggles, ignores stale replies and r
   page,
 }) => {
   const { panel, first, rows } = await setup(page, false, true);
+  await expect(
+    page.locator('.cue-table [data-cell="text"] .diff').first(),
+  ).toHaveAttribute('lang', 'fr-CA');
   await expect(first).toContainText('<b>Source 0</b>');
   await expect(rows.nth(1)).toContainText('No overlapping cue');
   await button(first, 'Comment').click();

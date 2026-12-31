@@ -1737,8 +1737,8 @@ without changing accepted cues or history. Svelte keeps unapplied fields local.
 Project v10 and recovery v11 each store this pair once when present. The
 separate review context rejects it. A replacement clears the source tag.
 Project relocation retains it only for the same digest, format and effective
-decoding. For a guessed legacy encoding the project records the guess as
-evidence separately from a confirmed codec, so detection can run again.
+decoding. For a tagged source with a guessed legacy encoding, the project
+stores that guess separately from a confirmed codec so detection can run again.
 If the reading changes, the existing reference preflight requires explicit
 reload before clearing the tag. Recovery restores the captured bytes and
 reading without consulting disk. Both translation and review use the same

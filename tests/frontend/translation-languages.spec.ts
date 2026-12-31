@@ -14,7 +14,7 @@ for (const language of layoutLocales) {
     }, info) => {
       await page.setViewportSize({ width, height });
       await page.goto(
-        '/tests/frontend/projects/?referenceTrial=translation&language=' +
+        '/tests/frontend/projects/?referenceTrial=translation&showExcerpt&language=' +
           query,
       );
       if (width === 400)
@@ -126,6 +126,9 @@ for (const language of layoutLocales) {
       await expect(
         panel.getByText('Été 世界', { exact: true }),
       ).toHaveAttribute('lang', 'zh-Hant-TW');
+      const excerpt = panel.locator('.reference-rows button > span').first();
+      await expect(excerpt).toContainText(t('excerpt'));
+      await expect(excerpt).not.toHaveAttribute('lang');
       await options.click();
       await button(t('detach')).click();
       await expect(source).toBeDisabled();
@@ -151,6 +154,22 @@ test('a failed language change keeps the previous direction and new draft', asyn
   const direction = panel.locator('.direction');
   await panel.getByRole('button', { name: 'Attach reference…' }).click();
   await panel.getByRole('button', { name: 'Options' }).click();
+  const offset = panel.getByRole('textbox', {
+    name: 'Reference offset in milliseconds',
+  });
+  await page.evaluate(() => {
+    document.body.dataset.rejectOffset = 'yes';
+  });
+  await offset.fill('256');
+  await offset.press('Enter');
+  await expect(panel.getByRole('alert').locator('span')).toHaveAttribute(
+    'title',
+    'Rejected offset update',
+  );
+  await expect(
+    panel.getByRole('button', { name: 'Apply offset' }),
+  ).toBeFocused();
+  await expect(offset).toHaveValue('256');
   await source.fill('en-US');
   await target.fill('fr');
   await target.press('Enter');

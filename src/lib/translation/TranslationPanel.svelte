@@ -122,7 +122,7 @@
     else {
       applying = 'offset';
       try {
-        if (!(await onoffset(value))) return;
+        await onoffset(value);
       } finally {
         applying = null;
       }
@@ -340,8 +340,10 @@
               <strong>
                 #{row.index + 1} · {time(row.startMs)} → {time(row.endMs)}
               </strong>
-              <span lang={languages?.source ?? ''}>
-                {row.truncated ? t('excerpt', { text }) : text}
+              <span>
+                <span lang={languages?.source ?? ''}>
+                  {text}
+                </span>{#if row.truncated}{t('excerpt')}{/if}
               </span>
             </button>
             {#if selected && session.page.selected?.index === row.index}

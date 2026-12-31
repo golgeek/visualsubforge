@@ -37,7 +37,7 @@
   "empty": "No reference cues.",
   "noMatch": "No matching reference cues.",
   "list": "Reference cues",
-  "excerpt": "{{text}}… (excerpt)",
+  "excerpt": "… (excerpt)",
   "selected": "Selected reference cue",
   "cue": "Reference cue #{{number}}",
   "timed": "Contains timed effects.",
