@@ -1,3 +1,5 @@
+from datetime import timedelta
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -17,6 +19,53 @@ class DependencyAudit(unittest.TestCase):
         self.assertEqual(audit.blocking(current, {existing}), {rust, critical})
         self.assertEqual(audit.blocking(current, set()), {existing, rust, critical})
         self.assertEqual(audit.blocking(current, current), set())
+
+    def test_only_reviewed_domutils_copies_can_be_deferred(self):
+        lock = "package-lock.json"
+        package = {"version": "3.2.2", "dev": True}
+        packages = {"node_modules/domutils": package}
+        before = audit.DOMUTILS_REVIEW - timedelta(days=1)
+
+        def deferred(path=lock, today=before):
+            files = {lock: json.dumps({"packages": packages}).encode()}
+            return audit.deferred(path, files, audit.DOMUTILS_HIGH, today)
+
+        self.assertEqual(deferred(), audit.DOMUTILS_HIGH)
+        self.assertFalse(deferred("tests/desktop/readers/package-lock.json"))
+        self.assertFalse(deferred(today=audit.DOMUTILS_REVIEW))
+        self.assertFalse(deferred(today=audit.DOMUTILS_REVIEW + timedelta(days=1)))
+        package.pop("dev")
+        self.assertFalse(deferred())
+        self.assertEqual(deferred("website/package-lock.json"), audit.DOMUTILS_HIGH)
+        package["version"] = "4.0.2"
+        self.assertFalse(deferred("website/package-lock.json"))
+        package["version"] = "3.2.2"
+        packages["node_modules/other/node_modules/domutils"] = package
+        self.assertFalse(deferred("website/package-lock.json"))
+
+    @patch.object(audit, "LOCKS", ("package-lock.json",))
+    @patch.dict("os.environ", {"GITHUB_STEP_SUMMARY": ""})
+    @patch("dependency_audit.datetime")
+    @patch("dependency_audit.snapshot")
+    @patch("dependency_audit.scan")
+    @patch("builtins.print")
+    def test_full_audit_tracks_severity_and_pr_reintroduction(self, log, scan, snapshot, clock):
+        clock.now.return_value.date.return_value = audit.DOMUTILS_REVIEW - timedelta(days=1)
+        snapshot.side_effect = lambda lock, revision: {lock: json.dumps({"packages": {
+            "node_modules/domutils": {"version": "3.2.2", "dev": True},
+        }, "name": revision}).encode()}
+        scan.return_value = audit.DOMUTILS_HIGH
+        self.assertEqual(audit.main(None, None), 0)
+        for _, advisory, _ in audit.DOMUTILS_HIGH:
+            self.assertIn(advisory + " (high)", log.call_args.args[0])
+        self.assertIn(f"deferred until {audit.DOMUTILS_REVIEW}", log.call_args.args[0])
+        for extra in [("domutils", "GHSA-42h4-gpjh-8xhf", "critical"),
+                      ("other", "GHSA-42h4-gpjh-8xhf", "high"),
+                      ("domutils", "GHSA-new", "high")]:
+            scan.return_value = audit.DOMUTILS_HIGH | {extra}
+            self.assertEqual(audit.main(None, None), 1)
+        scan.side_effect = [audit.DOMUTILS_HIGH, set()]
+        self.assertEqual(audit.main(None, "base"), 1)
 
     def test_npm_counts_the_advisory_once_across_parents(self):
         advisory = {"url": "https://github.com/advisories/GHSA-test", "severity": "high"}

@@ -1,4 +1,5 @@
 """Audit locked dependencies without installing packages or running their scripts."""
+from datetime import date, datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,29 @@ LOCKS = (
     "website/package-lock.json",
     "tests/desktop/readers/package-lock.json",
 )
+
+
+# Cheerio still needs domutils 3. See CONTRIBUTING.md for the removal criteria.
+DOMUTILS_REVIEW = date(2027, 2, 1)
+DOMUTILS_HIGH = {
+    ("domutils", "GHSA-42h4-gpjh-8xhf", "high"),
+    ("domutils", "GHSA-67qx-9g9r-35qr", "high"),
+}
+
+
+def deferred(lock, files, current, today):
+    """Only the reviewed copies in the two tooling trees qualify."""
+    tracked = current & DOMUTILS_HIGH
+    if not tracked or today >= DOMUTILS_REVIEW or lock not in ("package-lock.json", "website/package-lock.json"):
+        return set()
+    packages = json.loads(files["package-lock.json"])["packages"]
+    paths = [path for path in packages if path.endswith("node_modules/domutils")]
+    if paths != ["node_modules/domutils"]:
+        return set()
+    package = packages[paths[0]]
+    if package["version"] != "3.2.2" or (lock == "package-lock.json" and package.get("dev") is not True):
+        return set()
+    return tracked
 
 
 def findings(report, cargo):
@@ -81,6 +105,7 @@ def blocking(current, previous):
 
 
 def main(database, base):
+    today = datetime.now(timezone.utc).date()
     errors = 0
     summary = ["## Dependency audits", "",
                "Compared with the PR base." if base else "Full scan of the selected commit.", ""]
@@ -92,11 +117,17 @@ def main(database, base):
             if base:
                 old = snapshot(lock, base)
                 previous = current if old == head else scan(lock, old, database)
-            blockers = blocking(current, previous)
+            # Never waive a new PR finding, including reintroduction after a fix.
+            accepted = deferred(lock, head, current, today)
+            if base:
+                accepted &= previous
+            blockers = blocking(current, previous if base else accepted)
             errors += len(blockers)
             summary.append(f"- `{lock}` — {len(current)} advisories, {len(blockers)} blocking")
             for item in sorted(current):
                 status = "blocking" if item in blockers else "reported"
+                if item in accepted:
+                    status = f"deferred until {DOMUTILS_REVIEW} UTC (3.2.2)"
                 package, advisory, severity = item
                 summary.append(f"  - {status} — `{package}` {advisory} ({severity})")
         except (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError, subprocess.SubprocessError) as error:
