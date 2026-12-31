@@ -3,6 +3,7 @@ use crate::{Cancellation, Error, Result};
 use std::{
     io::{BufRead, BufReader, Read},
     process::{Child, Command, Stdio},
+    sync::atomic::{AtomicBool, Ordering},
     thread,
     time::{Duration, Instant},
 };
@@ -105,6 +106,7 @@ fn run_pipe<T: Send>(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    let reader_failed = AtomicBool::new(false);
     thread::scope(|scope| {
         // Declared inside the scope so early returns kill the child BEFORE scoped
         // reader threads are joined. Otherwise a blocked read could deadlock cleanup.
@@ -129,12 +131,29 @@ fn run_pipe<T: Send>(
             } else {
                 (Box::new(stdout), Box::new(stderr))
             };
-        let output = scope.spawn(move || read(selected));
+        let output = scope.spawn(|| {
+            let result = read(selected);
+            if result.is_err() {
+                reader_failed.store(true, Ordering::Relaxed);
+            }
+            result
+        });
+        // The flag only signals failure. Joining transfers the original error.
+        let join_output = || {
+            output
+                .join()
+                .map_err(|_| Error::Message("Output reader panicked".into()))
+        };
         let diagnostic = scope.spawn(move || read_diagnostic(other, matches!(pipe, Pipe::Demux)));
         let start = Instant::now();
         let status = loop {
             if cancellation.is_cancelled() {
                 return Err(Error::Cancelled);
+            }
+            if reader_failed.load(Ordering::Relaxed) {
+                // Reap drops before the scope joins the other pipe. A successful
+                // early read must still wait for exit and demux diagnostics.
+                return join_output()?;
             }
             if start.elapsed() >= timeout {
                 return Err(Error::Timeout);
@@ -144,9 +163,7 @@ fn run_pipe<T: Send>(
             }
             thread::sleep(Duration::from_millis(10));
         };
-        let output = output
-            .join()
-            .map_err(|_| Error::Message("Output reader panicked".into()))?;
+        let output = join_output()?;
         let diagnostic = diagnostic
             .join()
             .map_err(|_| Error::Message("Diagnostic reader panicked".into()))??;
@@ -180,7 +197,7 @@ pub(crate) fn limited_with_message(
     let mut bytes = Vec::new();
     (&mut reader).take(limit + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > limit {
-        // Returning closes the pipe; the supervisor will reap or time out the child.
+        // The supervisor stops the child even if it ignores the closed pipe.
         return Err(Error::Message(message.into()));
     }
     Ok(bytes)
@@ -196,6 +213,22 @@ mod tests {
         if let Ok(mode) = std::env::var("VSF_PROCESS_TEST_CHILD") {
             match mode.as_str() {
                 "sleep" => thread::sleep(Duration::from_secs(60)),
+                "hold" => {
+                    use std::io::Write;
+                    let lock =
+                        std::fs::File::create(std::env::var_os("VSF_TEST_LOCK").unwrap()).unwrap();
+                    lock.lock().unwrap();
+                    // Hold the file and both pipes open after exceeding the reader limit.
+                    for pipe in [
+                        &mut std::io::stdout() as &mut dyn Write,
+                        &mut std::io::stderr(),
+                    ] {
+                        pipe.write_all(b"\nready\nexcess\n").unwrap();
+                        pipe.flush().unwrap();
+                    }
+                    thread::sleep(Duration::from_secs(60));
+                }
+                "normal" => println!("normal exit"),
                 "diagnostic" => {
                     use std::io::Write;
                     std::io::stderr().write_all(&vec![b'x'; 100_000]).unwrap();
@@ -215,6 +248,69 @@ mod tests {
         command.args(["--exact", "process::tests::child", "--nocapture"]);
         command.env("VSF_PROCESS_TEST_CHILD", mode);
         command
+    }
+
+    #[test]
+    fn failed_reader_stops_the_child_and_preserves_the_limit_error() {
+        for pipe in [Pipe::Stdout, Pipe::Stderr] {
+            let dir = tempfile::tempdir().unwrap();
+            let lock = dir.path().join("child.lock");
+            let mut command = child_command("hold");
+            command.env("VSF_TEST_LOCK", &lock);
+            let start = Instant::now();
+            let result = run_pipe(
+                command,
+                &Cancellation::default(),
+                Duration::from_secs(10),
+                pipe,
+                |r| {
+                    let mut reader = BufReader::new(r);
+                    // The test harness may put its own text on stdout first.
+                    let mut line = String::new();
+                    while reader.read_line(&mut line)? != 0 {
+                        if line.trim() == "ready" {
+                            return limited_with_message(
+                                reader,
+                                1,
+                                "Selection output exceeds limit",
+                            );
+                        }
+                        line.clear();
+                    }
+                    Err(Error::Message("Missing child signal".into()))
+                },
+            );
+            assert!(
+                matches!(result, Err(Error::Message(ref message)) if message == "Selection output exceeds limit"),
+                "{result:?}"
+            );
+            assert!(start.elapsed() < Duration::from_secs(5));
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(lock)
+                .unwrap()
+                .try_lock()
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn early_reader_success_still_waits_for_child_exit() {
+        let result = run(
+            child_command("sleep"),
+            &Cancellation::default(),
+            Duration::from_millis(100),
+            |_| Ok(()),
+        );
+        assert!(matches!(result, Err(Error::Timeout)));
+        let bytes = run(
+            child_command("normal"),
+            &Cancellation::default(),
+            Duration::from_secs(5),
+            |r| limited(r, 1024),
+        )
+        .unwrap();
+        assert!(String::from_utf8(bytes).unwrap().contains("normal exit"));
     }
 
     #[test]
