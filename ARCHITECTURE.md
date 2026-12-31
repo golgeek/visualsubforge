@@ -83,6 +83,11 @@ use independent checksums. Only a higher beta with a matching prerelease
 flag appears in the optional download section. The browser serves local
 styles, scripts, fonts and media. See the [website guide](website/README.md).
 
+The website build and checks use Cheerio directly. The desktop test harness
+uses it through WebdriverIO. Both npm manifests override requests for
+`parse5` 7 with 8.1.1 to address GHSA-wp8c-jm64-5g84. Remove each override
+when its dependency tree resolves to a patched parser on its own.
+
 ## Build identity
 
 The desktop and CLI Cargo build scripts share `build/identity.rs`. It reads

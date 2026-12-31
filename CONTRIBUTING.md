@@ -183,3 +183,31 @@ macOS credentials. Package creation does not establish release support.
 For code navigation, start with the [architecture walkthrough](ARCHITECTURE.md#two-end-to-end-paths)
 and [frontend owners](src/lib/README.md). Native devices, composition, focus,
 real dialogs and physical input require separately identified desktop evidence.
+
+## Dependency audits
+
+The **Dependency audits** workflow checks the workspace and NSIS helper Cargo locks
+against RustSec and runs npm audit on the app, website and screen reader harness,
+including development packages. It reads committed files without installing project
+dependencies. On dependency PRs, it compares the proposed merge with the base commit
+and blocks new Rust vulnerabilities and new high or critical npm advisories per package
+and lockfile. Existing findings stay visible in the summary. RustSec maintenance and
+unsoundness warnings appear in the job log. The offline check uses the freshly
+downloaded advisory database. It excludes registry yanks, which require a separate
+crates.io index. A failed scan fails the job.
+
+Run the workflow manually to check all outstanding findings at those thresholds.
+It also runs weekly so new advisories surface without a dependency change. Keep
+Dependabot alerts and updates enabled for notifications and proposed fixes.
+
+The full scan reports two high-severity denial-of-service advisories in
+`domutils` 3.2.2, [GHSA-42h4-gpjh-8xhf](https://github.com/advisories/GHSA-42h4-gpjh-8xhf)
+and [GHSA-67qx-9g9r-35qr](https://github.com/advisories/GHSA-67qx-9g9r-35qr).
+Until 2027-02-01 UTC, only the single reviewed copy in each of the desktop
+test tools and website build tools may pass with these findings. Keep input
+to those tools trusted. New PR findings still block. The full scan blocks
+again on expiry, critical severity, another copy or a different version.
+
+Cheerio's selector stack needs the removed `domutils.isTag` API. Remove the
+exception as soon as compatible fixes land. Check Cheerio selectors, website
+fixture builds and static checks, desktop tests and a full audit before removal.

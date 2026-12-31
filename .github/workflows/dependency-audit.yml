@@ -1,0 +1,46 @@
+name: Dependency audits
+on:
+  pull_request:
+    paths:
+      - '**/Cargo.lock'
+      - '**/Cargo.toml'
+      - '**/package-lock.json'
+      - '**/package.json'
+      - .github/workflows/dependency-audit.yml
+      - scripts/dependency_audit.py
+      - tests/release/test_dependency_audit.py
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Test audit policy
+        run: python3 -m unittest discover -s tests/release -p test_dependency_audit.py
+      - name: Verify cargo-audit and fetch RustSec once
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --output audit.tgz https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.23.0/cargo-audit-x86_64-unknown-linux-gnu-v0.23.0.tgz
+          echo 'b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59  audit.tgz' | sha256sum --check
+          tar -xzf audit.tgz --strip-components=1 cargo-audit-x86_64-unknown-linux-gnu-v0.23.0/cargo-audit
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          git clone --depth=1 https://github.com/RustSec/advisory-db.git advisory-db
+          git -C advisory-db rev-parse HEAD
+      - name: Check both Cargo and all three npm lockfiles
+        env:
+          AUDIT_BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/dependency_audit.py "$RUNNER_TEMP/advisory-db"
