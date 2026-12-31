@@ -17,6 +17,21 @@ impl Drop for Reap {
     }
 }
 
+// Signal both returned errors and unwinding. The supervisor joins the reader
+// to distinguish them and retrieve the original error.
+struct ReaderCompletion<'a> {
+    failed: &'a AtomicBool,
+    succeeded: bool,
+}
+
+impl Drop for ReaderCompletion<'_> {
+    fn drop(&mut self) {
+        if !self.succeeded {
+            self.failed.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
 pub(crate) fn run<T: Send>(
     command: Command,
     cancellation: &Cancellation,
@@ -132,13 +147,14 @@ fn run_pipe<T: Send>(
                 (Box::new(stdout), Box::new(stderr))
             };
         let output = scope.spawn(|| {
+            let mut completion = ReaderCompletion {
+                failed: &reader_failed,
+                succeeded: false,
+            };
             let result = read(selected);
-            if result.is_err() {
-                reader_failed.store(true, Ordering::Relaxed);
-            }
+            completion.succeeded = result.is_ok();
             result
         });
-        // The flag only signals failure. Joining transfers the original error.
         let join_output = || {
             output
                 .join()
@@ -250,48 +266,63 @@ mod tests {
         command
     }
 
+    fn read_from_held_child(
+        pipe: Pipe,
+        read: impl FnOnce(&mut dyn Read) -> Result<Vec<u8>> + Send,
+    ) -> Result<Vec<u8>> {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = dir.path().join("child.lock");
+        let mut command = child_command("hold");
+        command.env("VSF_TEST_LOCK", &lock);
+        let start = Instant::now();
+        let result = run_pipe(
+            command,
+            &Cancellation::default(),
+            Duration::from_secs(10),
+            pipe,
+            |r| {
+                let mut reader = BufReader::new(r);
+                // The test harness may put its own text on stdout first.
+                let mut line = String::new();
+                while reader.read_line(&mut line)? != 0 {
+                    if line.trim() == "ready" {
+                        return read(&mut reader);
+                    }
+                    line.clear();
+                }
+                Err(Error::Message("Missing child signal".into()))
+            },
+        );
+        assert!(start.elapsed() < Duration::from_secs(5));
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(lock)
+            .unwrap()
+            .try_lock()
+            .unwrap();
+        result
+    }
+
     #[test]
     fn failed_reader_stops_the_child_and_preserves_the_limit_error() {
         for pipe in [Pipe::Stdout, Pipe::Stderr] {
-            let dir = tempfile::tempdir().unwrap();
-            let lock = dir.path().join("child.lock");
-            let mut command = child_command("hold");
-            command.env("VSF_TEST_LOCK", &lock);
-            let start = Instant::now();
-            let result = run_pipe(
-                command,
-                &Cancellation::default(),
-                Duration::from_secs(10),
-                pipe,
-                |r| {
-                    let mut reader = BufReader::new(r);
-                    // The test harness may put its own text on stdout first.
-                    let mut line = String::new();
-                    while reader.read_line(&mut line)? != 0 {
-                        if line.trim() == "ready" {
-                            return limited_with_message(
-                                reader,
-                                1,
-                                "Selection output exceeds limit",
-                            );
-                        }
-                        line.clear();
-                    }
-                    Err(Error::Message("Missing child signal".into()))
-                },
-            );
+            let result = read_from_held_child(pipe, |reader| {
+                limited_with_message(reader, 1, "Selection output exceeds limit")
+            });
             assert!(
                 matches!(result, Err(Error::Message(ref message)) if message == "Selection output exceeds limit"),
                 "{result:?}"
             );
-            assert!(start.elapsed() < Duration::from_secs(5));
-            std::fs::OpenOptions::new()
-                .write(true)
-                .open(lock)
-                .unwrap()
-                .try_lock()
-                .unwrap();
         }
+    }
+
+    #[test]
+    fn panicking_reader_stops_the_child_promptly() {
+        let result = read_from_held_child(Pipe::Stderr, |_| panic!("Simulated parser bug"));
+        assert!(
+            matches!(result, Err(Error::Message(ref message)) if message == "Output reader panicked"),
+            "{result:?}"
+        );
     }
 
     #[test]
