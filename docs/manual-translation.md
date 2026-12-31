@@ -84,13 +84,19 @@ reference snapshot. Each returned target position and cue ID belongs to the
 borrowed target revision. Use the page total to distinguish no match from a
 later page. A timing match alone never confirms a translation.
 
-`translation::speakers` reads ASS/SSA Name and Actor separately, skipping leading
-spaces and tabs and omitting empty fields. It reads WebVTT voice annotations
-in source order, preserving their markup spelling.
-These are cue-level hints. They can disagree or apply to only part of a line.
-An empty list means no explicit evidence. Ambiguous WebVTT markup or a cue over
-the 64 KiB inspection limit returns an error instead of partial voice evidence.
-SRT dialogue labels are not treated as metadata.
+Use `Reference::speakers` for a source row or `translation::speakers` for a
+target position in a captured document. Both use the snapshot's format.
+`Unavailable` means SRT or an ASS/SSA event without Name or Actor fields.
+`Absent` means the fields are blank or a WebVTT cue has no voice.
+`Present` preserves separate Name and Actor values after leading spaces and
+tabs, or WebVTT voices in source order with their raw annotation spelling.
+These cue-level hints can disagree or apply to only part of a line.
+
+A bare ampersand can still warn about unsafe editing without hiding voices.
+An unclosed tag opener such as the less-than sign in `a < b` makes tag
+boundaries unreliable. Handle malformed tags and WebVTT cues above the
+64 KiB inspection limit as per-cue errors. Never infer a speaker from a
+dialogue label or silently treat an error as absence.
 
 The desktop owner now keeps accepted reference context with Rust's loaded target,
 separate from its existing Editor history. Context consists of the immutable
@@ -250,6 +256,14 @@ reading/browsing, matching, independent target edit/serialize/reopen/Undo/Redo
 and exact source preservation are measured. Four pinned disjoint fixtures query
 every target cue and require exactly its own reference cue. The dense fixture
 checks all 50 pages of 10,000 overlapping tagged-SRT cues and mid-scan cancellation.
+
+The historical results below predate reverse lookup and speaker inspection.
+The current benchmark includes both in the same 500 ms p95 and 96 MiB budgets.
+It also reports `forward_p95_ms` for the original match queries,
+`reverse_p95_ms` for target indexing, reference browsing and reverse queries,
+and `speakers_p95_ms` for a separate pass over every reference cue.
+Each phase has its own percentile. The combined `p95_ms` includes the other
+work above and is measured independently.
 
 | 10,000-cue workload | Exact SHA-256 | p95 / maximum ms |
 | --- | --- | --- |

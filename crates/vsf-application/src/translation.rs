@@ -9,7 +9,7 @@ use subtitle_core::{Cue, Milliseconds};
 use subtitle_formats::{Format, Parsed};
 
 mod evidence;
-pub use evidence::{Speaker, SpeakerOrigin, speakers};
+pub use evidence::{Speaker, SpeakerEvidence, SpeakerOrigin, speakers};
 
 pub const MAX_READING_BYTES: usize = crate::subtitle_markup::MAX_CUE_BYTES;
 pub const MAX_PAGE_ROWS: usize = 200;

@@ -1721,8 +1721,10 @@ mapped interval of a browsed or matched reference row. Both return bounded
 pages in chronological order with document order breaking ties. Neither
 stores a matrix of pairs or confirms an alignment. The desktop owner remains
 responsible for checking generation, revision and translation epoch before
-using a result. The application reads speaker evidence on demand from either
-cue, independently of timing and without modifying its source metadata.
+using a result. The application reads speaker evidence on demand by position
+and takes the format from the same reference or target snapshot. It distinguishes
+unavailable fields from empty evidence and keeps markup errors local to the cue.
+Speaker metadata never decides timing matches.
 
 The loaded document now has a separate `review` context alongside translation.
 It reuses immutable Reference and path/provenance validation through a distinct
