@@ -75,7 +75,7 @@ For an end-to-end native build and launch on the current Apple Silicon Mac, use
 ANGLE SDK. Audio candidates remain
 experimental until the [native adoption gates](docs/native-runtime.md#remaining-adoption-gates) pass.
 
-Run all commands from the repository root. Rust 1.98.1 (including rustfmt and Clippy) is selected by `rust-toolchain.toml`. Node 24.21.0 and its bundled npm 11.19.0 are pinned by `.nvmrc` and `package.json`. Commit both `Cargo.lock` and `package-lock.json`; use locked commands below rather than updating dependencies during routine setup.
+Run all commands from the repository root. Rust 1.101.0 (including rustfmt and Clippy) is selected by `rust-toolchain.toml`. Node 26.15.1 and its bundled npm 11.21.3 are pinned by `.nvmrc` and `package.json`. Commit both `Cargo.lock` and `package-lock.json`; use locked commands below rather than updating dependencies during routine setup.
 
 ### Prerequisites
 
@@ -104,7 +104,7 @@ npm ci
 npm run tauri -- dev -- --locked
 ```
 
-`nvm use` selects the version for the current shell; run it again in a new terminal. On Windows, install Node 24.21.0 with npm 11.19.0 using the official installer or a Windows-compatible version manager; POSIX nvm is not a Windows shell tool. CI reads `.nvmrc` directly through setup-node.
+`nvm use` selects the version for the current shell; run it again in a new terminal. On Windows, install Node 26.15.1 with npm 11.21.3 using the official installer or a Windows-compatible version manager; POSIX nvm is not a Windows shell tool. CI reads `.nvmrc` directly through setup-node.
 
 For native Windows ARM64 development, use the ARM64 Node distribution and Rust's `aarch64-pc-windows-msvc` host. Include **MSVC Build Tools for ARM64/ARM64EC** and a Windows SDK in the C++ build-tools installation; the default x64 compiler selection alone does not establish an ARM64 development environment. Verify `rustc -vV`, `node --version`, and `npm --version` before running the same locked checks below. The [status table](docs/status.md) distinguishes supplied-VM evidence from platform support.
 

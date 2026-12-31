@@ -29,17 +29,19 @@
       {disabled}
       title={selected}
       onclick={() => void matches.choose(selected)}
-      >{offer.paths.length === 1
-        ? t('openMatch', { filename: name(selected) })
-        : t('openSelected')}</button
     >
+      {offer.paths.length === 1
+        ? t('openMatch', { filename: name(selected) })
+        : t('openSelected')}
+    </button>
     <button
       data-variant="quiet"
       {disabled}
       aria-label={t('dismissMatches')}
       onclick={() => matches.dismiss()}
-      >{interfaceText().t('workspace:dismiss')}</button
     >
+      {interfaceText().t('workspace:dismiss')}
+    </button>
   </div>
 {/if}
 

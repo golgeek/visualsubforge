@@ -88,8 +88,8 @@
 <section aria-labelledby="shortcuts-settings-title">
   <h3 id="shortcuts-settings-title">{t('title')}</h3>
   <div class="toolbar">
-    <label
-      >{t('preset')}
+    <label>
+      {t('preset')}
       <select
         aria-label={t('presetLabel')}
         title={t(value.preset)}
@@ -106,12 +106,12 @@
         }}
       >
         {#each presetIds as id (id)}
-          {#if id !== 'custom' || value.preset === 'custom'}<option value={id}
-              >{t(id)}</option
-            >{/if}
+          {#if id !== 'custom' || value.preset === 'custom'}<option value={id}>
+              {t(id)}
+            </option>{/if}
         {/each}
-      </select></label
-    >
+      </select>
+    </label>
     <input
       autocomplete="off"
       autocorrect="off"
@@ -140,16 +140,15 @@
         {t('pluginInstructions', { chord: 'CmdOrCtrl+Shift', keys: 'F2–F9' })}
       </p>
       {#each registered as item (JSON.stringify([item.source, item.id]))}
-        {@const suggestion = suggestedKey(item.suggestion)}
-        {@const issue = conflict(item.key, item)}
-        {@const suggestedConflict = conflict(suggestion, item)}
+        {const suggestion = $derived(suggestedKey(item.suggestion))}
+        {const issue = $derived(conflict(item.key, item))}
+        {const suggestedConflict = $derived(conflict(suggestion, item))}
         <div class="binding-row plugin-row">
-          <strong
-            >{item.label}<small title={item.plugin.path}>{item.source}</small
-            ></strong
-          >
-          <label
-            >{t('pluginShortcut')}<span>
+          <strong>
+            {item.label}<small title={item.plugin.path}>{item.source}</small>
+          </strong>
+          <label>
+            {t('pluginShortcut')}<span>
               <input
                 aria-label={t('binding', {
                   action: item.label,
@@ -165,8 +164,8 @@
                   if (rejected) event.currentTarget.value = item.key;
                 }}
               />
-            </span></label
-          >
+            </span>
+          </label>
           {#if item.suggestion}
             <p>
               {t('pluginSuggested', { key: item.suggestion })}
@@ -177,8 +176,9 @@
                   type="button"
                   disabled={disabled || item.key === suggestion}
                   onclick={() => bindPlugin(item, suggestion)}
-                  >{t('pluginUse', { key: suggestion })}</button
                 >
+                  {t('pluginUse', { key: suggestion })}
+                </button>
               {/if}
             </p>
           {/if}
@@ -196,14 +196,13 @@
       <div class="binding-row" data-shortcut-action={action.id}>
         <strong>{action.label}<small>{action.groupLabel}</small></strong>
         {#each shortcutModes as mode (mode)}
-          {@const locked = [
-            'quit',
-            'focusWaveform',
-            'copyCues',
-            'pasteCues',
-          ].includes(action.id)}
-          <label
-            >{t(mode)}<span>
+          {const locked = $derived(
+            ['quit', 'focusWaveform', 'copyCues', 'pasteCues'].includes(
+              action.id,
+            ),
+          )}
+          <label>
+            {t(mode)}<span>
               <input
                 aria-label={t('binding', {
                   action: action.label,
@@ -237,12 +236,13 @@
                       .previousElementSibling as HTMLInputElement
                   )?.focus();
                 }}
-                >{recording === `${action.id}/${mode}`
-                  ? t('press')
-                  : t('record')}</button
               >
-            </span></label
-          >
+                {recording === `${action.id}/${mode}`
+                  ? t('press')
+                  : t('record')}
+              </button>
+            </span>
+          </label>
         {/each}
       </div>
     {/each}

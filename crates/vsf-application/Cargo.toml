@@ -10,7 +10,7 @@ publish.workspace = true
 base64 = "0.23.1"
 caseless = "=0.2.2"
 media-analysis = { path = "../media-analysis" }
-regex = "=1.13.1"
+regex = "=1.13.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
@@ -22,13 +22,13 @@ time = { version = "0.3", features = ["formatting"] }
 specta = { version = "=2.0.0-rc.25", features = ["derive"], optional = true }
 spellbook = "=0.4.2"
 unicode-normalization = "=0.1.26"
-unicode-segmentation = "=1.13.3"
+unicode-segmentation = "=1.14.0"
 web_atoms = "=0.2.6"
 encoding_rs = "=0.8.44"
 chardetng = "=1.0.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-rustix = { version = "1", features = ["fs"] }
+rustix = { version = "1.1.6", features = ["fs"] }
 
 [features]
 specta = ["dep:specta"]

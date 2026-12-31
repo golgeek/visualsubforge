@@ -19,23 +19,24 @@
 
 <div class="cue-operationbar" role="group" aria-label={t('title')}>
   {#each cueEditing.operations as op (op.operation)}
-    <Tooltip action={op.operation}
-      ><button
+    <Tooltip action={op.operation}>
+      <button
         data-plugin-launcher={op.operation === 'splitCue' ? '' : undefined}
         aria-describedby="workspace-tooltip"
         aria-label={op.label}
         disabled={!op.plan || workspace.busy || workspace.confirming}
         onclick={() => void workspace.run(op.operation)}
-        ><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"
-          ><path
+      >
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
+          <path
             d={paths[op.operation]}
             fill="none"
             stroke="currentColor"
             stroke-width="1.5"
-          /></svg
-        ><span class="sr-only">{op.label}</span></button
-      ></Tooltip
-    >
+          />
+        </svg><span class="sr-only">{op.label}</span>
+      </button>
+    </Tooltip>
   {/each}
 </div>
 

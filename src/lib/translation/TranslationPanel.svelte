@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from 'svelte/attachments';
   import { interfaceText } from '../i18n/interface.svelte';
   import ReferenceEncoding from './ReferenceEncoding.svelte';
   import { onMount } from 'svelte';
@@ -94,9 +95,9 @@
 
 {#snippet files()}
   <div class="actions">
-    <button disabled={disabled || !doc.loaded} onclick={() => onload(false)}
-      >{reference ? t('replace') : t('attach')}</button
-    >
+    <button disabled={disabled || !doc.loaded} onclick={() => onload(false)}>
+      {reference ? t('replace') : t('attach')}
+    </button>
     <button {disabled} onclick={() => onload(true)}>{t('copy')}</button>
     {#if reference}
       <button {disabled} onclick={ondetach}>{t('detach')}</button>
@@ -108,29 +109,34 @@
   <header>
     <strong>{reference ? t('reference') : t('title')}</strong>
     {#if reference}
-      <span class="source" title={reference.path}
-        >{reference.path.split(/[\\/]/).pop()}</span
-      >
-      <span class="offset"
-        >{t('offset', {
+      <span class="source" title={reference.path}>
+        {reference.path.split(/[\\/]/).pop()}
+      </span>
+      <span class="offset">
+        {t('offset', {
           value: (reference.offsetMs > 0 ? '+' : '') + reference.offsetMs,
-        })}</span
-      >
+        })}
+      </span>
       {#if ['ambiguous', 'likely'].includes(reference.decoding.evidence)}
-        <button class="warning" {disabled} onclick={onencoding}
-          >{t('guessed', {
+        <button class="warning" {disabled} onclick={onencoding}>
+          {t('guessed', {
             codec: reference.decoding.codec.toUpperCase(),
-          })}</button
-        >
+          })}
+        </button>
       {/if}
-      {#if doc.translation?.dirty}<span class="warning" title={t('unsavedHelp')}
-          >{t('unsaved')}</span
-        >{/if}
+      {#if doc.translation?.dirty}<span
+          class="warning"
+          title={t('unsavedHelp')}
+        >
+          {t('unsaved')}
+        </span>{/if}
       <button
         {disabled}
         aria-expanded={options}
-        onclick={() => (options = !options)}>{t('options')}</button
+        onclick={() => (options = !options)}
       >
+        {t('options')}
+      </button>
     {/if}
     <button
       class="close"
@@ -138,8 +144,10 @@
       aria-label={t('close')}
       title={t('close')}
       {disabled}
-      onclick={close}><span class="sr-only">{t('close')}</span></button
+      onclick={close}
     >
+      <span class="sr-only">{t('close')}</span>
+    </button>
   </header>
 
   {#if session.encoding}
@@ -150,7 +158,7 @@
       {t('intro')}
     </p>
   {:else if options}
-    {@const reading = reference.decoding}
+    {const reading = $derived(reference.decoding)}
     <div class="settings">
       <p>{t('encodingLabel', { codec: reading.codec.toUpperCase() })}</p>
       {#if reference.format !== 'vtt' && !['ascii', 'bom'].includes(reading.evidence)}
@@ -162,8 +170,8 @@
           applyOffset();
         }}
       >
-        <label
-          >{t('offsetLabel')}
+        <label>
+          {t('offsetLabel')}
           <input
             aria-label={t('offsetField')}
             inputmode="numeric"
@@ -189,8 +197,10 @@
         onclick={() => {
           options = false;
           session.retry();
-        }}>{t('refresh')}</button
+        }}
       >
+        {t('refresh')}
+      </button>
       <p class="hint">
         {t('viewHelp')}
       </p>
@@ -201,26 +211,26 @@
         <option value={false}>{t('matching')}</option>
         <option value={true}>{t('browse')}</option>
       </select>
-      <label
-        ><input type="checkbox" bind:checked={session.raw} {disabled} />
-        {t('raw')}</label
-      >
+      <label>
+        <input type="checkbox" bind:checked={session.raw} {disabled} />
+        {t('raw')}
+      </label>
       <div class="summary">
         {#if session.loading || slowQuery}
-          <span role="status"
-            >{session.loading ? t('loading') : t('reading')}</span
-          >
-          <button aria-label={t('cancel')} onclick={() => session.cancel()}
-            >{interfaceText().t('workspace:cancel')}</button
-          >
+          <span role="status">
+            {session.loading ? t('loading') : t('reading')}
+          </span>
+          <button aria-label={t('cancel')} onclick={() => session.cancel()}>
+            {interfaceText().t('workspace:cancel')}
+          </button>
         {:else if !session.browse && subtitles.dirty}
           <span class="warning" role="status">{t('draft')}</span>
         {:else if session.page && session.page.total > 0}
-          <span role="status" class="hint"
-            >{t(session.browse ? 'referenceCount' : 'matchingCount', {
+          <span role="status" class="hint">
+            {t(session.browse ? 'referenceCount' : 'matchingCount', {
               count: session.page.total,
-            })}</span
-          >
+            })}
+          </span>
         {/if}
       </div>
     </div>
@@ -236,29 +246,29 @@
           class="reference-rows"
           role="group"
           aria-label={t('list')}
-          use:restoreScroll
+          {@attach fromAction(restoreScroll)}
           onscroll={(event) =>
             (session.scrollTop = event.currentTarget.scrollTop)}
         >
           {#each session.page.rows as row (row.index)}
-            {@const text = session.raw ? row.raw : (row.reading ?? row.raw)}
-            {@const selected = session.selected === row.index}
+            {const text = $derived(
+              session.raw ? row.raw : (row.reading ?? row.raw),
+            )}
+            {const selected = $derived(session.selected === row.index)}
             <button
               aria-pressed={selected}
               {disabled}
               onclick={() => (session.selected = selected ? null : row.index)}
             >
-              <strong
-                >#{row.index + 1} · {time(row.startMs)} → {time(
-                  row.endMs,
-                )}</strong
-              >
-              <span lang=""
-                >{row.truncated ? t('excerpt', { text }) : text}</span
-              >
+              <strong>
+                #{row.index + 1} · {time(row.startMs)} → {time(row.endMs)}
+              </strong>
+              <span lang="">
+                {row.truncated ? t('excerpt', { text }) : text}
+              </span>
             </button>
             {#if selected && session.page.selected?.index === row.index}
-              {@const detail = session.page.selected}
+              {const detail = $derived(session.page.selected)}
               <section aria-label={t('selected')}>
                 <h3>{t('cue', { number: detail.index + 1 })}</h3>
                 {#if detail.warning}<p>{warningText(detail.warning)}</p>{/if}
@@ -293,13 +303,15 @@
               disabled={disabled || session.offset === 0}
               onclick={() =>
                 session.moveToPage(Math.max(0, session.offset - 100))}
-              >{t('previous')}</button
             >
+              {t('previous')}
+            </button>
             <button
               disabled={disabled || session.offset + 100 >= session.page.total}
               onclick={() => session.moveToPage(session.offset + 100)}
-              >{t('next')}</button
             >
+              {t('next')}
+            </button>
           </div>
         {/if}
       {/if}

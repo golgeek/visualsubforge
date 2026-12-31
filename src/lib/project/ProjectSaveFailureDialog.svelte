@@ -54,16 +54,16 @@
     {/if}
   </section>
   <div class="actions">
-    <button bind:this={cancel} onclick={() => onchoose('cancel')}
-      >{failure.savedSubtitles ? t('dismiss') : t('cancelQuit')}</button
-    >
-    <button onclick={() => onchoose('retry')}
-      >{failure.savedSubtitles ? t('retryProject') : t('retry')}</button
-    >
+    <button bind:this={cancel} onclick={() => onchoose('cancel')}>
+      {failure.savedSubtitles ? t('dismiss') : t('cancelQuit')}
+    </button>
+    <button onclick={() => onchoose('retry')}>
+      {failure.savedSubtitles ? t('retryProject') : t('retry')}
+    </button>
     {#if !failure.savedSubtitles}
-      <button onclick={() => onchoose('saveAs')}
-        >{interfaceText().t('actions:saveProjectAs')}</button
-      >
+      <button onclick={() => onchoose('saveAs')}>
+        {interfaceText().t('actions:saveProjectAs')}
+      </button>
       <button onclick={() => onchoose('quit')}>{t('quitWithoutSaving')}</button>
     {/if}
   </div>

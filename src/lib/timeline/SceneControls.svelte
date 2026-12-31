@@ -315,14 +315,14 @@
         value={view.phase === 'candidates' ? undefined : view.progress}
       ></progress>
     {/if}
-    <span class="status" role="status" title={statusTitle}
-      >{warning || summary}</span
-    >
+    <span class="status" role="status" title={statusTitle}>
+      {warning || summary}
+    </span>
     {#if view?.olderScan}
       <span>{t('older')}</span>
-      <button disabled={disabled || pending} onclick={rescan}
-        >{t('rescan')}</button
-      >
+      <button disabled={disabled || pending} onclick={rescan}>
+        {t('rescan')}
+      </button>
     {/if}
   </div>
 {/if}

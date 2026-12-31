@@ -46,24 +46,24 @@
     />
   </div>
   <div class="reading">
-    <span
-      >{value.data.durationMs === null
+    <span>
+      {value.data.durationMs === null
         ? t('noDuration')
-        : `${(value.data.durationMs / 1000).toFixed(3)} s`}</span
-    >
+        : `${(value.data.durationMs / 1000).toFixed(3)} s`}
+    </span>
     <Meter
       value={value.data.durationMs}
       maximum={profile.rules.duration.maximumMs}
       label={t('duration', { label })}
     />
   </div>
-  <span
-    >{t('summary', {
+  <span>
+    {t('summary', {
       characters: t('characters', { count: value.data.characters }),
       lines: t('lines', { count: value.lineCount }),
       longest: value.longestLine,
-    })}</span
-  >
+    })}
+  </span>
 </div>
 
 <style>

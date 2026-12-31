@@ -10,14 +10,14 @@
 <div class="ghosts" aria-hidden="true">
   {#each ghosts as ghost (ghost.id)}
     {#if span > 0 && ghost.endMs / 1000 >= start && ghost.startMs / 1000 <= start + span}
-      {@const left = Math.max(0, ((ghost.startMs / 1000 - start) / span) * 100)}
-      {@const right = Math.min(
-        100,
-        ((ghost.endMs / 1000 - start) / span) * 100,
+      {const left = $derived(
+        Math.max(0, ((ghost.startMs / 1000 - start) / span) * 100),
+      )}
+      {const right = $derived(
+        Math.min(100, ((ghost.endMs / 1000 - start) / span) * 100),
       )}
       <div
-        class="ghost"
-        class:updating={ghost.updating}
+        class={['ghost', { updating: ghost.updating }]}
         data-preview-cue={ghost.id}
         style:left={`${left}%`}
         style:width={`${Math.max(0, right - left)}%`}

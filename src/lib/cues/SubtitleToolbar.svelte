@@ -22,17 +22,17 @@
 </script>
 
 <div class="cue-followbar">
-  <label
-    ><input
+  <label>
+    <input
       aria-label={t('metrics')}
       type="checkbox"
       bind:checked={preferences.showQualityMetrics}
-    /> <span class="full">{t('metrics')}</span><span class="compact"
-      >{t('shortMetrics')}</span
-    ></label
-  >
-  <label
-    ><input
+    /> <span class="full">{t('metrics')}</span><span class="compact">
+      {t('shortMetrics')}
+    </span>
+  </label>
+  <label>
+    <input
       type="checkbox"
       aria-label={interfaceText().t('waveform:follow')}
       checked={navigation.following !== 'off'}
@@ -41,20 +41,21 @@
       }}
     />
     <span class="full">{interfaceText().t('waveform:follow')}</span><span
-      class="compact">{t('shortFollow')}</span
-    ></label
-  >
+      class="compact"
+    >
+      {t('shortFollow')}
+    </span>
+  </label>
   <!-- Keep the same footprint while following is paused or a draft is pending. -->
   <span
     id={statusId}
-    class="status"
-    class:reserve={!suspended}
+    class={['status', { reserve: !suspended }]}
     data-draft={t('draft')}
   >
     <span>{draftDirty ? t('draft') : t('paused')}</span>
   </span>
   <button
-    class:reserve={!suspended}
+    class={{ reserve: !suspended }}
     aria-describedby={suspended ? statusId : undefined}
     title={suspended ? (draftDirty ? t('draft') : t('jump')) : undefined}
     aria-label={suspended ? t('jump') : undefined}
@@ -64,11 +65,12 @@
       workspace.confirming}
     onclick={() => navigation.resumeFollowing()}
   >
-    <span class="full" data-label={t('jump')}>{suspended ? t('jump') : ''}</span
-    >
-    <span class="compact" data-label={t('shortJump')}
-      >{suspended ? t('shortJump') : ''}</span
-    >
+    <span class="full" data-label={t('jump')}>
+      {suspended ? t('jump') : ''}
+    </span>
+    <span class="compact" data-label={t('shortJump')}>
+      {suspended ? t('shortJump') : ''}
+    </span>
   </button>
 </div>
 

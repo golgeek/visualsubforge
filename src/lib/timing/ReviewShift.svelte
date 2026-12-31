@@ -255,8 +255,8 @@
 >
   <header><h2 id="shift-title">{t('title')}</h2></header>
   <div class="review-content">
-    <label
-      >{t('scope')}
+    <label>
+      {t('scope')}
       <select
         aria-label={t('scopeLabel')}
         bind:value={scope}
@@ -267,18 +267,19 @@
         }}
       >
         <option value="selected">{t('selected')}</option>
-        <option value="following" disabled={primaryIndex < 0}
-          >{t('following')}</option
-        >
+        <option value="following" disabled={primaryIndex < 0}>
+          {t('following')}
+        </option>
         <option value="filtered">{t('filtered')}</option>
         <option value="all">{t('all')}</option>
         <option
           value="playhead"
           disabled={playhead() === null && scope !== 'playhead'}
-          >{t('playhead')}</option
         >
-      </select></label
-    >
+          {t('playhead')}
+        </option>
+      </select>
+    </label>
     <p class="scope-count">
       {scope === 'following' && primaryIndex >= 0
         ? t('remaining', { row: primaryIndex + 1, count: scopeCount })
@@ -290,21 +291,23 @@
         <button
           disabled={!session.canClose || playhead() === null}
           onclick={() => (scopePlayhead = playhead())}
-          >{t('captureScope')}</button
         >
+          {t('captureScope')}
+        </button>
       </p>
     {/if}
-    <label
-      >{t('operation')}
+    <label>
+      {t('operation')}
       <select
         aria-label={t('batch')}
         bind:value={operation}
         disabled={session.accepting}
-        ><option value="shift">{t('shift')}</option><option value="align"
-          >{t('align')}</option
-        ></select
-      ></label
-    >
+      >
+        <option value="shift">{t('shift')}</option><option value="align">
+          {t('align')}
+        </option>
+      </select>
+    </label>
     {#if operation === 'align'}<p>
         {anchor === null
           ? t('captureHelp')
@@ -312,19 +315,21 @@
       </p>
       <button
         disabled={session.accepting || playhead() === null}
-        onclick={() => (anchor = playhead())}>{t('capturePaused')}</button
+        onclick={() => (anchor = playhead())}
       >
+        {t('capturePaused')}
+      </button>
     {:else}
-      <label
-        >{t('by')}
+      <label>
+        {t('by')}
         <input
           aria-label={t('offset')}
           bind:this={offsetField}
           bind:value={offset}
           inputmode="numeric"
           disabled={session.accepting}
-        /> ms</label
-      >
+        /> ms
+      </label>
       <p>
         {t('help')}
       </p>
@@ -342,8 +347,10 @@
       </p>
       <button
         disabled={!session.canStart}
-        onclick={() => void session.applyDraft()}>{t('applyDraft')}</button
+        onclick={() => void session.applyDraft()}
       >
+        {t('applyDraft')}
+      </button>
     {:else if !scopeCount}
       <p role="status">{t('empty')}</p>
     {:else if request && !session.error && !session.retrying}
@@ -358,8 +365,8 @@
             })
           : t('updating')}
       >
-        <span
-          >{session.accepting
+        <span>
+          {session.accepting
             ? t('applying')
             : !session.current || session.pending || session.running || !view
               ? t('updating')
@@ -374,8 +381,8 @@
                       offset:
                         (Number(view.offsetMs) > 0 ? '+' : '') + view.offsetMs,
                     })
-                  : t('changes', { count: view.changed })}</span
-        >
+                  : t('changes', { count: view.changed })}
+        </span>
       </p>
     {/if}
     {#if session.error || session.retrying || view?.phase === 'stale' || view?.phase === 'failed'}
@@ -390,8 +397,10 @@
           aria-describedby="shift-preview-error"
           aria-disabled={session.retrying}
           aria-busy={session.retrying}
-          onclick={() => session.retry()}>{t('retry')}</button
-        >{/if}
+          onclick={() => session.retry()}
+        >
+          {t('retry')}
+        </button>{/if}
     {/if}
     {#if view?.selectionError}<p role="alert" title={view.selectionError}>
         {t('coupled')}
@@ -410,17 +419,17 @@
               onchange={(event) =>
                 toggle(Number(row.cueId), event.currentTarget.checked)}
             />
-            <span
-              ><strong>{t('cue', { number: row.cueIndex + 1 })}</strong><small
-                >{t('start', {
+            <span>
+              <strong>{t('cue', { number: row.cueIndex + 1 })}</strong><small>
+                {t('start', {
                   before: time(row.oldStartMs),
                   after: time(row.newStartMs),
                 })}<br />{t('end', {
                   before: time(row.oldEndMs),
                   after: time(row.newEndMs),
-                })}</small
-              ></span
-            >
+                })}
+              </small>
+            </span>
           </label>
         {/each}
       </div>
@@ -432,19 +441,22 @@
           disabled={!pagingBusy && !navPage.offset}
           aria-disabled={pagingBusy || !navPage.offset}
           onclick={() => changePage(Math.max(0, navPage.offset - 100))}
-          >{t('previous')}</button
         >
-        <span
-          >{navPage.offset + 1}–{navPage.offset + navPage.rows.length} / {navPage.total}</span
-        >
+          {t('previous')}
+        </button>
+        <span>
+          {navPage.offset + 1}–{navPage.offset + navPage.rows.length} / {navPage.total}
+        </span>
         <button
           bind:this={nextButton}
           disabled={!pagingBusy &&
             navPage.offset + navPage.rows.length >= navPage.total}
           aria-disabled={pagingBusy ||
             navPage.offset + navPage.rows.length >= navPage.total}
-          onclick={() => changePage(navPage.offset + 100)}>{t('next')}</button
+          onclick={() => changePage(navPage.offset + 100)}
         >
+          {t('next')}
+        </button>
       </nav>
     {/if}
     {#if previewIds().length > 200}<p class="hint">
@@ -453,9 +465,9 @@
     <p class="hint">{t('undo')}</p>
   </div>
   <footer>
-    <button disabled={!session.canClose} onclick={() => onclose()}
-      >{t('close')}</button
-    >
+    <button disabled={!session.canClose} onclick={() => onclose()}>
+      {t('close')}
+    </button>
     <button
       class="apply"
       data-size={t('applyChanges', {
@@ -464,12 +476,13 @@
       data-variant="primary"
       disabled={!session.canAccept}
       onclick={() => void accept()}
-      ><span
-        >{currentPage
-          ? t('applyChanges', { count: currentPage.changed })
-          : t('apply')}</span
-      ></button
     >
+      <span>
+        {currentPage
+          ? t('applyChanges', { count: currentPage.changed })
+          : t('apply')}
+      </span>
+    </button>
   </footer>
 </dialog>
 

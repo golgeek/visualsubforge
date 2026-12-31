@@ -114,37 +114,40 @@
 >
   <header>
     <h2>{t('title')}</h2>
-    <button disabled={pending} onclick={() => void onclose()}
-      >{t('done')}</button
-    >
+    <button disabled={pending} onclick={() => void onclose()}>
+      {t('done')}
+    </button>
   </header>
   <p>
     {t('help')}
   </p>
   <div class="controls">
-    <label
-      >{t('panel')}
-      <select bind:value={selected} disabled={pending}
-        >{#each panels as panel (panel)}<option value={panel}
-            >{panelName(panel)}</option
-          >{/each}</select
-      ></label
-    >
-    <label
-      >{t('drop')}
+    <label>
+      {t('panel')}
+      <select bind:value={selected} disabled={pending}>
+        {#each panels as panel (panel)}<option value={panel}>
+            {panelName(panel)}
+          </option>{/each}
+      </select>
+    </label>
+    <label>
+      {t('drop')}
       <select bind:value={kind} disabled={pending}>
-        <option value="swap">{t('swap')}</option><option value="before"
-          >{t('before')}</option
-        ><option value="after">{t('after')}</option><option value="beside"
-          >{t('beside')}</option
+        <option value="swap">{t('swap')}</option><option value="before">
+          {t('before')}
+        </option><option value="after">{t('after')}</option><option
+          value="beside"
         >
-      </select></label
-    >
+          {t('beside')}
+        </option>
+      </select>
+    </label>
     <button
       disabled={pending || !shown.includes(selected)}
       onclick={() => void move({ panel: selected, kind: 'hide' })}
-      >{t('hide')}</button
     >
+      {t('hide')}
+    </button>
   </div>
   <div class="schematic" role="group" aria-label={t('slots')}>
     {#each layout.arrangement.rows as row, index (index)}
@@ -153,7 +156,7 @@
           {#each row.panels as panel (panel)}
             <button
               data-panel={panel}
-              class:destination={destination === panel}
+              class={{ destination: destination === panel }}
               disabled={pending}
               aria-label={t('place', {
                 source: panelName(selected),
@@ -168,12 +171,14 @@
                 if (!suppressClick)
                   void move({ panel: selected, target: panel, kind });
                 suppressClick = false;
-              }}>{panelName(panel)}</button
+              }}
             >
+              {panelName(panel)}
+            </button>
           {/each}
         </div>
-        <label
-          >{t('height')}
+        <label>
+          {t('height')}
           <input
             type="number"
             min="0"
@@ -185,10 +190,10 @@
               if (event.currentTarget.validity.valid)
                 resize(index, 'weight', event.currentTarget.valueAsNumber);
             }}
-          /></label
-        >
-        {#if row.panels.length === 2}<label
-            >{t('width')}
+          />
+        </label>
+        {#if row.panels.length === 2}<label>
+            {t('width')}
             <input
               type="number"
               min="20"
@@ -199,28 +204,31 @@
                 if (event.currentTarget.validity.valid)
                   resize(index, 'split', event.currentTarget.valueAsNumber);
               }}
-            /></label
-          >{/if}
+            />
+          </label>{/if}
       </div>
     {/each}
   </div>
   <div class="hidden">
-    <strong>{t('hidden')}</strong
-    >{#each panels.filter((panel) => !shown.includes(panel)) as panel (panel)}<button
+    <strong>
+      {t('hidden')}
+    </strong>{#each panels.filter((panel) => !shown.includes(panel)) as panel (panel)}<button
         disabled={pending}
         onpointerdown={(event) => beginDrag(event, panel)}
         onpointermove={moveDrag}
         onpointerup={(event) => endDrag(event)}
         onpointercancel={(event) => endDrag(event, true)}
         onlostpointercapture={(event) => endDrag(event, true)}
-        onclick={() => (selected = panel)}>{panelName(panel)}</button
-      >{/each}
+        onclick={() => (selected = panel)}
+      >
+        {panelName(panel)}
+      </button>{/each}
   </div>
   <p class="hint">
     {t('hint')}
   </p>
-  <label class="remember"
-    ><input
+  <label class="remember">
+    <input
       type="checkbox"
       checked={layout.remembered}
       disabled={pending || !projectPath}
@@ -228,12 +236,12 @@
         const value = event.currentTarget.checked;
         void run(() => layout.rememberForProject(value));
       }}
-    />{t('remember')}</label
-  >
+    />{t('remember')}
+  </label>
   <div class="hint scope">
     {#if projectPath}
-      <p class:reserved={!layout.remembered}>{t('projectHint')}</p>
-      <p class:reserved={layout.remembered}>{t('userHint')}</p>
+      <p class={{ reserved: !layout.remembered }}>{t('projectHint')}</p>
+      <p class={{ reserved: layout.remembered }}>{t('userHint')}</p>
     {:else}
       <p>{t('noProject')}</p>
     {/if}
@@ -243,15 +251,17 @@
     {#if notice}<p role="status">{notice}</p>{/if}
   </div>
   <footer>
-    <button disabled={pending} onclick={() => void run(() => layout.reset())}
-      >{t('reset')}</button
-    ><button
+    <button disabled={pending} onclick={() => void run(() => layout.reset())}>
+      {t('reset')}
+    </button><button
       disabled={pending || !projectPath}
       onclick={() =>
         void run(async () => {
           if (await onsave()) notice = t('saved');
-        })}>{t('save')}</button
+        })}
     >
+      {t('save')}
+    </button>
   </footer>
 </dialog>
 

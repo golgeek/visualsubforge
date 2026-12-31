@@ -104,8 +104,8 @@ up afterward; the VM's original idle-pausing preference must also be restored.
 
 ## Candidate execution boundary
 
-The experiment pins `rquickjs`/`rquickjs-core`/`rquickjs-sys` 0.14.0 and the latter's
-bundled QuickJS-NG 0.16.2 sources. The binding and engine use MIT licenses. Published
+The host pins `rquickjs`/`rquickjs-core`/`rquickjs-sys` 0.15.0 and the latter's
+bundled QuickJS-NG snapshot with the fixes for [RUSTSEC-2026-0709](https://rustsec.org/advisories/RUSTSEC-2026-0709.html). The binding and engine use MIT licenses. Published
 crate checksums are in Cargo.lock. The CLI now links the runtime; its non-dev
 dependency closure includes these components. The source collector retains the
 published engine notices and uses the existing pinned-upstream fallback for
@@ -121,7 +121,7 @@ OS security sandbox. It does not claim protection from native engine exploits or
 an OS-enforced total RSS limit. This initial host is intended for explicitly
 installed local plugins, not arbitrary remote code execution.
 
-The [versioned rquickjs API](https://docs.rs/rquickjs/0.14.0/rquickjs/struct.Runtime.html)
+The [versioned rquickjs API](https://docs.rs/rquickjs/0.15.0/rquickjs/struct.Runtime.html)
 provides heap/stack limits and interruption. The default C allocator is retained;
 the binding documents that custom allocator features bypass its memory limit.
 The `std` feature alone is enabled: no module resolver, native module loader,

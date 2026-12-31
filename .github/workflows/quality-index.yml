@@ -19,11 +19,11 @@ jobs:
       WEBKIT_DISABLE_DMABUF_RENDERER: '1'
       LP_NUM_THREADS: '2'
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -92,7 +92,8 @@ jobs:
             mkdir "$RUNNER_TEMP/base"
             git archive "$BASE" | tar -x -C "$RUNNER_TEMP/base"
             # Ensure Cargo rechecks every workspace crate in the second checkout.
-            (cd "$RUNNER_TEMP/base" && find src-tauri/src crates -name '*.rs' -exec touch {} + && npm ci && build)
+            # The baseline may pin another Node version than the one this job selected.
+            (cd "$RUNNER_TEMP/base" && find src-tauri/src crates -name '*.rs' -exec touch {} + && npm ci --engine-strict=false && build)
             for lane in --performance --scenes; do
               desktop "$lane" --index-only || echo "Baseline failed $lane"
             done

@@ -42,26 +42,26 @@
       error = '';
     }}
   >
-    <label
-      ><input
+    <label>
+      <input
         type="checkbox"
         checked={value.enabled}
         onchange={(e) =>
           onchange({ ...value, enabled: e.currentTarget.checked })}
       />
-      {t('enabled')}</label
-    >
-    <label
-      ><input
+      {t('enabled')}
+    </label>
+    <label>
+      <input
         type="checkbox"
         checked={value.snapCues}
         onchange={(e) =>
           onchange({ ...value, snapCues: e.currentTarget.checked })}
       />
-      {t('gaps')}</label
-    >
-    <label
-      >{t('between')}
+      {t('gaps')}
+    </label>
+    <label>
+      {t('between')}
       <input
         type="number"
         required
@@ -70,19 +70,19 @@
         step="1"
         value={value.cueGapMs}
         onchange={(e) => number('cueGapMs', e)}
-      /></label
-    >
-    <label
-      ><input
+      />
+    </label>
+    <label>
+      <input
         type="checkbox"
         checked={value.snapScenes}
         onchange={(e) =>
           onchange({ ...value, snapScenes: e.currentTarget.checked })}
       />
-      {t('buffers')}</label
-    >
-    <label
-      >{t('before')}
+      {t('buffers')}
+    </label>
+    <label>
+      {t('before')}
       <input
         type="number"
         required
@@ -91,10 +91,10 @@
         step="1"
         value={value.sceneBeforeMs}
         onchange={(e) => number('sceneBeforeMs', e)}
-      /></label
-    >
-    <label
-      >{t('after')}
+      />
+    </label>
+    <label>
+      {t('after')}
       <input
         type="number"
         required
@@ -103,10 +103,10 @@
         step="1"
         value={value.sceneAfterMs}
         onchange={(e) => number('sceneAfterMs', e)}
-      /></label
-    >
-    <label
-      >{t('distance')}
+      />
+    </label>
+    <label>
+      {t('distance')}
       <input
         type="number"
         required
@@ -115,8 +115,8 @@
         step="1"
         value={value.snapDistancePx}
         onchange={(e) => number('snapDistancePx', e)}
-      /></label
-    >
+      />
+    </label>
     <button type="button" onclick={onimport}>{t('import')}</button>
     <button type="button" onclick={onexport}>{t('export')}</button>
   </fieldset>

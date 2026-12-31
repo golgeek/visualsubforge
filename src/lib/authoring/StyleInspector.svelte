@@ -67,7 +67,7 @@
       role="alert"
       id="style-error"
       title={session.detail || undefined}
-      use:reveal
+      {@attach reveal}
     >
       {session.error}
     </p>{/if}
@@ -94,38 +94,45 @@
       <button
         disabled={!session.canStart}
         onclick={() => void session.applyDraft()}
-        >{text.t('fonts:apply')}</button
       >
-      <button disabled={!session.canStart} onclick={() => subtitles.revert()}
-        >{text.t('fonts:discard')}</button
-      >
+        {text.t('fonts:apply')}
+      </button>
+      <button disabled={!session.canStart} onclick={() => subtitles.revert()}>
+        {text.t('fonts:discard')}
+      </button>
     </section>
   {/if}
-  <label
-    >{t('inspect')}
+  <label>
+    {t('inspect')}
     <select
       aria-label={t('inspect')}
       bind:value={name}
       disabled={!!session.mode || session.pending || session.accepting}
     >
-      {#each format?.styles ?? [] as item (item.name)}<option value={item.name}
-          >{item.name}</option
-        >{/each}
-    </select></label
-  >
+      {#each format?.styles ?? [] as item (item.name)}<option value={item.name}>
+          {item.name}
+        </option>{/each}
+    </select>
+  </label>
   <div class="actions">
     <button
       disabled={!session.canStart || subtitles.dirty || !style}
-      onclick={() => void session.begin('edit', name)}>{t('edit')}</button
+      onclick={() => void session.begin('edit', name)}
     >
+      {t('edit')}
+    </button>
     <button
       disabled={!session.canStart || subtitles.dirty || !style}
-      onclick={() => void session.begin('copy', name)}>{t('copy')}</button
+      onclick={() => void session.begin('copy', name)}
     >
+      {t('copy')}
+    </button>
     <button
       disabled={!session.canStart || subtitles.dirty}
-      onclick={() => void session.begin('new', name)}>{t('new')}</button
+      onclick={() => void session.begin('new', name)}
     >
+      {t('new')}
+    </button>
   </div>
   {#if !session.mode}{@render warning()}{/if}
   {#if session.mode}
@@ -147,8 +154,8 @@
     <table aria-label={t('editFields')}>
       <thead><tr><th>{t('field')}</th><th>{t('value')}</th></tr></thead><tbody>
         {#each session.fields as field (field.name)}
-          <tr
-            ><th scope="row" title={field.name}>{caption(field.name)}</th><td>
+          <tr>
+            <th scope="row" title={field.name}>{caption(field.name)}</th><td>
               {#if field.editable}<input
                   aria-label={t('input', { field: caption(field.name) })}
                   aria-invalid={invalidField === field.name.toLowerCase()
@@ -162,8 +169,8 @@
                   disabled={session.pending || session.accepting}
                 />
               {:else}{field.value}<small>{t('preserved')}</small>{/if}
-            </td></tr
-          >
+            </td>
+          </tr>
         {/each}
       </tbody>
     </table>
@@ -172,27 +179,33 @@
         aria-disabled={!session.canStart ||
           !session.formCurrent ||
           subtitles.dirty}
-        onclick={() => void session.start()}>{t('preview')}</button
+        onclick={() => void session.start()}
       >
+        {t('preview')}
+      </button>
       <button
         disabled={!session.running || session.pending || session.accepting}
-        onclick={() => void session.cancel()}>{t('cancel')}</button
+        onclick={() => void session.cancel()}
       >
-      <button disabled={!session.canStart} onclick={() => session.discardForm()}
-        >{t('discard')}</button
+        {t('cancel')}
+      </button>
+      <button
+        disabled={!session.canStart}
+        onclick={() => session.discardForm()}
       >
+        {t('discard')}
+      </button>
     </div>
   {:else if style}
     <table aria-label={t('fields')}>
       <thead><tr><th>{t('field')}</th><th>{t('value')}</th></tr></thead><tbody>
-        {#each style.fields as [field, value] (field)}<tr
-            ><th scope="row" title={field}>{caption(field)}</th><td>{value}</td
-            ></tr
-          >{/each}
+        {#each style.fields as [field, value] (field)}<tr>
+            <th scope="row" title={field}>{caption(field)}</th><td>{value}</td>
+          </tr>{/each}
       </tbody>
     </table>
   {:else}<p>{t('empty')}</p>{/if}
-  <div class:feedback={session.mode && !reviewing}>
+  <div class={{ feedback: session.mode && !reviewing }}>
     <p role="status">
       {session.pending
         ? t('pending')
@@ -223,23 +236,22 @@
           {t('ambiguous', { count: summary.referenceReviewCues })}
         </p>{/if}
       <table aria-label={t('proposal')}>
-        <thead
-          ><tr
-            ><th>{t('field')}</th><th>{t('before')}</th><th>{t('after')}</th
-            ></tr
-          ></thead
-        ><tbody>
-          {#each summary.fields as field (field.name)}<tr
-              ><th scope="row" title={field.name}>{caption(field.name)}</th><td
-                >{field.before ?? t('added')}</td
-              ><td>{field.after}</td></tr
-            >{/each}
+        <thead>
+          <tr>
+            <th>{t('field')}</th><th>{t('before')}</th><th>{t('after')}</th>
+          </tr>
+        </thead><tbody>
+          {#each summary.fields as field (field.name)}<tr>
+              <th scope="row" title={field.name}>{caption(field.name)}</th><td>
+                {field.before ?? t('added')}
+              </td><td>{field.after}</td>
+            </tr>{/each}
         </tbody>
       </table>
       {#if !session.view.changed}<p>{t('noChanges')}</p>{/if}
-      <button disabled={!session.canAccept} onclick={() => void accept()}
-        >{t('accept')}</button
-      >
+      <button disabled={!session.canAccept} onclick={() => void accept()}>
+        {t('accept')}
+      </button>
       {@render warning()}
     </section>
   {/if}
@@ -247,11 +259,11 @@
     <summary>{t('script')}</summary>
     <table aria-label={t('script')}>
       <tbody>
-        {#each format?.scriptInfo ?? [] as [field, value], index (index)}<tr
-            ><th scope="row" title={field}>{caption(field, 'script')}</th><td
-              >{value}</td
-            ></tr
-          >{/each}
+        {#each format?.scriptInfo ?? [] as [field, value], index (index)}<tr>
+            <th scope="row" title={field}>{caption(field, 'script')}</th><td>
+              {value}
+            </td>
+          </tr>{/each}
       </tbody>
     </table>
   </details>

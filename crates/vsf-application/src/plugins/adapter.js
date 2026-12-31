@@ -54,7 +54,8 @@ function runPlugin(input, failure) {
   // Keep the original for comparison. Copy a cue only on its first write.
   // Both APIs still read through state, including edits to neighbours.
   const state = original.slice();
-  const byId = new Map(state.map((cue, index) => [cue.id, index]));
+  const byId = new Map();
+  for (let i = 0; i < state.length; ++i) byId.set(state[i].id, i);
   // Rust has already checked that every scope ID exists and is unique.
   const scope =
     input.scope.length === state.length ? null : new Set(input.scope);
@@ -122,6 +123,9 @@ function runPlugin(input, failure) {
     if (typeof id !== 'string' || !byId.has(id)) fail('Unknown cue identity');
     return byId.get(id);
   };
+  // Checkers often read the same selection for every cue. Reuse its
+  // frozen snapshots until a write, including writes inside the same fix.
+  let selectionSnapshot;
   const set = (index, field, value) => {
     if (!writable) fail('Checker and initialization code cannot change cues');
     // General actions often add a fractional frame duration (e.g. 1001/24).
@@ -144,6 +148,7 @@ function runPlugin(input, failure) {
       fail('Cue times must be exact supported integer milliseconds');
     if (state[index] === original[index]) state[index] = { ...original[index] };
     state[index][field] = value;
+    selectionSnapshot = undefined;
   };
   // Deliberately mirrors the legacy tag-removal convention, not VSF reading
   // projection: retain CRLF/entities/ASS escapes; unclosed tags stay literal.
@@ -502,7 +507,8 @@ function runPlugin(input, failure) {
     getNext: (id) => modern(indexOf(id) + 1),
     getPrevious: (id) => modern(indexOf(id) - 1),
     getAllCues: () => Object.freeze(state.map((_, index) => modern(index))),
-    getSelection: () => Object.freeze(selectedPositions.map(modern)),
+    getSelection: () =>
+      (selectionSnapshot ??= Object.freeze(selectedPositions.map(modern))),
     getSceneCuts: () => Object.freeze([...sceneData().cutsMs]),
     update: (id, patch) => {
       const index = indexOf(id);

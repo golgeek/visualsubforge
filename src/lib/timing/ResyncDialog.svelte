@@ -81,8 +81,10 @@
         <button
           bind:this={choose}
           disabled={!session.canStart}
-          onclick={() => void session.chooseSource()}>{t('choose')}</button
+          onclick={() => void session.chooseSource()}
         >
+          {t('choose')}
+        </button>
       </dd>
       <dt>{t('subtitles')}</dt>
       <dd>
@@ -101,15 +103,19 @@
         <div class="actions">
           <button
             disabled={!session.canStart}
-            onclick={() => void session.applyDraft()}>{t('applyDraft')}</button
+            onclick={() => void session.applyDraft()}
           >
+            {t('applyDraft')}
+          </button>
           <button
             disabled={!session.canStart}
-            onclick={() => subtitles.revert()}>{t('discardDraft')}</button
+            onclick={() => subtitles.revert()}
           >
-          <button disabled={!session.canClose} onclick={onclose}
-            >{t('cancelResync')}</button
-          >
+            {t('discardDraft')}
+          </button>
+          <button disabled={!session.canClose} onclick={onclose}>
+            {t('cancelResync')}
+          </button>
         </div>
       </section>
     {/if}
@@ -123,15 +129,19 @@
         class="alternate"
         data-reserve={t(view ? 'analyze' : 'again')}
         onclick={() => void session.start()}
-        ><span>{t(view ? 'again' : 'analyze')}</span></button
       >
+        <span>{t(view ? 'again' : 'analyze')}</span>
+      </button>
       <button
-        class:reserved={!session.running &&
-          !session.accepting &&
-          !session.cancelling}
+        class={{
+          reserved:
+            !session.running && !session.accepting && !session.cancelling,
+        }}
         disabled={!session.canCancel}
-        onclick={() => void session.cancel()}>{t('cancel')}</button
+        onclick={() => void session.cancel()}
       >
+        {t('cancel')}
+      </button>
     </div>
     {#if view?.phase === 'reviewing'}
       <p>
@@ -155,41 +165,41 @@
           aria-label={t('sectionDetails')}
         >
           <table>
-            <thead
-              ><tr
-                ><th>{t('sourceRange')}</th><th>{t('targetRange')}</th><th
-                  >{t('scale')}</th
-                ><th>{t('evidence')}</th></tr
-              ></thead
-            >
-            <tbody
-              >{#each view.sections as section, index (view.sectionOffset + index)}
-                <tr
-                  ><td
-                    >{timeUs(section.sourceStartUs)} → {timeUs(
+            <thead>
+              <tr>
+                <th>{t('sourceRange')}</th><th>{t('targetRange')}</th><th>
+                  {t('scale')}
+                </th><th>{t('evidence')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each view.sections as section, index (view.sectionOffset + index)}
+                <tr>
+                  <td>
+                    {timeUs(section.sourceStartUs)} → {timeUs(
                       section.sourceEndUs,
-                    )}</td
-                  >
-                  <td
-                    >{timeUs(section.targetStartUs)} → {timeUs(
+                    )}
+                  </td>
+                  <td>
+                    {timeUs(section.targetStartUs)} → {timeUs(
                       section.targetEndUs,
-                    )}</td
-                  >
-                  <td
-                    >{scale.format(
+                    )}
+                  </td>
+                  <td>
+                    {scale.format(
                       (section.targetEndUs - section.targetStartUs) /
                         (section.sourceEndUs - section.sourceStartUs),
-                    )}×</td
-                  >
-                  <td
-                    >{t('anchors', {
+                    )}×
+                  </td>
+                  <td>
+                    {t('anchors', {
                       ...quantity(section.anchors),
                       error: residual.format(section.maxResidualUs / 1000),
-                    })}</td
-                  ></tr
-                >
-              {/each}</tbody
-            >
+                    })}
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
           </table>
         </div>
         {#if view.totalSections > 100}
@@ -200,22 +210,25 @@
                 void session.page(
                   view!.cueOffset,
                   Math.max(0, view!.sectionOffset - 100),
-                )}>{t('previousSections')}</button
+                )}
             >
-            <span
-              >{range(
+              {t('previousSections')}
+            </button>
+            <span>
+              {range(
                 view.sectionOffset,
                 view.sections.length,
                 view.totalSections,
-              )}</span
-            >
+              )}
+            </span>
             <button
               disabled={!session.canStart ||
                 view.sectionOffset + view.sections.length >= view.totalSections}
               onclick={() =>
                 void session.page(view!.cueOffset, view!.sectionOffset + 100)}
-              >{t('nextSections')}</button
             >
+              {t('nextSections')}
+            </button>
           </nav>
         {/if}
       </section>
@@ -229,25 +242,28 @@
           aria-label={t('cueDetails')}
         >
           <table>
-            <thead
-              ><tr
-                ><th>{t('cue')}</th><th>{t('text')}</th><th>{t('original')}</th
-                ><th>{t('newTiming')}</th></tr
-              ></thead
-            >
-            <tbody
-              >{#each view.cues as cue, index (cue.id)}
-                <tr class:unresolved={cue.issue !== null}
-                  ><td>{number.format(view.cueOffset + index + 1)}</td><td
-                    class="cue-text">{cue.text}</td
+            <thead>
+              <tr>
+                <th>{t('cue')}</th><th>{t('text')}</th><th>
+                  {t('original')}
+                </th><th>{t('newTiming')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each view.cues as cue, index (cue.id)}
+                <tr class={{ unresolved: cue.issue !== null }}>
+                  <td>{number.format(view.cueOffset + index + 1)}</td><td
+                    class="cue-text"
                   >
-                  <td
-                    >{formatTime(cue.sourceStartMs)} → {formatTime(
+                    {cue.text}
+                  </td>
+                  <td>
+                    {formatTime(cue.sourceStartMs)} → {formatTime(
                       cue.sourceEndMs,
-                    )}</td
-                  >
-                  <td
-                    >{#if cue.startMs !== null && cue.endMs !== null}{formatTime(
+                    )}
+                  </td>
+                  <td>
+                    {#if cue.startMs !== null && cue.endMs !== null}{formatTime(
                         cue.startMs,
                       )} → {formatTime(
                         cue.endMs,
@@ -256,11 +272,11 @@
                       )}{:else}{t([
                         cue.issue ?? 'unknownIssue',
                         'unknownIssue',
-                      ])}{/if}</td
-                  ></tr
-                >
-              {/each}</tbody
-            >
+                      ])}{/if}
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
           </table>
         </div>
         {#if view.totalCues > 100}
@@ -271,18 +287,21 @@
                 void session.page(
                   Math.max(0, view!.cueOffset - 100),
                   view!.sectionOffset,
-                )}>{t('previousCues')}</button
+                )}
             >
-            <span
-              >{range(view.cueOffset, view.cues.length, view.totalCues)}</span
-            >
+              {t('previousCues')}
+            </button>
+            <span>
+              {range(view.cueOffset, view.cues.length, view.totalCues)}
+            </span>
             <button
               disabled={!session.canStart ||
                 view.cueOffset + view.cues.length >= view.totalCues}
               onclick={() =>
                 void session.page(view!.cueOffset + 100, view!.sectionOffset)}
-              >{t('nextCues')}</button
             >
+              {t('nextCues')}
+            </button>
           </nav>
         {/if}
       </section>
@@ -314,11 +333,12 @@
       data-reserve={t(session.running ? 'close' : 'cancelClose')}
       disabled={!session.canClose}
       onclick={onclose}
-      ><span>{t(session.running ? 'cancelClose' : 'close')}</span></button
     >
-    <button disabled={!session.canAccept} onclick={() => void accept()}
-      >{t('accept')}</button
-    >
+      <span>{t(session.running ? 'cancelClose' : 'close')}</span>
+    </button>
+    <button disabled={!session.canAccept} onclick={() => void accept()}>
+      {t('accept')}
+    </button>
   </div>
 </dialog>
 

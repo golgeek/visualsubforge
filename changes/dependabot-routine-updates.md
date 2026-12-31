@@ -1,0 +1,1 @@
+Internal: Update Node to 26.15.1, Rust to 1.101.0, GitHub Actions and the Cargo and npm dependencies. Preserve Finder tags on save with the new rustix release and replace deprecated Svelte syntax. Update the plugin engine and Linux dependencies for security fixes, and avoid rebuilding unchanged selections for every cue.

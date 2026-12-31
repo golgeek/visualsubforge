@@ -35,13 +35,15 @@
         onclick={async () => {
           pending = true;
           await onselect(id as LayoutPreset);
-        }}>{interfaceText().t(`actions:${preset.action}`)}</button
+        }}
       >
+        {interfaceText().t(`actions:${preset.action}`)}
+      </button>
     {/each}
   </div>
-  <button disabled={pending} onclick={() => void onclose()}
-    >{interfaceText().t('workspace:cancel')}</button
-  >
+  <button disabled={pending} onclick={() => void onclose()}>
+    {interfaceText().t('workspace:cancel')}
+  </button>
 </dialog>
 
 <style>

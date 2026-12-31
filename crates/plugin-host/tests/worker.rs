@@ -84,6 +84,12 @@ fn result_transport_preserves_json_values_and_rejects_excessive_nesting() {
 }
 
 #[test]
+fn unpaired_surrogate_in_exception_uses_a_bounded_diagnostic() {
+    let result = execute(r#"throw new Error("\uD800");"#, Value::Null);
+    assert!(matches!(result, Err(Failure::Script(text)) if !text.is_empty() && text.len() <= 4096));
+}
+
+#[test]
 fn no_ambient_file_network_process_or_native_module_capabilities() {
     let names = json!([
         "fetch",

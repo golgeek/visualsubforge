@@ -321,10 +321,9 @@
 >
   <header>
     <h2>{t('releaseTitle')}</h2>
-    <span
-      >{original.format?.name.toUpperCase() ?? 'SRT'} · {original.cues
-        .length}</span
-    >
+    <span>
+      {original.format?.name.toUpperCase() ?? 'SRT'} · {original.cues.length}
+    </span>
   </header>
   <div class="body">
     <fieldset disabled={!!busy || stale} oninput={changed} onchange={changed}>
@@ -334,34 +333,36 @@
       </div>
       <div class="pair">
         <label>{t('releaseEpisode')}<input bind:value={episode} /></label>
-        <label
-          >{t('releaseSample')}<input
+        <label>
+          {t('releaseSample')}<input
             type="number"
             name="sample"
             min="1"
             max={original.cues.length}
             bind:value={index}
-          /></label
-        >
-        <label
-          >{t('releaseScope')}<select bind:value={recipe.scope}
-            ><option value="all">{t('releaseAll')}</option><option
-              value="speech">{t('releaseSpeech')}</option
-            ><option value="signsAndSongs">{t('releaseSigns')}</option></select
-          ></label
-        >
-        <label
-          >{t('precision')} · ASS<select bind:value={recipe.precision}
-            ><option value="exact">{t('exact')}</option><option value="nearest"
-              >{t('nearest')}</option
-            ></select
-          ></label
-        >
+          />
+        </label>
+        <label>
+          {t('releaseScope')}<select bind:value={recipe.scope}>
+            <option value="all">{t('releaseAll')}</option><option
+              value="speech"
+            >
+              {t('releaseSpeech')}
+            </option><option value="signsAndSongs">{t('releaseSigns')}</option>
+          </select>
+        </label>
+        <label>
+          {t('precision')} · ASS<select bind:value={recipe.precision}>
+            <option value="exact">{t('exact')}</option><option value="nearest">
+              {t('nearest')}
+            </option>
+          </select>
+        </label>
       </div>
       <p>{t('releaseHint', { pattern: '{episode}' })}</p>
       {#each recipe.files as file, i (i)}
-        {@const name = t('releaseVariant', { index: i + 1 })}
-        <div class="file" class:enabled={file.enabled}>
+        {const name = $derived(t('releaseVariant', { index: i + 1 }))}
+        <div class={['file', { enabled: file.enabled }]}>
           <input
             type="checkbox"
             aria-label={name}
@@ -373,16 +374,18 @@
             onchange={(event) => flavor(file, event.currentTarget.value)}
           >
             {#each choices as item (item.label)}<option
-                value={item.key ?? 'ass'}>{item.label}</option
-              >{/each}
+                value={item.key ?? 'ass'}
+              >
+                {item.label}
+              </option>{/each}
           </select>
           <select
             aria-label={name + ' · ' + t('releaseCodec')}
             bind:value={file.codec}
           >
-            {#each codecs as codec (codec)}<option value={codec}
-                >{codec.toUpperCase()}</option
-              >{/each}
+            {#each codecs as codec (codec)}<option value={codec}>
+                {codec.toUpperCase()}
+              </option>{/each}
           </select>
           <input
             aria-label={name + ' · ' + t('releaseName')}
@@ -399,7 +402,7 @@
       tabindex="-1"
     >
       {#each written as result (result.index)}
-        <p class:problem={!!result.error} class:success={!result.error}>
+        <p class={{ problem: !!result.error, success: !result.error }}>
           {result.name} · {result.error
             ? explain(result.error)
             : t('releaseWritten')}
@@ -414,30 +417,34 @@
           </p>{/if}
         {#each report.files as file (file.index)}
           <article
-            class:blocked={file.errors.length ||
-              file.issues.some((i) => i.severity === 'blocked')}
+            class={{
+              blocked:
+                file.errors.length ||
+                file.issues.some((i) => i.severity === 'blocked'),
+            }}
           >
             <h3>{file.name}</h3>
-            <small
-              >{recipe.files[file.index]?.codec.toUpperCase()} · {t(
+            <small>
+              {recipe.files[file.index]?.codec.toUpperCase()} · {t(
                 'releaseStatus',
                 { total: file.cues, bytes: file.bytes },
-              )}</small
-            >
+              )}
+            </small>
             <pre>{file.sample ?? t('releaseSkipped')}</pre>
             {#each file.errors as error, i (i)}<p class="problem">
                 {explain(error)}
               </p>{/each}
             {#if file.existing}
-              {@const id = file.existing}
+              {const id = $derived(file.existing)}
               <p>{file.path}</p>
               <button
                 disabled={!!busy || stale}
                 onclick={() => void approve(id)}
-                >{approvals.includes(id)
-                  ? t('releaseRevoke')
-                  : t('releaseReplace')}</button
               >
+                {approvals.includes(id)
+                  ? t('releaseRevoke')
+                  : t('releaseReplace')}
+              </button>
             {/if}
             {#each file.changes as line, i (i)}<p>{line}</p>{/each}
             {#if changes.some((c) => c.index === file.index)}
@@ -446,14 +453,16 @@
                 onclick={() => {
                   changes = changes.filter((c) => c.index !== file.index);
                   void review();
-                }}>{t('releaseResetChanges')}</button
+                }}
               >
+                {t('releaseResetChanges')}
+              </button>
             {/if}
             {#if file.proposal}
-              {@const change = file.proposal}
+              {const change = $derived(file.proposal)}
               <p>#{change.cueId} · {change.before}</p>
-              <label
-                >{t('releaseChange', { text: change.original })}
+              <label>
+                {t('releaseChange', { text: change.original })}
                 <input
                   maxlength="256"
                   disabled={!!busy || stale}
@@ -468,15 +477,17 @@
                     stale ||
                     !replacements[file.index]?.trim()}
                   onclick={() => void substitute(change)}
-                  >{t('releaseTry')}</button
                 >
+                  {t('releaseTry')}
+                </button>
                 <button
                   disabled={!!busy ||
                     stale ||
                     !replacements[file.index]?.trim()}
                   onclick={() => void substitute(change, true)}
-                  >{t('releaseAllMatches', { text: change.original })}</button
                 >
+                  {t('releaseAllMatches', { text: change.original })}
+                </button>
               {/if}
             {/if}
             {#each file.issues.filter((i) => i.severity === 'blocked') as issue (issue.code)}
@@ -493,23 +504,25 @@
                   onclick={() => {
                     recipe.precision = 'nearest';
                     void review();
-                  }}>{t('nearest')}</button
+                  }}
                 >
+                  {t('nearest')}
+                </button>
               {/if}
             {/each}
             {#if file.lossCount}
-              <strong class="problem"
-                >{t('releaseLosses', { total: file.lossCount })}</strong
-              >
+              <strong class="problem">
+                {t('releaseLosses', { total: file.lossCount })}
+              </strong>
               {#each file.losses as line, i (i)}<div>{line}</div>{/each}
             {/if}
             {#if file.issues.length}
               <details>
-                <summary
-                  >{t('releaseDetails', { total: file.issues.length })}</summary
-                >
+                <summary>
+                  {t('releaseDetails', { total: file.issues.length })}
+                </summary>
                 {#each file.issues as issue (issue.code)}
-                  <p class:problem={issue.severity === 'blocked'}>
+                  <p class={{ problem: issue.severity === 'blocked' }}>
                     {issue.count} × {finding(
                       issue.code,
                       issue.message,
@@ -534,12 +547,15 @@
         {#if offset > 0}<button
             disabled={!!busy}
             onclick={() => void review(offset - 40)}
-            >{t('releasePrevious')}</button
-          >{/if}
+          >
+            {t('releasePrevious')}
+          </button>{/if}
         {#if report.files.some((f) => f.lossCount > offset + 40)}<button
             disabled={!!busy}
-            onclick={() => void review(offset + 40)}>{t('releaseNext')}</button
-          >{/if}
+            onclick={() => void review(offset + 40)}
+          >
+            {t('releaseNext')}
+          </button>{/if}
       {:else if !written.length}
         <h3>{t('releaseSample')} · {index ?? '—'}</h3>
         <pre>{sample?.text.slice(0, 300) ?? ''}</pre>
@@ -547,26 +563,32 @@
       {/if}
     </div>
   </div>
-  {#if onremember}<label class="remember"
-      ><input type="checkbox" disabled={!!busy} bind:checked={remember} />{t(
+  {#if onremember}<label class="remember">
+      <input type="checkbox" disabled={!!busy} bind:checked={remember} />{t(
         'releaseRemember',
-      )}</label
-    >
+      )}
+    </label>
   {/if}
-  <div role="status" class:problem={stale || report?.blocked}>{status}</div>
+  <div role="status" class={{ problem: stale || report?.blocked }}>
+    {status}
+  </div>
   <footer>
     <button
       disabled={busy === 'write' || busy === 'picker'}
-      onclick={() => void close()}>{t('releaseClose')}</button
+      onclick={() => void close()}
     >
-    <button disabled={!canReview} onclick={() => void review()}
-      >{t('releaseReview')}</button
-    >
+      {t('releaseClose')}
+    </button>
+    <button disabled={!canReview} onclick={() => void review()}>
+      {t('releaseReview')}
+    </button>
     <button
       class="primary"
       disabled={!canReview || !report || report.blocked}
-      onclick={() => void publish()}>{t('releasePublish')}</button
+      onclick={() => void publish()}
     >
+      {t('releasePublish')}
+    </button>
   </footer>
 </dialog>
 

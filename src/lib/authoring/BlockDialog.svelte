@@ -178,9 +178,9 @@
 >
   <header>
     <h2>{t('blockTitle')}</h2>
-    <button disabled={accepting || picking} onclick={() => void onclose()}
-      >{t('blockClose')}</button
-    >
+    <button disabled={accepting || picking} onclick={() => void onclose()}>
+      {t('blockClose')}
+    </button>
   </header>
   <div class="body">
     <form
@@ -191,82 +191,82 @@
       oninput={retire}
     >
       <fieldset disabled={locked}>
-        <button type="button" onclick={() => void choose()}
-          >{t('blockChoose')}</button
-        >
-        <span class="filename" title={path}
-          >{path.split(/[\\/]/).pop() || '—'}</span
-        >
+        <button type="button" onclick={() => void choose()}>
+          {t('blockChoose')}
+        </button>
+        <span class="filename" title={path}>
+          {path.split(/[\\/]/).pop() || '—'}
+        </span>
         <p>{t('blockHelp')}</p>
         <div class="fields">
-          <label
-            >{t('blockFirst')}<input
+          <label>
+            {t('blockFirst')}<input
               type="number"
               min="1"
               required
               bind:value={first}
-            /></label
-          >
-          <label
-            >{t('blockLast')}<input
+            />
+          </label>
+          <label>
+            {t('blockLast')}<input
               type="number"
               min={first}
               max={first + 999}
               required
               bind:value={last}
-            /></label
-          >
-          <label
-            >{t('blockSource')}<input
+            />
+          </label>
+          <label>
+            {t('blockSource')}<input
               type="number"
               min="0"
               max="4294967290"
               step="10"
               required
               bind:value={referenceMs}
-            /></label
-          >
-          <label
-            >{t('blockDest')}<input
+            />
+          </label>
+          <label>
+            {t('blockDest')}<input
               type="number"
               min="0"
               max="4294967290"
               step="10"
               required
               bind:value={destinationMs}
-            /></label
-          >
-          <label
-            >{t('blockLayer')}<input
+            />
+          </label>
+          <label>
+            {t('blockLayer')}<input
               type="number"
               min="-2147483648"
               max="2147483647"
               required
               bind:value={layerOffset}
-            /></label
-          >
+            />
+          </label>
           <button
             type="button"
             disabled={settled === null}
             onclick={() => {
               retire();
               destinationMs = Math.round((settled ?? 0) * 100) * 10;
-            }}>{t('blockHere')}</button
+            }}
           >
+            {t('blockHere')}
+          </button>
         </div>
-        <label
-          ><input type="checkbox" bind:checked={reuseStyles} />{t(
-            'blockReuse',
-          )}</label
-        >
+        <label>
+          <input type="checkbox" bind:checked={reuseStyles} />{t('blockReuse')}
+        </label>
         <p>
           {t('blockShift', { ms: (destinationMs ?? 0) - (referenceMs ?? 0) })}
         </p>
       </fieldset>
       <button disabled={!path || locked}>{t('blockReview')}</button>
-      {#if busy}<button type="button" onclick={retire}
-          >{t('blockCancel')}</button
-        >{/if}
+      {#if busy}<button type="button" onclick={retire}>
+          {t('blockCancel')}
+        </button>{/if}
       {#if report && !stale}
         <p>
           {report.sourceCanvas.join(' × ')} → {report.destinationCanvas.join(
@@ -274,16 +274,16 @@
           )}
         </p>
         {#if report.confirmCoordinates}
-          <label class="warning"
-            ><input
+          <label class="warning">
+            <input
               type="checkbox"
               bind:checked={keep}
               oninput={(e) => e.stopPropagation()}
-            />{t('blockKeep')}</label
-          >
+            />{t('blockKeep')}
+          </label>
         {/if}
         {#each report.styles as style (style.name)}
-          <div class:warning={style.conflict}>
+          <div class={{ warning: style.conflict }}>
             {style.name} → {style.target} · {style.copied
               ? t('blockCopy')
               : t('blockExisting')}
@@ -297,13 +297,13 @@
     </form>
     <div class="review">
       {#if report && row && !stale}
-        <label
-          >{t('blockEvents')}
+        <label>
+          {t('blockEvents')}
           <select bind:value={selected}>
             {#each report.rows as r, i (i)}
-              <option value={i}
-                >{first + i} · {r.comment ? 'Comment' : 'Dialogue'} · {r.sample}</option
-              >
+              <option value={i}>
+                {first + i} · {r.comment ? 'Comment' : 'Dialogue'} · {r.sample}
+              </option>
             {/each}
           </select>
         </label>
@@ -337,8 +337,10 @@
     <button
       data-variant="primary"
       disabled={!report || locked || (report.confirmCoordinates && !keep)}
-      onclick={() => void accept()}>{t('blockApply')}</button
+      onclick={() => void accept()}
     >
+      {t('blockApply')}
+    </button>
   </footer>
 </dialog>
 

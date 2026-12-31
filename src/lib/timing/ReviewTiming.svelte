@@ -271,18 +271,18 @@
         <span>{t('conflict')}</span>
         <div class="switch" role="radiogroup" aria-label={t('conflict')}>
           {#each ['readingSpeed', 'spacing'] as const as priority (priority)}
-            <label
-              ><input
+            <label>
+              <input
                 type="radio"
                 name="timing-priority"
                 checked={options.priority === priority}
                 onchange={() => setPolicy({ priority })}
-              />{t(priority)}</label
-            >
+              />{t(priority)}
+            </label>
           {/each}
         </div>
-        <label for="timing-limit">{t('starts')}</label><span
-          ><input
+        <label for="timing-limit">{t('starts')}</label><span>
+          <input
             id="timing-limit"
             aria-label={t('limit')}
             type="number"
@@ -296,8 +296,8 @@
                 setPolicy({ startToleranceMs: n });
             }}
           />
-          {t('off')}</span
-        >
+          {t('off')}
+        </span>
         <label for="timing-edges">{t('shots')}</label><select
           id="timing-edges"
           aria-label={t('edges')}
@@ -307,29 +307,32 @@
               sceneEdges:
                 e.currentTarget.value === 'nearest' ? 'nearest' : 'inward',
             })}
-          ><option value="inward">{t('onlyInward')}</option><option
-            value="nearest">{t('allowed')}</option
-          ></select
         >
-        <small
-          >{options.priority === 'spacing'
-            ? t('spacingHelp')
-            : t('readingHelp')}
-          {t('inwardHelp')}</small
-        >
+          <option value="inward">{t('onlyInward')}</option><option
+            value="nearest"
+          >
+            {t('allowed')}
+          </option>
+        </select>
+        <small>
+          {options.priority === 'spacing' ? t('spacingHelp') : t('readingHelp')}
+          {t('inwardHelp')}
+        </small>
       </div>
     {/if}
     <div class="rules" role="group" aria-label={t('rules')}>
       <p>{t('rulesHelp')}</p>
       {#each familyKeys as family (family)}
-        {@const protectedCount = result
-          ? t('protected', {
-              before: result.before[family],
-              after: result.before[family],
-            })
-          : ''}
-        <label
-          ><input
+        {const protectedCount = $derived(
+          result
+            ? t('protected', {
+                before: result.before[family],
+                after: result.before[family],
+              })
+            : '',
+        )}
+        <label>
+          <input
             type="checkbox"
             checked={view.families[family] &&
               !(family === 'shots' && unavailable)}
@@ -340,17 +343,17 @@
                 [family]: e.currentTarget.checked,
               })}
           />{t(family)}
-          <span class="number" data-size={protectedCount}
-            ><span>
+          <span class="number" data-size={protectedCount}>
+            <span>
               {#if family === 'shots' && unavailable}{t(
                   'noVideo',
                 )}{:else if result}{#if view.families[family]}{result.before[
                     family
                   ]} → {result.after[
                     family
-                  ]}{:else}{protectedCount}{/if}{:else}…{/if}</span
-            ></span
-          >
+                  ]}{:else}{protectedCount}{/if}{:else}…{/if}
+            </span>
+          </span>
         </label>{/each}
     </div>
     {#if newerEvidence || changedDefaults || session.sceneApplyRejected}
@@ -362,8 +365,10 @@
             : t('available')}
         <button
           disabled={session.accepting || session.pending}
-          onclick={refreshSceneReview}>{t('refresh')}</button
+          onclick={refreshSceneReview}
         >
+          {t('refresh')}
+        </button>
       </p>
     {/if}
     {#if provisional}<p class="scan-reason">
@@ -376,9 +381,9 @@
             {t('withheld')}
           </p>{/if}
         <div class="heading">
-          <strong class="number"
-            >{result.before.total} → {result.after.total}</strong
-          >
+          <strong class="number">
+            {result.before.total} → {result.after.total}
+          </strong>
           {t('findings')}
         </div>
         {#if linkedChanges}<p class="linked-changes" id={reviewId + '-linked'}>
@@ -392,24 +397,27 @@
           onclick={() => {
             keepScroll();
             choices.toggled = [];
-          }}>{t('restore')}</button
+          }}
         >
+          {t('restore')}
+        </button>
         <div class="heading">
-          <strong>{t('proposed')}</strong><span class="number"
-            >{result.total}</span
-          >{#if result.trades}<button
+          <strong>{t('proposed')}</strong><span class="number">
+            {result.total}
+          </span>{#if result.trades}<button
               data-variant="quiet"
               disabled={updating || newerEvidence}
               onclick={untickTrades}
-              >{t('untick', { total: result.trades })}</button
-            >{/if}
+            >
+              {t('untick', { total: result.trades })}
+            </button>{/if}
         </div>
         {#if !result.total}<p>
             {t('empty')}
           </p>{/if}
         {#each result.rows as row (row.cueIndex)}
-          {@const expanded = choices.openRows.includes(row.cueIndex)}
-          {@const timecodesId = reviewId + '-timecodes-' + row.cueId}
+          {const expanded = $derived(choices.openRows.includes(row.cueIndex))}
+          {const timecodesId = $derived(reviewId + '-timecodes-' + row.cueId)}
           <div
             class="change"
             data-anchor={'change-' + row.cueId}
@@ -421,8 +429,9 @@
               data-variant="quiet"
               aria-label={t('goTo', { number: row.cueLabel })}
               onclick={(event) => onnavigate(row.cueId, event.currentTarget)}
-              >{row.cueLabel}</button
             >
+              {row.cueLabel}
+            </button>
             <input
               type="checkbox"
               aria-label={timing('include', { number: row.cueLabel })}
@@ -445,48 +454,59 @@
             </button>
             <div class="summary">
               {#each [...new Set(row.unit.fixed.map(chip))] as name (name)}<span
-                  class="chip">{name}</span
-                >{/each}
+                  class="chip"
+                >
+                  {name}
+                </span>{/each}
               {#if provisional}<span class="chip">{t('provisional')}</span>{/if}
-              {#if row.unit.partial}<span class="chip">{t('partial')}</span
-                >{/if}
-              {#if row.startMoved}<span class="chip moved">{t('moved')}</span
-                >{/if}
-              {#if row.unit.tradeOff}<span class="chip trade">{t('trade')}</span
-                >{/if}<span class="number">{row.delta}</span>{#if row.needs}
+              {#if row.unit.partial}<span class="chip">
+                  {t('partial')}
+                </span>{/if}
+              {#if row.startMoved}<span class="chip moved">
+                  {t('moved')}
+                </span>{/if}
+              {#if row.unit.tradeOff}<span class="chip trade">
+                  {t('trade')}
+                </span>{/if}<span class="number">
+                {row.delta}
+              </span>{#if row.needs}
                 <small>{row.needs}</small>{/if}
               {#if row.replaces}<small>{row.replaces}</small>{/if}
               {#if row.offReason}<small>{row.offReason}</small>{/if}
             </div>
             <!-- eslint-disable svelte/no-useless-mustaches -- A literal interpolation preserves both spaces across Svelte whitespace trimming. -->
-            <small class="effect number"
-              >{#each row.unit.effectsText as effect, index (index)}{#if index}{' · '}{/if}<span
-                  class:warning={effect.warning}>{effect.text}</span
-                >{/each}</small
-            >
-            <!-- eslint-enable svelte/no-useless-mustaches -->
-            <small id={timecodesId} hidden={!expanded} class="times number"
-              >{#each row.timecodes as line, index (index)}
-                {@const endpoint = row.unit.endpoints[index]}
-                <span
-                  >{row.unit.endpoints.length > 1 && endpoint
-                    ? t('line', { number: endpoint.index + 1, line })
-                    : line}</span
+            <small class="effect number">
+              {#each row.unit.effectsText as effect, index (index)}{#if index}{' · '}{/if}<span
+                  class={{ warning: effect.warning }}
                 >
-              {/each}</small
-            >
+                  {effect.text}
+                </span>{/each}
+            </small>
+            <!-- eslint-enable svelte/no-useless-mustaches -->
+            <small id={timecodesId} hidden={!expanded} class="times number">
+              {#each row.timecodes as line, index (index)}
+                {const endpoint = $derived(row.unit.endpoints[index])}
+                <span>
+                  {row.unit.endpoints.length > 1 && endpoint
+                    ? t('line', { number: endpoint.index + 1, line })
+                    : line}
+                </span>
+              {/each}
+            </small>
           </div>
         {/each}
         {#if result.total > 100}<nav aria-label={timing('pages')}>
             <button
               disabled={updating || !result.offset}
               onclick={() => session.page(Math.max(0, result!.offset - 100))}
-              >{timing('previous')}</button
-            >{result.offset + 1}–{result.offset + result.rows.length} / {result.total}<button
+            >
+              {timing('previous')}
+            </button>{result.offset + 1}–{result.offset + result.rows.length} / {result.total}<button
               disabled={updating || result.offset + 100 >= result.total}
               onclick={() => session.page(result!.offset + 100)}
-              >{timing('next')}</button
             >
+              {timing('next')}
+            </button>
           </nav>{/if}
         {#if result.manualCount}
           <div class="heading">
@@ -494,9 +514,10 @@
               data-variant="quiet"
               aria-expanded={choices.manualOpen}
               onclick={() => (choices.manualOpen = !choices.manualOpen)}
-              >{choices.manualOpen ? '▾' : '▸'}
-              {t('manual', { total: result.manualCount })}</button
             >
+              {choices.manualOpen ? '▾' : '▸'}
+              {t('manual', { total: result.manualCount })}
+            </button>
           </div>
           {#if choices.manualOpen || subtitles.dirty}
             {#each manualPage?.manual ?? [] as r (r.cueId)}<div
@@ -510,21 +531,24 @@
                   data-nav-key={'manual-cue-' + r.cueId}
                   aria-label={t('goManual', { number: r.cueNumber })}
                   onclick={(event) => onnavigate(r.cueId, event.currentTarget)}
-                  >{r.cueNumber}</button
                 >
+                  {r.cueNumber}
+                </button>
                 <div>
                   <span>{r.detail.lead}</span>
-                  {#each r.detail.facts as fact (fact)}<small>{fact}</small
-                    >{/each}
-                  {#if r.detail.budgetText}<small class="budget"
-                      >{r.detail.budgetText}</small
-                    >{/if}
+                  {#each r.detail.facts as fact (fact)}<small>
+                      {fact}
+                    </small>{/each}
+                  {#if r.detail.budgetText}<small class="budget">
+                      {r.detail.budgetText}
+                    </small>{/if}
                 </div>
                 <button
                   data-nav-key={'manual-' + r.cueId}
                   onclick={(event) => onnavigate(r.cueId, event.currentTarget)}
-                  >{t('edit')}</button
                 >
+                  {t('edit')}
+                </button>
               </div>{/each}
             {#if manualPage && result.manualCount > 100}<nav
                 aria-label={t('manualPages')}
@@ -535,15 +559,18 @@
                     (choices.manualOffset = Math.max(
                       0,
                       manualPage!.offset - 100,
-                    ))}>{timing('previous')}</button
-                >{manualPage.offset + 1}–{manualPage.offset +
+                    ))}
+                >
+                  {timing('previous')}
+                </button>{manualPage.offset + 1}–{manualPage.offset +
                   manualPage.manual.length} / {result.manualCount}<button
                   disabled={updating ||
                     manualPage.offset + 100 >= result.manualCount}
                   onclick={() =>
                     (choices.manualOffset = manualPage!.offset + 100)}
-                  >{timing('next')}</button
                 >
+                  {timing('next')}
+                </button>
               </nav>{/if}
           {/if}
         {:else if !result.total}<p>
@@ -569,15 +596,18 @@
     <div class="preview-status">
       {#if session.applyNotice}<span
           role="status"
-          title={session.noticeDetail || undefined}>{session.applyNotice}</span
-        >{/if}
+          title={session.noticeDetail || undefined}
+        >
+          {session.applyNotice}
+        </span>{/if}
       {#if previewError || session.retrying}
         <span
           id={reviewId + '-error'}
           role={session.retrying ? 'status' : 'alert'}
           title={session.detail || manualError || undefined}
-          >{session.retrying ? timing('updating') : previewError}</span
         >
+          {session.retrying ? timing('updating') : previewError}
+        </span>
         <button
           aria-label={timing('retry')}
           aria-disabled={session.retrying}
@@ -587,23 +617,26 @@
           onclick={() =>
             changedDefaults || session.sceneApplyRejected
               ? refreshSceneReview()
-              : session.retry()}><span>{timing('retry')}</span></button
+              : session.retry()}
         >
+          <span>{timing('retry')}</span>
+        </button>
       {:else if current?.selectionError}<span
           role="alert"
           title={current.selectionError}
-          >{timing(provisional ? 'adjustConflict' : 'restoreConflict')}</span
         >
+          {timing(provisional ? 'adjustConflict' : 'restoreConflict')}
+        </span>
       {:else}
-        <span role="status"
-          >{subtitles.dirty
+        <span role="status">
+          {subtitles.dirty
             ? t('waiting')
             : visual.showUpdating && !changedDefaults
               ? session.accepting
                 ? timing('applying')
                 : timing('updating')
-              : ''}</span
-        >
+              : ''}
+        </span>
       {/if}
     </div>
     <button
@@ -616,8 +649,10 @@
         !enabled()}
       onclick={async () => {
         if (await session.accept()) onaccepted();
-      }}>{timing('applyChanges', { count: result?.changed ?? 0 })}</button
+      }}
     >
+      {timing('applyChanges', { count: result?.changed ?? 0 })}
+    </button>
   </footer>
 </section>
 

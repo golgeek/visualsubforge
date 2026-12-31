@@ -106,17 +106,23 @@
   <div class="chips">
     {#each issues as issue (issue.key)}
       <span
-        class="issue"
+        class={[
+          'issue',
+          {
+            error: issue.findings.some(
+              (finding) => finding.severity === 'violation',
+            ),
+          },
+        ]}
         title={label(issue.rule)}
-        class:error={issue.findings.some(
-          (finding) => finding.severity === 'violation',
-        )}
       >
         <Chip
           active={issue === current}
           {disabled}
-          onclick={() => (selected = issue.key)}>{label(issue.rule)}</Chip
+          onclick={() => (selected = issue.key)}
         >
+          {label(issue.rule)}
+        </Chip>
       </span>
     {/each}
     {#if projection && projection.count > 3}
@@ -124,11 +130,12 @@
         {disabled}
         onclick={explain}
         aria-label={t('showAll', { total: projection.count })}
-        >+{projection.count - 3}</button
       >
+        +{projection.count - 3}
+      </button>
     {:else if !issues.length}
-      <span
-        >{cueId === null
+      <span>
+        {cueId === null
           ? t('select')
           : quality.error
             ? t('unavailable')
@@ -138,8 +145,8 @@
                 : t('none')
               : quality.paused
                 ? t('paused')
-                : t('checking')}</span
-      >
+                : t('checking')}
+      </span>
     {/if}
     <div class="coverage">
       {#if projection && pendingScenes}<span
@@ -148,14 +155,18 @@
             quality.displayedList?.sceneCoverage,
             quality.displayedList?.sceneSnapshot,
             interfaceText(),
-          )}>{t('scenePending')}</span
-        >{/if}
+          )}
+        >
+          {t('scenePending')}
+        </span>{/if}
       <span class="spacer"></span>
       {#if projection?.count}<button
           class="explain"
           {disabled}
-          onclick={explain}>{t('allDetails')}</button
-        >{/if}
+          onclick={explain}
+        >
+          {t('allDetails')}
+        </button>{/if}
     </div>
   </div>
   <div class="detail">
@@ -165,8 +176,9 @@
     {#if current}<button
         disabled={disabled || updating.showUpdating}
         onclick={() => fresh && current && onreview(current.rule)}
-        >{reviewLabel(current.rule, interfaceText())}</button
-      >{/if}
+      >
+        {reviewLabel(current.rule, interfaceText())}
+      </button>{/if}
     <div class="plan">
       {#if summary && plan}
         <span id="cue-fix-summary" title={summary}>{summary}</span>
@@ -177,20 +189,26 @@
           onclick={() => canApply && onfix()}
           title={canApply
             ? `${summary}. ${interfaceText().t('findings:apply')}`
-            : t('wait')}>{fixLabel}</button
+            : t('wait')}
         >
+          {fixLabel}
+        </button>
       {:else if fixReason}<span
           id="cue-fix-error"
           class="fix-reason"
-          title={fixes.detail || fixReason}>{fixReason}</span
-        >{#if !fixes.waitingForReview}<button
+          title={fixes.detail || fixReason}
+        >
+          {fixReason}
+        </span>{#if !fixes.waitingForReview}<button
             disabled={disabled || updating.showUpdating}
             onclick={() => fresh && fixes.retry()}
             aria-disabled={fixes.retrying}
             aria-busy={fixes.retrying}
             aria-describedby="cue-fix-error"
-            title={fixReason}>{t('retry')}</button
-          >{/if}
+            title={fixReason}
+          >
+            {t('retry')}
+          </button>{/if}
       {:else if checking.showUpdating}<span>{t('checkingFixes')}</span>
       {:else if plan && projection?.count}<span>{t('manual')}</span>
       {/if}

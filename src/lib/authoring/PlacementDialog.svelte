@@ -219,13 +219,13 @@
       onchange={(event) => void load(Number(event.currentTarget.value))}
     >
       {#each stack.slice(page, page + 100) as i (i)}
-        {@const cue = target.cues[i]!}
-        <option value={i}
-          >#{i + 1}
+        {const cue = $derived(target.cues[i]!)}
+        <option value={i}>
+          #{i + 1}
           {cue.style ?? ''} · {cue.text.slice(0, 72)}{outside && i === original
             ? ' · ' + t('placeOutside')
-            : ''}</option
-        >
+            : ''}
+        </option>
       {/each}
     </select>
     <button
@@ -233,8 +233,9 @@
       aria-label={t('placeCycle')}
       title={t('placeCycle')}
       onclick={() => load(stack[(stack.indexOf(row) + 1) % stack.length]!)}
-      >↻</button
     >
+      ↻
+    </button>
   </header>
   <div class="scroll">
     <div class="layout">
@@ -275,7 +276,7 @@
                     aspect = el.naturalWidth / el.naturalHeight;
                   }}
                   onerror={() => (aspect = null)}
-                  class:unavailable={!aspect}
+                  class={{ unavailable: !aspect }}
                 />{/if}
               {#if safe}<span class="safe"></span>{/if}
               {#if snap}<span
@@ -297,8 +298,10 @@
                       -50 * ((anchor - 1) % 3) +
                       '%,' +
                       (-100 + 50 * Math.floor((anchor - 1) / 3)) +
-                      '%)'}>{view?.label}</span
+                      '%)'}
                   >
+                    {view?.label}
+                  </span>
                 </span>
               {/if}
             </button>
@@ -310,43 +313,39 @@
             : t('placeCanvas')}
         </div>
         <div class="tools">
-          <label
-            >{t('placeZoom')}<select bind:value={zoom}
-              >{#each [1, 1.5, 2, 3] as z (z)}<option value={z}
-                  >{z * 100}%</option
-                >{/each}</select
-            ></label
-          >
-          <label
-            ><input type="checkbox" bind:checked={safe} />{t(
-              'placeGuide',
-            )}</label
-          >
-          <label
-            ><input type="checkbox" bind:checked={snap} />{t(
-              'placeSnap',
-            )}</label
-          >
-          <label
-            >{t('placeGrid')}<input
+          <label>
+            {t('placeZoom')}<select bind:value={zoom}>
+              {#each [1, 1.5, 2, 3] as z (z)}<option value={z}>
+                  {z * 100}%
+                </option>{/each}
+            </select>
+          </label>
+          <label>
+            <input type="checkbox" bind:checked={safe} />{t('placeGuide')}
+          </label>
+          <label>
+            <input type="checkbox" bind:checked={snap} />{t('placeSnap')}
+          </label>
+          <label>
+            {t('placeGrid')}<input
               type="number"
               min="1"
               max="1000"
               bind:value={step}
-            /></label
-          >
+            />
+          </label>
         </div>
         <p>{t('placeHint')}</p>
       </div>
       <div class="controls">
         {#if draft && view}
-          {#if srt}<label
-              ><input
+          {#if srt}<label>
+              <input
                 type="checkbox"
                 disabled={busy || stale || !!view.rectangle}
                 bind:checked={draft.extended}
-              />{t('placeExtended')}</label
-            >{/if}
+              />{t('placeExtended')}
+            </label>{/if}
           <AlignmentGrid
             value={anchor}
             disabled={locked}
@@ -360,8 +359,8 @@
               if (draft) draft.anchor = code;
             }}
           />
-          <label
-            ><input
+          <label>
+            <input
               disabled={locked}
               type="checkbox"
               checked={!!draft.point}
@@ -369,11 +368,11 @@
                 if (draft)
                   draft.point = e.currentTarget.checked ? [...point] : null;
               }}
-            />{t('placePosition')}</label
-          >
+            />{t('placePosition')}
+          </label>
           {#each ['X', 'Y'] as name, i (name)}
-            <label
-              >{name}<input
+            <label>
+              {name}<input
                 type="number"
                 min="-1000000"
                 max="1000000"
@@ -393,12 +392,12 @@
                   next[i] = e.currentTarget.valueAsNumber;
                   draft.point = next;
                 }}
-              /></label
-            >
+              />
+            </label>
           {/each}
           {#each draft.margins as margin, i (i)}
-            {#if margin !== null}<label
-                >{margins[i]}<input
+            {#if margin !== null}<label>
+                {margins[i]}<input
                   type="number"
                   min="0"
                   max="99999"
@@ -413,11 +412,11 @@
                       draft.margins[i] = e.currentTarget.valueAsNumber;
                     else e.currentTarget.value = String(margin);
                   }}
-                /></label
-              >{/if}
+                />
+              </label>{/if}
           {/each}
-          {#if draft.layer !== null}<label
-              >{t('placeLayer')}<input
+          {#if draft.layer !== null}<label>
+              {t('placeLayer')}<input
                 type="number"
                 min="-2147483648"
                 max="2147483647"
@@ -432,8 +431,8 @@
                     draft.layer = e.currentTarget.valueAsNumber;
                   else e.currentTarget.value = String(draft?.layer);
                 }}
-              /></label
-            >{/if}
+              />
+            </label>{/if}
           <button
             disabled={locked}
             onclick={() => {
@@ -441,14 +440,18 @@
                 draft.anchor = null;
                 draft.point = null;
               }
-            }}>{t('placeReset')}</button
+            }}
           >
+            {t('placeReset')}
+          </button>
           <button
             disabled={busy || !changed}
             onclick={() => {
               if (view) draft = structuredClone(view.placement);
-            }}>{t('placeDiscard')}</button
+            }}
           >
+            {t('placeDiscard')}
+          </button>
         {/if}
       </div>
     </div>
@@ -468,8 +471,10 @@
     <button
       class="apply"
       disabled={locked || !changed || !!drag}
-      onclick={apply}>{t('placeApply')}</button
+      onclick={apply}
     >
+      {t('placeApply')}
+    </button>
   </footer>
 </dialog>
 

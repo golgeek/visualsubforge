@@ -254,22 +254,22 @@
   </header>
   <div class="content">
     <div class="views">
-      <label
-        >{t('selectionVisible')}<textarea
+      <label>
+        {t('selectionVisible')}<textarea
           bind:this={visible}
           readonly
           value={reading}
           onkeydown={boundary}
-          onselect={() => selected(visible)}></textarea></label
-      >
-      <label
-        >{t('selectionSource')}<textarea
+          onselect={() => selected(visible)}></textarea>
+      </label>
+      <label>
+        {t('selectionSource')}<textarea
           bind:this={source}
           readonly
           value={original.text}
           onkeydown={boundary}
-          onselect={() => selected(source)}></textarea></label
-      >
+          onselect={() => selected(source)}></textarea>
+      </label>
     </div>
     <div class="sample" role="img" aria-label={t('selectionPreview')}>
       <span
@@ -281,30 +281,32 @@
           Math.max(8, Number(setting('size')) || 24),
         ) + 'px'}
         style:color={setting('fill') ?? '#ffffff'}
-        style:opacity={Number(setting('opacity') ?? 255) / 255}>{sample}</span
+        style:opacity={Number(setting('opacity') ?? 255) / 255}
       >
+        {sample}
+      </span>
     </div>
     <div class="controls">
-      <label
-        >{t('selectionProperty')}
+      <label>
+        {t('selectionProperty')}
         <select
           {disabled}
           value={property}
           onchange={(e) => choose(e.currentTarget.value as SelectionProperty)}
         >
-          {#each properties as item (item)}<option value={item}
-              >{labels[item]}{view && view[item] === null
+          {#each properties as item (item)}<option value={item}>
+              {labels[item]}{view && view[item] === null
                 ? ' · ' + t('selectionMixed')
-                : ''}</option
-            >{/each}
+                : ''}
+            </option>{/each}
         </select>
       </label>
       <div>
         {#if property === 'font'}
           <FontFamily {value} {disabled} onchange={(v) => (value = v)} />
         {:else if property === 'fill'}
-          <label
-            >{labels.fill}
+          <label>
+            {labels.fill}
             <div class="fill">
               <input
                 type="color"
@@ -323,8 +325,8 @@
             </div>
           </label>
         {:else}
-          <label
-            >{labels[property]}<input
+          <label>
+            {labels[property]}<input
               type="number"
               {disabled}
               min={property === 'size' ? 0.01 : 0}
@@ -333,27 +335,29 @@
               {value}
               placeholder={t('selectionMixed')}
               oninput={(e) => (value = e.currentTarget.value)}
-            /></label
-          >
+            />
+          </label>
         {/if}
       </div>
-      <button {disabled} onclick={() => apply(null)}
-        >{t('selectionClear')}</button
-      >
+      <button {disabled} onclick={() => apply(null)}>
+        {t('selectionClear')}
+      </button>
     </div>
-    <p role="status" class:problem={!!problem || stale}>
+    <p role="status" class={{ problem: !!problem || stale }}>
       {stale && !busy ? t('selectionStale') : problem || t('selectionHint')}
     </p>
   </div>
   <footer>
-    <button disabled={busy} onclick={() => close()}
-      >{t('selectionCancel')}</button
-    >
+    <button disabled={busy} onclick={() => close()}>
+      {t('selectionCancel')}
+    </button>
     <button
       class="apply"
       disabled={disabled || !value || value === view?.[property]}
-      onclick={() => apply(value)}>{t('selectionApply')}</button
+      onclick={() => apply(value)}
     >
+      {t('selectionApply')}
+    </button>
   </footer>
 </dialog>
 

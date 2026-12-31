@@ -1011,7 +1011,9 @@ Rust checks that this input was absent from the capture. A failure cannot
 carry a proposal. Script exceptions remain diagnostic text and the CLI
 retains its normal exception path. The adapter indexes the
 captured selection by file position once per invocation. The adapter copies a cue on its first write and compares final fields in file order. Modern accessors copy
-current cue fields into frozen snapshots. VSS accessors resolve the same positions
+current cue fields into frozen snapshots. The worker reuses the frozen selection
+within one invocation and discards it on every cue write. Previously returned
+snapshots stay unchanged. VSS accessors resolve the same positions
 to stable wrappers that read current fields. General VSS checks produce a bounded
 list of actions, selected-cue values and status text. Each action preview reruns
 registration in a fresh helper with the action ID in captured settings. The frontend captures the raw editor range before focus moves to command

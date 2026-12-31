@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from 'svelte/attachments';
   import { interfaceText } from '../i18n/interface.svelte';
   import { getPaneMeasurements } from '../layout/measure-pane-control';
   import TimelineStrip from './TimelineStrip.svelte';
@@ -199,14 +200,16 @@
 </script>
 
 <section class="wave panel" aria-label={t('panel')}>
-  <div class="panelbar" use:measurePaneControl={onToolbarHeight}>
+  <div
+    class="panelbar"
+    {@attach fromAction(measurePaneControl, () => onToolbarHeight)}
+  >
     <strong>{t('title')}</strong><span class="spacer"></span>
     {#if !status.loaded}
       {@render mediaPrompt(false)}
     {:else}
       <button
-        class="jump"
-        class:inactive={!follow || !timeline.suspended}
+        class={['jump', { inactive: !follow || !timeline.suspended }]}
         aria-label={t('jump')}
         title={t('jump')}
         onclick={() => timeline.resumeFollowing()}
@@ -222,15 +225,15 @@
         </svg>
       </button>
     {/if}
-    <label class="follow" title={t('follow')}
-      ><input
+    <label class="follow" title={t('follow')}>
+      <input
         type="checkbox"
         aria-label={t('follow')}
         bind:checked={follow}
         onchange={() => timeline.resumeFollowing()}
       />
-      {t(waveWidth > 0 && waveWidth < 220 ? 'followShort' : 'follow')}</label
-    >
+      {t(waveWidth > 0 && waveWidth < 220 ? 'followShort' : 'follow')}
+    </label>
     <SceneControls
       bind:this={sceneControls}
       autoScan={preferences.autoScanScenes}
@@ -262,27 +265,33 @@
       onseek={(seconds) => void actions.seek(seconds)}
     />
     <div class="zoom">
-      <Tooltip action="zoomIn"
-        ><button
+      <Tooltip action="zoomIn">
+        <button
           aria-describedby="workspace-tooltip"
           disabled={!status.loaded || busy}
           onclick={() => zoom(0.5)}
-          aria-label={t('zoomIn')}>+</button
-        ></Tooltip
-      ><Tooltip action="zoomOut"
-        ><button
+          aria-label={t('zoomIn')}
+        >
+          +
+        </button>
+      </Tooltip><Tooltip action="zoomOut">
+        <button
           aria-describedby="workspace-tooltip"
           disabled={!status.loaded || busy}
           onclick={() => zoom(2)}
-          aria-label={t('zoomOut')}>−</button
-        ></Tooltip
-      ><button
+          aria-label={t('zoomOut')}
+        >
+          −
+        </button>
+      </Tooltip><button
         disabled={!status.loaded || busy}
         onclick={() => {
           timeline.start = 0;
           timeline.span = duration;
-        }}>{t('fit')}</button
+        }}
       >
+        {t('fit')}
+      </button>
     </div>
   </div>
   <TimelineStrip
@@ -390,45 +399,50 @@
     />
     <TimingGhosts {ghosts} {start} {span} />
     {#snippet spacingLabel(milliseconds: number, side: SpacingSide)}
-      {@const label = formatLiveSpacing(milliseconds, side)}
-      <span class="timing-spacing"
-        ><span class="timing-spacing-word">{metrics(label.side) + ' '}</span
-        ><span class="timing-spacing-marker">{label.marker + ' '}</span
-        >{label.value}</span
-      >
+      {const label = $derived(formatLiveSpacing(milliseconds, side))}
+      <span class="timing-spacing">
+        <span class="timing-spacing-word">
+          {metrics(label.side) + ' '}
+        </span><span class="timing-spacing-marker">
+          {label.marker + ' '}
+        </span>{label.value}
+      </span>
     {/snippet}
     {#if liveMetrics}
-      {@const elapsed = liveMetrics.durationMs / 1000}
-      {@const measurement = liveMetrics.value}
+      {const elapsed = $derived(liveMetrics.durationMs / 1000)}
+      {const measurement = $derived(liveMetrics.value)}
       <output
         class="timing-metrics"
         aria-label={interfaceText().t('workspace:preview')}
         aria-live="off"
       >
         <span
-          class="timing-display"
-          class:measured={!!measurement}
+          class={['timing-display', { measured: !!measurement }]}
           aria-hidden="true"
         >
-          <span class="timing-duration"
-            >{formatLiveDuration(liveMetrics.durationMs)}</span
-          >
+          <span class="timing-duration">
+            {formatLiveDuration(liveMetrics.durationMs)}
+          </span>
           {#if measurement}
-            <span class="timing-readings" class:updating={liveMetrics.updating}>
+            <span
+              class={['timing-readings', { updating: liveMetrics.updating }]}
+            >
               <span
                 class="timing-rs"
                 title={rateReason(measurement.rs, interfaceText())}
-                >RS {formatLiveRate(
-                  measurement.rs,
-                )}{#if measurement.rating}<span class="timing-rating">
-                    {' · ' + rating(measurement.rating, interfaceText())}</span
-                  >{/if}</span
               >
+                RS {formatLiveRate(measurement.rs)}{#if measurement.rating}<span
+                    class="timing-rating"
+                  >
+                    {' · ' + rating(measurement.rating, interfaceText())}
+                  </span>{/if}
+              </span>
               <span
                 class="timing-cps"
                 title={rateReason(measurement.cps, interfaceText())}
-                >{formatLiveRate(measurement.cps)} CPS</span
               >
+                {formatLiveRate(measurement.cps)} CPS
+              </span>
               {#if spacingBefore !== null}
                 {@render spacingLabel(spacingBefore, 'before')}
               {/if}
@@ -493,13 +507,13 @@
         class="wave-message"
         role="status"
       >
-        <span class:backed={waveFailure && wave?.peaks.length}
-          >{waveFailure
+        <span class={{ backed: waveFailure && wave?.peaks.length }}>
+          {waveFailure
             ? t(waveFailure.key)
             : wave?.running || waveGeneration !== null
               ? t('analyzing')
-              : t('noTrack')}</span
-        >
+              : t('noTrack')}
+        </span>
       </div>{/if}
   </div>
 </section>

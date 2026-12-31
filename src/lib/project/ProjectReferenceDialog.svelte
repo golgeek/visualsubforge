@@ -49,22 +49,22 @@
     <p>{t('stillOpen')}</p>
   </section>
   <div class="actions">
-    <button bind:this={cancel} onclick={() => onchoose('cancel')}
-      >{t('cancelOpen')}</button
-    >
-    <button onclick={() => onchoose('choose')}
-      >{issue.media ? t('chooseMedia') : t('chooseReference')}</button
-    >
-    {#if issue.media}<button onclick={() => onchoose('skip')}
-        >{t('withoutMedia')}</button
-      >{/if}
-    {#if issue.canReload}<button onclick={() => onchoose('reload')}
-        >{issue.media
+    <button bind:this={cancel} onclick={() => onchoose('cancel')}>
+      {t('cancelOpen')}
+    </button>
+    <button onclick={() => onchoose('choose')}>
+      {issue.media ? t('chooseMedia') : t('chooseReference')}
+    </button>
+    {#if issue.media}<button onclick={() => onchoose('skip')}>
+        {t('withoutMedia')}
+      </button>{/if}
+    {#if issue.canReload}<button onclick={() => onchoose('reload')}>
+        {issue.media
           ? t('useMedia')
           : issue.reviewOriginal
             ? t('endReview')
-            : t('reload')}</button
-      >{/if}
+            : t('reload')}
+      </button>{/if}
   </div>
 </dialog>
 

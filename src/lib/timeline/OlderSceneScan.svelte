@@ -11,6 +11,8 @@
   <span>{t('older')}</span>
   <button
     disabled={!scenes.sceneState.canRescan}
-    onclick={() => scenes.sceneControls?.rescan()}>{t('rescan')}</button
+    onclick={() => scenes.sceneControls?.rescan()}
   >
+    {t('rescan')}
+  </button>
 {/if}

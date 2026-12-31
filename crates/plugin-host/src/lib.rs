@@ -1,4 +1,4 @@
-//! Bounded JavaScript worker foundation. Not yet connected to document editing.
+//! Bounded JavaScript worker for the editor and CLI.
 //!
 //! The parent owns process/pipes/deadline/cancellation. QuickJS values never leave
 //! the helper's execution thread. This is resource isolation, not an OS sandbox.

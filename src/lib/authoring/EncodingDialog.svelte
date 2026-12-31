@@ -111,17 +111,17 @@
     {/if}
     <div class="samples" aria-busy={!samples.length && !problem}>
       {#each samples as sample (sample.codec)}
-        <label class:chosen={selected === sample.codec}>
-          <span
-            ><input
+        <label class={{ chosen: selected === sample.codec }}>
+          <span>
+            <input
               type="radio"
               name="encoding"
               value={sample.codec}
               bind:group={selected}
               disabled={busy || stale}
               aria-label={sample.codec.toUpperCase()}
-            />{sample.codec.toUpperCase()}</span
-          >
+            />{sample.codec.toUpperCase()}
+          </span>
           <bdi>{sample.lines.join('\n')}</bdi>
         </label>
       {/each}
@@ -132,13 +132,15 @@
   </div>
   <div role="status">{stale ? t('encodingStale') : problem}</div>
   <footer>
-    <button disabled={busy} onclick={() => void onclose()}
-      >{t('encodingCancel')}</button
-    >
+    <button disabled={busy} onclick={() => void onclose()}>
+      {t('encodingCancel')}
+    </button>
     <button
       disabled={busy || stale || !samples.length || !same}
-      onclick={() => void apply(true)}>{t('encodingCopy')}</button
+      onclick={() => void apply(true)}
     >
+      {t('encodingCopy')}
+    </button>
     <button
       class="primary"
       disabled={busy ||
@@ -147,12 +149,12 @@
         (!same && original.requiresSaveAs)}
       onclick={() => void apply(false)}
     >
-      <span class:hidden={!same} aria-hidden={!same}
-        >{t('encodingConfirm')}</span
-      >
-      <span class:hidden={same} aria-hidden={same}
-        >{original.dirty ? t('encodingBackupAction') : t('encodingOpen')}</span
-      >
+      <span class={{ hidden: !same }} aria-hidden={!same}>
+        {t('encodingConfirm')}
+      </span>
+      <span class={{ hidden: same }} aria-hidden={same}>
+        {original.dirty ? t('encodingBackupAction') : t('encodingOpen')}
+      </span>
     </button>
   </footer>
 </dialog>

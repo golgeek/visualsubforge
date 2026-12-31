@@ -40,8 +40,9 @@
     <button
       disabled={!sample}
       onclick={() => onchoose({ codec, sha256: prompt.preview.sha256 })}
-      >{interfaceText().t('translation:encodingApply')}</button
     >
+      {interfaceText().t('translation:encodingApply')}
+    </button>
   {/snippet}
 </ReviewPrompt>
 

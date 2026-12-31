@@ -94,8 +94,8 @@
         {#if companion !== null || prompt.reference}{t('together')}{/if}
       </p>
       <fieldset disabled={busy}>
-        <label
-          >{t('name')}
+        <label>
+          {t('name')}
           <span class="filename">
             <input
               aria-label={t('name')}
@@ -126,14 +126,14 @@
           </div>
         </div>
         {#if saved}<p role="status">{t('companionSaved', { path: saved })}</p>
-        {:else if companion !== null}<label
-            >{t('companion')}<input
+        {:else if companion !== null}<label>
+            {t('companion')}<input
               name="companionName"
               bind:value={companion}
               oninput={() => (customCompanion = true)}
               required
-            /></label
-          >
+            />
+          </label>
         {:else if prompt.reference}<p class="reference">
             {prompt.writesSubtitles ? t('updates') : t('existing')}
             <strong>{prompt.reference}</strong>
@@ -142,35 +142,34 @@
       {#if error}<p bind:this={feedback} role="alert">{error}</p>{/if}
     </div>
     <fieldset
-      class="actions"
-      class:pair={!prompt.allowStandalone}
+      class={['actions', { pair: !prompt.allowStandalone }]}
       disabled={busy}
     >
       {#if prompt.allowStandalone}
         <button
           type="button"
-          class="standalone"
-          class:unavailable={saved || omitMarkersFor}
+          class={['standalone', { unavailable: saved || omitMarkersFor }]}
           disabled={!!saved || !!omitMarkersFor}
           data-variant="quiet"
           title={t('onlyHelp')}
           onclick={() => onclose('standalone')}
-          >{t(companion !== null ? 'onlyAs' : 'only')}</button
         >
+          {t(companion !== null ? 'onlyAs' : 'only')}
+        </button>
       {/if}
-      <button class="cancel" type="button" onclick={() => onclose('cancel')}
-        >{saved ? t('dismiss') : interfaceText().t('workspace:cancel')}</button
-      >
+      <button class="cancel" type="button" onclick={() => onclose('cancel')}>
+        {saved ? t('dismiss') : interfaceText().t('workspace:cancel')}
+      </button>
       <button type="submit" data-variant="primary">
-        <span
-          >{t(
+        <span>
+          {t(
             omitMarkersFor
               ? 'createWithoutScenes'
               : saved
                 ? 'retryProject'
                 : 'create',
-          )}</span
-        >
+          )}
+        </span>
         {#each submitKeys as key (key)}
           <span class="measure" aria-hidden="true" data-label={t(key)}></span>
         {/each}

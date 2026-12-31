@@ -66,8 +66,9 @@
       <button
         disabled={!status.loaded || pending}
         onclick={() => void sample(when)}
-        >{[t('shotFirst'), t('shotMiddle'), t('shotLast')][i]} · {when} ms</button
       >
+        {[t('shotFirst'), t('shotMiddle'), t('shotLast')][i]} · {when} ms
+      </button>
     {/each}
     {#if visibleCuts.length}
       <select
@@ -81,7 +82,7 @@
       >
         <option value="" selected disabled>{t('shotCuts')}</option>
         {#each visibleCuts as point, i (i)}
-          {@const cut = Math.round(point * 1000)}
+          {const cut = $derived(Math.round(point * 1000))}
           <option value={Math.max(start, cut - step)}>−1 · {cut} ms</option>
           <option value={cut}>{cut} ms</option>
         {/each}

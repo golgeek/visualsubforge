@@ -42,7 +42,10 @@ pub(crate) fn execute(request: &Request) -> Result<Box<RawValue>, Failure> {
             // Rust object tree here only to serialize it again wastes bounded
             // execution time; the parent still parses the complete reply into
             // Value before application validation. No engine value escapes.
-            RawValue::from_string(bytes.as_str().to_owned())
+            let valid = bytes
+                .validate()
+                .map_err(|e| Failure::Protocol(e.to_string()))?;
+            RawValue::from_string(valid.as_str().to_owned())
                 .map_err(|e| Failure::Protocol(e.to_string()))
         };
         run()
@@ -64,7 +67,7 @@ fn compile_body<'js>(
     body: &str,
     deadline: Instant,
 ) -> Result<Function<'js>, Failure> {
-    // rquickjs 0.14's Function constructor also concatenates source. Instead
+    // The Function constructor also concatenates source. Instead
     // hoist a strict block-local declaration and throw it before any supplied
     // statement can execute. A premature closing brace shortens the parsed
     // declaration, even when the remaining source is syntactically valid.
@@ -111,10 +114,12 @@ fn failure(ctx: &Ctx<'_>, error: rquickjs::Error, deadline: Instant) -> Failure 
             .get::<_, rquickjs::String>("message")
             .ok()
     });
-    let message = message.and_then(|s| s.to_cstring().ok()).map(|s| {
-        let text = s.as_str();
-        text[..text.floor_char_boundary(MAX_DIAGNOSTIC_BYTES.min(text.len()))].to_owned()
-    });
+    let message = message
+        .and_then(|s| s.to_cstring().ok()?.validate().ok())
+        .map(|s| {
+            let text = s.as_str();
+            text[..text.floor_char_boundary(MAX_DIAGNOSTIC_BYTES.min(text.len()))].to_owned()
+        });
     if Instant::now() >= deadline {
         return Failure::Timeout;
     }

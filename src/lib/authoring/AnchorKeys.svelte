@@ -68,8 +68,8 @@
   {#if open}
     <p>{t('anchorHint')}</p>
     {#each anchors as anchor (anchor.name)}
-      <label
-        >{t(anchor.name)}
+      <label>
+        {t(anchor.name)}
         <select
           value={keys[anchor.ass - 1]}
           onchange={(e) => assign(anchor.ass - 1, e.currentTarget.value)}
@@ -80,9 +80,9 @@
         </select>
       </label>
     {/each}
-    <button type="button" onclick={() => save(defaults)}
-      >{t('anchorReset')}</button
-    >
+    <button type="button" onclick={() => save(defaults)}>
+      {t('anchorReset')}
+    </button>
   {/if}
 </details>
 

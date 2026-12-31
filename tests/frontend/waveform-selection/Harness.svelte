@@ -845,5 +845,6 @@
 <ul>
   {#each results as result (result)}<li>{result}</li>{/each}
 </ul>
-{#if complete}<strong>PASS: all {results.length} interaction checks</strong
-  >{/if}
+{#if complete}<strong>
+    PASS: all {results.length} interaction checks
+  </strong>{/if}

@@ -75,9 +75,9 @@
 >
   <header>
     <h2 id="legacy-import-title">{t('title')}</h2>
-    <button disabled={!session.canClose} onclick={() => close()}
-      >{t('close')}</button
-    >
+    <button disabled={!session.canClose} onclick={() => close()}>
+      {t('close')}
+    </button>
   </header>
   <div class="content">
     <p>{t('intro')}</p>
@@ -93,24 +93,29 @@
             <button
               disabled={!session.request.path}
               onclick={() => void session.pick(input.field)}
-              >{input.locate}</button
             >
+              {input.locate}
+            </button>
             <button
               disabled={!session.request[input.field]}
-              onclick={() => session.reset(input.field)}>{input.reset}</button
+              onclick={() => session.reset(input.field)}
             >
+              {input.reset}
+            </button>
           </div>
         </div>
       {/each}
     </fieldset>
     <div class="actions">
-      <button disabled={!session.canStart} onclick={() => void session.start()}
-        >{t('review')}</button
-      >
+      <button disabled={!session.canStart} onclick={() => void session.start()}>
+        {t('review')}
+      </button>
       <button
         disabled={!session.running || session.pending}
-        onclick={() => void session.cancel()}>{t('cancel')}</button
+        onclick={() => void session.cancel()}
       >
+        {t('cancel')}
+      </button>
     </div>
     {#if session.picking}<p role="status">{t('choosing')}</p>{/if}
     {#if (session.pending && !session.picking && !session.publishing) || session.view?.phase === 'preparing'}
@@ -136,8 +141,10 @@
         <p>{t('openHelp')}</p>
         <button
           disabled={!session.canClose || !canOpen}
-          onclick={() => close(true)}>{t('open')}</button
+          onclick={() => close(true)}
         >
+          {t('open')}
+        </button>
         {#if !canOpen}<p>{t('unavailable')}</p>{/if}
       </section>
     {/if}
@@ -166,7 +173,7 @@
           </article>
         {/each}
         {#if report.subtitleFormat}
-          {@const format = report.subtitleFormat.toUpperCase()}
+          {const format = $derived(report.subtitleFormat.toUpperCase())}
           <p>
             {report.cueCount === null
               ? format
@@ -201,20 +208,20 @@
           <ul>
             {#each report.warnings as warning, index (index)}
               <li>
-                <strong
-                  >{warning.kind === 'interval'
+                <strong>
+                  {warning.kind === 'interval'
                     ? t('intervalLabel')
                     : warning.line === null
                       ? warning.field
                       : t('line', {
                           field: warning.field,
                           line: number.format(warning.line),
-                        })}</strong
-                >
+                        })}
+                </strong>
                 {importWarningText(warning.kind, text)}
-                {#if warning.value !== null}<span class="value"
-                    >{warning.value}</span
-                  >{/if}
+                {#if warning.value !== null}<span class="value">
+                    {warning.value}
+                  </span>{/if}
               </li>
             {/each}
           </ul>
@@ -226,8 +233,10 @@
           <p>{t('destination')}</p>
           <button
             disabled={!session.canPublish}
-            onclick={() => void session.publish()}>{t('create')}</button
+            onclick={() => void session.publish()}
           >
+            {t('create')}
+          </button>
         {/if}
       </section>
     {/if}

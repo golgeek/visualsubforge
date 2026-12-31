@@ -593,7 +593,7 @@ The published embedded plugin `tauri-plugin-wdio-webdriver` 1.5.0 supplies a
 loopback WebDriver server and standard script/element operations; the broader
 Tauri service adds separate plugins for logging/backend helpers and mocking.
 The [implemented lane](../tests/desktop/README.md) uses only the embedded plugin,
-pinned at 1.5.0 behind `desktop-e2e`, with WebdriverIO 10.0.2. It excludes the
+pinned at 1.5.0 behind `desktop-e2e`, with WebdriverIO 10.2.0. It excludes the
 broader helper/mocking plugins and leaves document IPC unmocked. Test app identity,
 settings and recovery are isolated; ordinary builds exclude the driver. File
 selection is supplied by a bounded queue. Mac/Ubuntu/Windows strict feature Clippy passes;

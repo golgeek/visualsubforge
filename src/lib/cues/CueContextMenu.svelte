@@ -117,11 +117,12 @@
         .join(' ') || undefined}
       onclick={() => onchoose(item.id)}
     >
-      <span
-        >{item.label}
-        {#if item.reason}<small id={menuId + '-' + item.id}>{item.reason}</small
-          >{/if}</span
-      >
+      <span>
+        {item.label}
+        {#if item.reason}<small id={menuId + '-' + item.id}>
+            {item.reason}
+          </small>{/if}
+      </span>
       {#if item.id === 'addMarker' || item.id === 'removeMarker'}
         {#each markerSizes[item.id] as sample (sample)}
           <span class="measure" aria-hidden="true" data-label={sample.label}>

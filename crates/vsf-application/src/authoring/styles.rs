@@ -560,8 +560,7 @@ pub(super) fn named_resets(text: &str, old: Option<&str>) -> Result<Vec<std::ops
                         |old| argument == old,
                     ) {
                         ranges.push(offset + 1..offset + token.len());
-                    } else if old.map_or_else(|| !argument.is_empty(), |old| argument.trim() == old)
-                    {
+                    } else if old.map_or(!argument.is_empty(), |old| argument.trim() == old) {
                         return Err(
                             "Style rename needs manual review of a padded reset name".into()
                         );

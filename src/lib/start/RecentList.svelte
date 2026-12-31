@@ -20,9 +20,9 @@
 <section class="recent" aria-label={t('recent')}>
   <h2>{t('recent')}</h2>
   {#if recent.error}<p role="alert">{recent.error}</p>
-    <button disabled={recent.loading} onclick={() => void recent.load()}
-      >{t('reload')}</button
-    >{/if}
+    <button disabled={recent.loading} onclick={() => void recent.load()}>
+      {t('reload')}
+    </button>{/if}
   {#if recent.loading}<p>{t('loading')}</p>{/if}
   {#if !recent.entries.length && !recent.loading && !recent.error}<p>
       {t('empty')}
@@ -37,20 +37,20 @@
           onclick={() => void onopen(entry)}
         >
           <strong>{name(entry.path)}</strong>
-          <span
-            >{t(entry.kind)}{entry.mediaPath
+          <span>
+            {t(entry.kind)}{entry.mediaPath
               ? ` · ${name(entry.mediaPath)}`
-              : ''}</span
-          >
-          <small
-            >{t('lastUsed', { date: interfaceDateTime(entry.usedAtMs) })}</small
-          >
+              : ''}
+          </span>
+          <small>
+            {t('lastUsed', { date: interfaceDateTime(entry.usedAtMs) })}
+          </small>
           {#if entry.summary}
-            <span
-              >{t('cues', { count: entry.summary.cues })} · {t('issues', {
+            <span>
+              {t('cues', { count: entry.summary.cues })} · {t('issues', {
                 count: entry.summary.issues,
-              })}</span
-            >
+              })}
+            </span>
             <small
               title={t('details', {
                 source: entry.summary.sourceSha256,
@@ -74,8 +74,10 @@
           class="forget"
           aria-label={t('forget', { filename: name(entry.path) })}
           disabled={disabled || recent.removing}
-          onclick={() => void recent.forget(entry)}>{t('remove')}</button
+          onclick={() => void recent.forget(entry)}
         >
+          {t('remove')}
+        </button>
       </li>
     {/each}
   </ul>

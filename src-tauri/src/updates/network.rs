@@ -5,7 +5,12 @@ use std::time::Duration;
 pub(super) fn client(timeout: Duration, https_only: bool) -> Result<Client, Failure> {
     // reqwest's no-provider feature lets all targets use ring with platform roots.
     // Another TLS user may already have installed a process-wide provider.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    #[expect(
+        deprecated,
+        reason = "ring lacks post-quantum key exchange; public release checks do not need it"
+    )]
+    let provider = rustls::crypto::ring::default_provider();
+    let _ = provider.install_default();
     Client::builder()
         .https_only(https_only)
         .redirect(reqwest::redirect::Policy::none())

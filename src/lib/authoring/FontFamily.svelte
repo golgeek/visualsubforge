@@ -46,8 +46,8 @@
   });
 </script>
 
-<label
-  >{t('family')}
+<label>
+  {t('family')}
   <input
     type="text"
     list={uid}
@@ -58,9 +58,9 @@
     oninput={(e) => onchange(e.currentTarget.value)}
   />
 </label>
-<datalist id={uid}
-  >{#each matches as name (name)}<option value={name}></option>{/each}</datalist
->
+<datalist id={uid}>
+  {#each matches as name (name)}<option value={name}></option>{/each}
+</datalist>
 <div aria-live="polite">
   {!families
     ? t('looking')

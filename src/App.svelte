@@ -1633,21 +1633,21 @@
       {interfaceText().t('playback:noMedia')}
     {/if}
   {:else}
-    {#if video && nativeMenus}<span>{interfaceText().t('playback:drop')}</span
-      >{/if}
+    {#if video && nativeMenus}<span>
+        {interfaceText().t('playback:drop')}
+      </span>{/if}
     <button
-      class="open-media"
-      class:compact={!video}
+      class={['open-media', { compact: !video }]}
       disabled={!workspace.canAct || media.pending}
       onclick={() => void workspace.run('openMedia')}
-      >{interfaceText().t('playback:mediaAction')}</button
     >
+      {interfaceText().t('playback:mediaAction')}
+    </button>
   {/if}
 {/snippet}
 <main
   aria-busy={!workspace.canAct}
-  class:start-visible={startVisible}
-  class:startup-status={showStartupStatus}
+  class={{ 'start-visible': startVisible, 'startup-status': showStartupStatus }}
   style:--workspace-height={`${layout.workspaceHeight}px`}
   style:--workspace-min-height={`${layout.panes.minimum + 16}px`}
   style:--table-min-height={`${layout.panes.tableMinimum}px`}
@@ -1694,10 +1694,15 @@
   {/if}
 
   <div
-    class="workspace"
-    class:start-hidden={startVisible}
+    class={[
+      'workspace',
+      {
+        'start-hidden': startVisible,
+        custom: !!layout.custom,
+        'editor-above': layout.preset === 'editorAbove',
+      },
+    ]}
     inert={startVisible}
-    class:custom={!!layout.custom}
     style:--custom-rows={layout.geometry.rows
       .flatMap((value, index) =>
         index < layout.geometry.gaps.length
@@ -1711,7 +1716,6 @@
     style:min-height={layout.custom
       ? `${layout.geometry.height + 16}px`
       : undefined}
-    class:editor-above={layout.preset === 'editorAbove'}
     data-preset={layout.preset}
     bind:clientHeight={layout.workspaceHeight}
     style:--top-height={`${layout.panes.topPixels}px`}
@@ -1720,8 +1724,7 @@
   >
     <div class="top" style:--wave-width={`${layout.wavePct}%`}>
       <div
-        class="slot slot-waveform"
-        class:concealed={!waveformVisible}
+        class={['slot slot-waveform', { concealed: !waveformVisible }]}
         style={layout.panelStyle('waveform')}
         inert={!waveformVisible}
       >
@@ -1772,9 +1775,14 @@
         onchange={(v) => layout.resizeWaveform(v)}
       />
       <div
-        class="slot slot-video"
-        class:concealed={!!layout.custom &&
-          !layout.custom.rows.some((row) => row.panels.includes('video'))}
+        class={[
+          'slot slot-video',
+          {
+            concealed:
+              !!layout.custom &&
+              !layout.custom.rows.some((row) => row.panels.includes('video')),
+          },
+        ]}
         style={layout.panelStyle('video')}
         inert={!!layout.custom &&
           !layout.custom.rows.some((row) => row.panels.includes('video'))}
@@ -1806,8 +1814,7 @@
       onchange={(v) => layout.resizePreview(v)}
     />
     <div
-      class="slot slot-transport"
-      class:concealed={!transportVisible}
+      class={['slot slot-transport', { concealed: !transportVisible }]}
       style={layout.panelStyle('transport')}
       inert={!transportVisible}
     >
@@ -1831,11 +1838,13 @@
       aria-label={interfaceText().t('table:region')}
     >
       <div
-        class="subtitle-review"
+        class={[
+          'subtitle-review',
+          { 'with-problems': view.problemsOpen || view.translationOpen },
+        ]}
         style:--review-size={layout.reviewDivider
           ? `calc(${100 - layout.reviewDivider.value}% - 3px)`
           : undefined}
-        class:with-problems={view.problemsOpen || view.translationOpen}
       >
         <div class="slot slot-cues" style={layout.panelStyle('cues')}>
           <CueTable
@@ -2081,9 +2090,14 @@
         layout.resizeEditor(layout.preset === 'editorAbove' ? 100 - v : v)}
     />
     <div
-      class="slot slot-editor"
-      class:concealed={!!layout.custom &&
-        !layout.custom.rows.some((row) => row.panels.includes('editor'))}
+      class={[
+        'slot slot-editor',
+        {
+          concealed:
+            !!layout.custom &&
+            !layout.custom.rows.some((row) => row.panels.includes('editor')),
+        },
+      ]}
       style={layout.panelStyle('editor')}
       inert={!!layout.custom &&
         !layout.custom.rows.some((row) => row.panels.includes('editor'))}

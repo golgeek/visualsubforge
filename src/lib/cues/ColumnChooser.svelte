@@ -46,7 +46,7 @@
   <p>{t('saved')}</p>
   <ol>
     {#each columns as column, index (column.id)}
-      {@const label = t(`col_${column.id}`)}
+      {const label = $derived(t(`col_${column.id}`))}
       <li
         draggable={column.id !== 'issue'}
         data-column={column.id}
@@ -65,8 +65,8 @@
         }}
       >
         <span aria-hidden="true">⠿</span>
-        <label
-          ><input
+        <label>
+          <input
             type="checkbox"
             checked={column.visible ||
               (column.id === 'original' && layout.columns.originalPending)}
@@ -75,18 +75,22 @@
               layout.setColumns(
                 showColumn(layout.columns, column.id, e.currentTarget.checked),
               )}
-          />{label}</label
-        >
+          />{label}
+        </label>
         <button
           aria-label={t('up', { label })}
           disabled={index < 2}
-          onclick={() => move(column.id, columns[index - 1]!.id)}>↑</button
+          onclick={() => move(column.id, columns[index - 1]!.id)}
         >
+          ↑
+        </button>
         <button
           aria-label={t('down', { label })}
           disabled={column.id === 'issue' || index === columns.length - 1}
-          onclick={() => move(column.id, columns[index + 1]!.id)}>↓</button
+          onclick={() => move(column.id, columns[index + 1]!.id)}
         >
+          ↓
+        </button>
       </li>
     {/each}
   </ol>
@@ -94,23 +98,23 @@
     <fieldset>
       <legend>{t('vssGroup', { source: feedback.source })}</legend>
       {#each feedback.columns.items as item (item.index)}
-        <label
-          ><input
+        <label>
+          <input
             type="checkbox"
             aria-label={t('vssShow', { label: item.label })}
             checked={item.visible}
             onchange={(e) =>
               feedback.columns?.toggle(item.index, e.currentTarget.checked)}
-          />{item.label}</label
-        >
+          />{item.label}
+        </label>
       {/each}
       <p>{t('vssHint')}</p>
     </fieldset>
   {/if}
   <fieldset>
     <legend>{t('density')}</legend>
-    {#each ['compact', 'comfortable'] as density (density)}<label
-        ><input
+    {#each ['compact', 'comfortable'] as density (density)}<label>
+        <input
           type="radio"
           name="density"
           value={density}
@@ -120,8 +124,8 @@
               ...layout.columns,
               density: density as 'compact' | 'comfortable',
             })}
-        />{density === 'compact' ? t('compact') : t('comfortable')}</label
-      >{/each}
+        />{density === 'compact' ? t('compact') : t('comfortable')}
+      </label>{/each}
   </fieldset>
   <p>{t('drag')}</p>
   <button onclick={() => void onclose()}>{t('done')}</button>

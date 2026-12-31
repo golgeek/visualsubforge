@@ -1,7 +1,7 @@
 # VisualSubForge website
 
 The public site is a static Astro project with Starlight for the documentation.
-It uses the repository's Node 24.21.0 and npm 11.19.0 pins and a separate lockfile.
+It uses the repository's Node 26.15.1 and npm 11.21.3 pins and a separate lockfile.
 
 ## Run and check
 

@@ -202,6 +202,30 @@ fn selection_in_file_order_observes_earlier_fixes() {
 }
 
 #[test]
+fn selection_snapshots_stay_frozen_and_refresh_after_each_write() {
+    let p = fixture();
+    let mut r = request(&p, Mode::Fix);
+    r.scope.truncate(1);
+    let script = modern(
+        r#"check(c,h) { return h.getSelection().length ? 'fix' : ''; },
+        fix(c,h) {
+            const before = h.getSelection();
+            const id = before[0].id;
+            h.update(id, {text:'first'});
+            const first = h.getSelection();
+            h.update(id, {text:'second'});
+            const second = h.getSelection();
+            if (!Object.isFrozen(second) || !Object.isFrozen(second[0]) ||
+                before[0].text !== c.text || first[0].text !== 'first' ||
+                second[0].text !== 'second') throw Error('stale or mutable selection');
+        }"#,
+    );
+    let proposal = invoke(&p, script, &r).unwrap();
+    assert_eq!(proposal.rows().len(), 1);
+    assert_eq!(proposal.rows()[0].after.text, "second");
+}
+
+#[test]
 fn neighbor_wrappers_are_stable_and_observe_all_transaction_writes() {
     let p = fixture();
     let mut r = request(&p, Mode::Fix);

@@ -26,37 +26,39 @@
 
 <div class="proposal">
   {#if proposal.unit}
-    {#if proposal.unit.partial}<strong
-        >{interfaceText().t('repair:partial')}</strong
-      >{/if}
-    {#if proposal.unit.tradeOff}<strong
-        >{interfaceText().t('repair:trade')}</strong
-      >{/if}
+    {#if proposal.unit.partial}<strong>
+        {interfaceText().t('repair:partial')}
+      </strong>{/if}
+    {#if proposal.unit.tradeOff}<strong>
+        {interfaceText().t('repair:trade')}
+      </strong>{/if}
     <!-- Effects from the timing-only search may refer to different text
          or excluded neighbours. Only the actual field edits belong here. -->
   {/if}
   {#each proposal.changes.slice(start, start + limit) as change (change.cueId)}
-    {@const { cueId, before, after } = change}
+    {const { cueId, before, after } = $derived(change)}
     <div class="diff">
       <button
         data-nav-key={'preview-' + proposal.id + '-' + cueId}
         onclick={(e) => onnavigate(cueId, e.currentTarget)}
-        >{interfaceText().t('repair:goTo', {
-          number: numbers.get(cueId) ?? cueId,
-        })}</button
       >
-      {#if before.startMs !== after.startMs}<span
-          >{interfaceText().t('editor:start')}
-          {time(before.startMs)} → {time(after.startMs)}</span
-        >{/if}
-      {#if before.endMs !== after.endMs}<span
-          >{interfaceText().t('editor:end')}
-          {time(before.endMs)} → {time(after.endMs)}</span
-        >{/if}
+        {interfaceText().t('repair:goTo', {
+          number: numbers.get(cueId) ?? cueId,
+        })}
+      </button>
+      {#if before.startMs !== after.startMs}<span>
+          {interfaceText().t('editor:start')}
+          {time(before.startMs)} → {time(after.startMs)}
+        </span>{/if}
+      {#if before.endMs !== after.endMs}<span>
+          {interfaceText().t('editor:end')}
+          {time(before.endMs)} → {time(after.endMs)}
+        </span>{/if}
       {#if before.text !== after.text}
-        <del><b>{t('before')}</b> {before.text}</del><ins
-          ><b>{t('after')}</b> {after.text}</ins
-        >
+        <del><b>{t('before')}</b> {before.text}</del><ins>
+          <b>{t('after')}</b>
+          {after.text}
+        </ins>
       {/if}
     </div>
   {/each}
@@ -69,8 +71,10 @@
     })}
     <button
       disabled={start + limit >= proposal.changes.length}
-      onclick={() => page++}>{t('nextPage')}</button
+      onclick={() => page++}
     >
+      {t('nextPage')}
+    </button>
   {/if}
 </div>
 

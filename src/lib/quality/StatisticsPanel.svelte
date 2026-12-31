@@ -103,8 +103,10 @@
         disabled={!session.canStart && !session.pending}
         aria-disabled={session.pending || undefined}
         aria-describedby={session.error ? 'statistics-error' : undefined}
-        onclick={() => void session.start()}>{t('retry')}</button
+        onclick={() => void session.start()}
       >
+        {t('retry')}
+      </button>
     {/if}
     {#if input.error || session.error}<p
         id="statistics-error"
@@ -144,16 +146,16 @@
   {#if summary}
     <p>
       <strong>{profileName(summary.profile, text)}</strong>
-      <span class="revision"
-        >· {t('revision', { value: summary.profile.revision })}</span
-      >
+      <span class="revision">
+        · {t('revision', { value: summary.profile.revision })}
+      </span>
     </p>
     <p class="notice">
       {sceneCoverage(summary.sceneCoverage, view?.sceneSnapshot, text)}
       <OlderSceneScan />
     </p>
     {#if summary.languageCoverage.enabled}
-      {@const coverage = summary.languageCoverage}
+      {const coverage = $derived(summary.languageCoverage)}
       <p class="notice">
         {t('language')} · {text.t('findings:checked', {
           count: coverage.checkedWords,
@@ -176,22 +178,23 @@
       <span>{t('emptyText', { value: number(summary.emptyTextCues) })}</span>
     </div>
     <table aria-label={t('metrics')}>
-      <thead
-        ><tr
-          ><th>{t('metric')}</th><th>{t('minimum')}</th><th>{t('maximum')}</th
-          ></tr
-        ></thead
-      >
+      <thead>
+        <tr>
+          <th>{t('metric')}</th><th>{t('minimum')}</th><th>{t('maximum')}</th>
+        </tr>
+      </thead>
       <tbody>
         {#each metrics as [key, value] (key)}
           <tr>
-            <th scope="row"
-              >{t(key)}
+            <th scope="row">
+              {t(key)}
               <span>{t('samples', { value: number(value.count) })}</span>
               <span>{t('mean', { value: number(value.mean) })}</span>
             </th>
             {#each ['minimum', 'maximum'] as edge (edge)}
-              {@const cue = edge === 'minimum' ? value.minimum : value.maximum}
+              {const cue = $derived(
+                edge === 'minimum' ? value.minimum : value.maximum,
+              )}
               <td>
                 {#if cue}
                   <button
@@ -200,11 +203,12 @@
                     onclick={(event) =>
                       navigate(cue.cueId, event.currentTarget)}
                     title={t('go', { number: cue.cueIndex + 1 })}
-                    >{t('link', {
+                  >
+                    {t('link', {
                       value: number(cue.value),
                       number: cue.cueIndex + 1,
-                    })}</button
-                  >
+                    })}
+                  </button>
                 {:else}{number(null)}{/if}
               </td>
             {/each}
@@ -231,23 +235,22 @@
       })}
     </p>
     <table aria-label={t('distribution')}>
-      <thead
-        ><tr
-          ><th>{t('category')}</th><th>{t('cues')}</th><th>{t('percent')}</th
-          ></tr
-        ></thead
-      >
+      <thead>
+        <tr>
+          <th>{t('category')}</th><th>{t('cues')}</th><th>{t('percent')}</th>
+        </tr>
+      </thead>
       <tbody>
         {#each summary.ratings as bucket (bucket.rating)}
-          <tr
-            ><th scope="row">{rating(bucket.rating, text)}</th><td
-              >{number(bucket.count)}</td
-            >
-            <td
-              >{bucket.percentage === null
+          <tr>
+            <th scope="row">{rating(bucket.rating, text)}</th><td>
+              {number(bucket.count)}
+            </td>
+            <td>
+              {bucket.percentage === null
                 ? number(null)
-                : percentage.format(bucket.percentage / 100)}</td
-            >
+                : percentage.format(bucket.percentage / 100)}
+            </td>
           </tr>
         {/each}
       </tbody>
@@ -267,19 +270,18 @@
       })}
     </p>
     <p>
-      <strong
-        >{t('overlap', {
+      <strong>
+        {t('overlap', {
           pairs: number(summary.overlappingPairs),
           cues: number(summary.overlappingCues),
-        })}</strong
-      >. {t('overlapHelp')}
+        })}
+      </strong>. {t('overlapHelp')}
     </p>
     <details>
       <summary>{t('coverage')}</summary>
       <p>{t('help')}</p>
       <ul>
-        {#each profileLimitations(summary.profile, text) as limitation, index (index)}<li
-          >
+        {#each profileLimitations(summary.profile, text) as limitation, index (index)}<li>
             {limitation}
           </li>{/each}
       </ul>
@@ -295,12 +297,12 @@
     </p>
     <div class="rule-counts">
       {#each summary.rules as rule (rule.rule)}
-        <span
-          >{t('rule', {
+        <span>
+          {t('rule', {
             name: text.t(`issues:${rule.rule}`),
             value: number(rule.count),
-          })}</span
-        >
+          })}
+        </span>
       {/each}
     </div>
     {#if !summary.findingsCount}<p>{t('noFindings')}</p>{/if}
@@ -312,11 +314,13 @@
           onclick={() =>
             !session.pending && session.page(Math.max(0, view.offset - 100))}
           aria-label={t('previous')}
-          title={t('previous')}><span>{t('previous')}</span></button
+          title={t('previous')}
         >
+          <span>{t('previous')}</span>
+        </button>
         <span class="page-status" aria-live="polite">
           <span
-            class:hidden={session.pageFailure !== null}
+            class={{ hidden: session.pageFailure !== null }}
             aria-hidden={session.pageFailure !== null}
           >
             {text.t('findings:page', {
@@ -326,19 +330,22 @@
             })}
           </span>
           <span
-            class="page-error"
-            class:hidden={session.pageFailure === null}
+            class={['page-error', { hidden: session.pageFailure === null }]}
             aria-hidden={session.pageFailure === null}
-            title={session.pageFailure || undefined}>{t('pageFailed')}</span
+            title={session.pageFailure || undefined}
           >
+            {t('pageFailed')}
+          </span>
         </span>
         <button
           disabled={view.offset + view.findings.length >= summary.findingsCount}
           aria-disabled={session.pending || undefined}
           onclick={() => !session.pending && session.page(view.offset + 100)}
           aria-label={t('next')}
-          title={t('next')}><span>{t('next')}</span></button
+          title={t('next')}
         >
+          <span>{t('next')}</span>
+        </button>
       </nav>
     {/if}
     <div
@@ -348,35 +355,37 @@
       aria-label={t('list')}
     >
       {#each view?.findings ?? [] as finding, index (`${view?.id}/${view?.offset}/${index}`)}
-        {@const key = finding.cueId + '-' + finding.rule + '-' + index}
+        {const key = $derived(finding.cueId + '-' + finding.rule + '-' + index)}
         <div class="finding">
           <button
             disabled={session.pending}
             data-nav-key={'stats-cueId-' + key}
             onclick={(event) => navigate(finding.cueId, event.currentTarget)}
-            >{text.t('findings:cue', {
+          >
+            {text.t('findings:cue', {
               number: finding.cueIndex + 1,
               rule: text.t(`issues:${finding.rule}`),
-            })}</button
-          >
-          <span
-            >{text.t(`findings:level_${finding.severity}`)} · {number(
+            })}
+          </button>
+          <span>
+            {text.t(`findings:level_${finding.severity}`)} · {number(
               finding.measured,
-            )} · {expectedText(finding, text)}</span
-          >
+            )} · {expectedText(finding, text)}
+          </span>
           {#if finding.relatedCueId}
             <button
               disabled={session.pending}
               data-nav-key={'stats-relatedCueId-' + key}
               onclick={(event) =>
                 navigate(finding.relatedCueId!, event.currentTarget)}
-              >{t('related')}</button
             >
+              {t('related')}
+            </button>
           {/if}
           <small>{explanationText(finding, text)}</small>
-          {#if finding.language?.manualReason}<small
-              >{manualText(finding, text)}</small
-            >{/if}
+          {#if finding.language?.manualReason}<small>
+              {manualText(finding, text)}
+            </small>{/if}
         </div>
       {/each}
     </div>

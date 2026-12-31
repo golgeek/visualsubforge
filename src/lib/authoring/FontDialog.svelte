@@ -48,7 +48,7 @@
 
 {#snippet warning()}
   {#if session.error}
-    <p role="alert" title={session.detail || undefined} use:reveal>
+    <p role="alert" title={session.detail || undefined} {@attach reveal}>
       {session.error}
     </p>
   {/if}
@@ -72,32 +72,42 @@
       <p>{t('draftHelp')}</p>
       <button
         disabled={!session.canStart}
-        onclick={() => void session.applyDraft()}>{t('apply')}</button
+        onclick={() => void session.applyDraft()}
       >
-      <button disabled={!session.canStart} onclick={() => subtitles.revert()}
-        >{t('discard')}</button
-      >
+        {t('apply')}
+      </button>
+      <button disabled={!session.canStart} onclick={() => subtitles.revert()}>
+        {t('discard')}
+      </button>
     </section>
   {/if}
   <div class="actions">
     <!-- Keep focus during a refresh. inspect() also checks canStart. -->
     <button
       aria-disabled={!session.canStart}
-      onclick={() => void session.inspect()}>{t('refresh')}</button
+      onclick={() => void session.inspect()}
     >
+      {t('refresh')}
+    </button>
     <button
       disabled={session.canStart && !session.canPut}
       aria-disabled={!session.canPut}
-      onclick={() => void session.pick()}>{t('addFile')}</button
+      onclick={() => void session.pick()}
     >
+      {t('addFile')}
+    </button>
     <button
       disabled={!session.canPut || !session.editable}
-      onclick={() => void session.pick(true)}>{t('replaceFile')}</button
+      onclick={() => void session.pick(true)}
     >
+      {t('replaceFile')}
+    </button>
     <button
       disabled={!session.canChange || !session.editable}
-      onclick={() => void session.remove()}>{t('previewRemoval')}</button
+      onclick={() => void session.remove()}
     >
+      {t('previewRemoval')}
+    </button>
   </div>
   <div class="feedback">
     <p role="status">
@@ -112,29 +122,38 @@
   <div class="video-actions">
     <button
       disabled={!session.running || session.pending || session.accepting}
-      onclick={() => void session.cancel()}>{t('cancel')}</button
+      onclick={() => void session.cancel()}
     >
+      {t('cancel')}
+    </button>
     <button
       disabled={!session.canPut}
-      onclick={() => void session.pickVideo(defaultVideo)}>{t('embed')}</button
+      onclick={() => void session.pickVideo(defaultVideo)}
     >
+      {t('embed')}
+    </button>
     {#if defaultVideo}
       <button
         disabled={!session.canPut}
-        onclick={() => void session.pickVideo()}>{t('another')}</button
+        onclick={() => void session.pickVideo()}
       >
+        {t('another')}
+      </button>
     {/if}
   </div>
   <div class="video-actions">
     <button
       aria-disabled={!session.canStart || subtitles.dirty}
-      onclick={() => void session.audit(null)}>{t('audit')}</button
+      onclick={() => void session.audit(null)}
     >
+      {t('audit')}
+    </button>
     {#if defaultVideo}<button
         aria-disabled={!session.canStart || subtitles.dirty}
         onclick={() => void session.audit(defaultVideo)}
-        >{t('auditVideo')}</button
-      >{/if}
+      >
+        {t('auditVideo')}
+      </button>{/if}
   </div>
   {#if audit && session.current}
     <section class="coverage" aria-label={t('auditTitle')}>
@@ -149,28 +168,30 @@
         </p>{/if}
       {#if audit.incomplete}<p class="warn">{t('auditPartial')}</p>{/if}
       {#each audit.uncertain as id (id)}<button
-          onclick={() => oncue?.(Number(id))}>{t('auditCue', { id })}</button
-        >{/each}
+          onclick={() => oncue?.(Number(id))}
+        >
+          {t('auditCue', { id })}
+        </button>{/each}
       {#each audit.rows as row (row.name)}
         <article>
           <strong>{row.name}</strong>
-          {#if row.cue}<button onclick={() => oncue?.(Number(row.cue))}
-              >{t('auditCue', { id: row.cue })}</button
-            >{/if}
+          {#if row.cue}<button onclick={() => oncue?.(Number(row.cue))}>
+              {t('auditCue', { id: row.cue })}
+            </button>{/if}
           <div class="tags">
             {#if row.embedded}<span>{t('embedded')}</span>{/if}
             {#if row.attached}<span>{t('attached')}</span>{/if}
             {#if row.installed}<span>{t('installed')}</span>{/if}
             {#if !row.embedded && !row.attached && !row.installed}
-              <span class="warn"
-                >{row.substitute
+              <span class="warn">
+                {row.substitute
                   ? t('substitute', { family: row.substitute })
-                  : t('unresolved')}</span
-              >
+                  : t('unresolved')}
+              </span>
             {/if}
           </div>
           {#if row.styles.length}<small>{row.styles.join(' · ')}</small>{/if}
-          <p class:warn={!row.checked || row.missing > 0}>
+          <p class={{ warn: !row.checked || row.missing > 0 }}>
             {row.checked
               ? t('auditCounts', {
                   total: row.characters,
@@ -186,22 +207,25 @@
   {/if}
   {#if session.view?.videoFonts}
     {#if session.view.videoFonts.length}
-      <label
-        >{t('videoFont')}
+      <label>
+        {t('videoFont')}
         <select bind:value={session.videoSelected} disabled={!session.canPut}>
           {#each session.view.videoFonts as font (font.index)}<option
               value={font.index}
-              >{t('option', {
+            >
+              {t('option', {
                 name: font.filename ?? t('fallback', { index: font.index }),
                 type: font.mimetype ?? t('font'),
-              })}</option
-            >{/each}
-        </select></label
-      >
+              })}
+            </option>{/each}
+        </select>
+      </label>
       <button
         disabled={!session.canPut || session.videoSelected === null}
-        onclick={() => void session.embedVideoFont()}>{t('preview')}</button
+        onclick={() => void session.embedVideoFont()}
       >
+        {t('preview')}
+      </button>
       <p>{t('embedHelp')}</p>
     {:else}<p>{t('noVideoFonts')}</p>{/if}
   {/if}
@@ -210,8 +234,8 @@
     <p>{t('records', { count: session.inventory.total })}</p>
     {#if !session.inventory.complete}<p role="alert">{t('limit')}</p>{/if}
     {#if session.inventory.entries.length}
-      <label
-        >{t('attachment')}
+      <label>
+        {t('attachment')}
         <select
           aria-label={t('attachment')}
           bind:value={session.selected}
@@ -219,10 +243,11 @@
         >
           {#each session.inventory.entries as entry (entry.id)}<option
               value={entry.id}
-              >{t('option', { name: entry.name, type: t(entry.kind) })}</option
-            >{/each}
-        </select></label
-      >
+            >
+              {t('option', { name: entry.name, type: t(entry.kind) })}
+            </option>{/each}
+        </select>
+      </label>
       {#if session.entry}
         <dl aria-label={t('details')}>
           <dt>{t('filename')}</dt>
@@ -251,8 +276,7 @@
           </p>{/if}
       {/if}
     {:else}<p>{t('empty')}</p>{/if}
-    {#if session.inventory.entries.some((e) => e.kind === 'font' && e.problem)}<p
-      >
+    {#if session.inventory.entries.some((e) => e.kind === 'font' && e.problem)}<p>
         {t('requiresSupport')}
       </p>{/if}
   {/if}
@@ -260,29 +284,31 @@
     <section aria-label={t('review')}>
       <h3>{t(summary.action)}</h3>
       <table aria-label={t('proposal')}>
-        <thead
-          ><tr
-            ><th>{t('property')}</th><th>{t('before')}</th><th>{t('after')}</th
-            ></tr
-          ></thead
-        ><tbody>
-          <tr
-            ><th>{t('filename')}</th><td>{summary.before?.name ?? t('none')}</td
-            ><td>{summary.after?.name ?? t('removed')}</td></tr
-          >
-          <tr
-            ><th>{t('family')}</th><td>{summary.before?.font?.family ?? '—'}</td
-            ><td>{summary.after?.font?.family ?? '—'}</td></tr
-          >
-          <tr
-            ><th>{t('decoded')}</th><td>{summary.before?.decodedBytes ?? 0}</td
-            ><td>{summary.after?.decodedBytes ?? 0}</td></tr
-          >
-          <tr
-            ><th>SHA256</th><td>{summary.before?.sha256 ?? '—'}</td><td
-              >{summary.after?.sha256 ?? '—'}</td
-            ></tr
-          >
+        <thead>
+          <tr>
+            <th>{t('property')}</th><th>{t('before')}</th><th>{t('after')}</th>
+          </tr>
+        </thead><tbody>
+          <tr>
+            <th>{t('filename')}</th><td>
+              {summary.before?.name ?? t('none')}
+            </td><td>{summary.after?.name ?? t('removed')}</td>
+          </tr>
+          <tr>
+            <th>{t('family')}</th><td>
+              {summary.before?.font?.family ?? '—'}
+            </td><td>{summary.after?.font?.family ?? '—'}</td>
+          </tr>
+          <tr>
+            <th>{t('decoded')}</th><td>
+              {summary.before?.decodedBytes ?? 0}
+            </td><td>{summary.after?.decodedBytes ?? 0}</td>
+          </tr>
+          <tr>
+            <th>SHA256</th><td>{summary.before?.sha256 ?? '—'}</td><td>
+              {summary.after?.sha256 ?? '—'}
+            </td>
+          </tr>
         </tbody>
       </table>
       <p>{t('size', { count: summary.documentBytes })}</p>
@@ -293,9 +319,9 @@
           {t('tooLarge')}
         </p>{/if}
       {#if !session.view.changed}<p>{t('noChange')}</p>{/if}
-      <button disabled={!session.canAccept} onclick={() => void accept()}
-        >{t('accept')}</button
-      >
+      <button disabled={!session.canAccept} onclick={() => void accept()}>
+        {t('accept')}
+      </button>
       {#if session.acceptanceError}{@render warning()}{/if}
     </section>
   {/if}

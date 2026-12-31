@@ -373,8 +373,10 @@
             ?.original.map((q) => q.text)
             .join(' / ') ?? '',
         count: rows.length - 1,
-      })}>−{rows.length}</b
-    >{/if}
+      })}
+    >
+      −{rows.length}
+    </b>{/if}
 {/snippet}
 <div
   class="cue-table"
@@ -387,7 +389,7 @@
   <span hidden id="editing-cue-description">{t('editing')}</span>
   {@render search?.()}
   {#snippet selectionStatus()}
-    <div class="selection-scope" class:warning={scope !== null}>
+    <div class={['selection-scope', { warning: scope !== null }]}>
       <span
         class="cue-count counter"
         data-size={t('filteredCount', {
@@ -395,12 +397,12 @@
           total: doc.cues.length,
         })}
       >
-        <span
-          >{t('filteredCount', {
+        <span>
+          {t('filteredCount', {
             shown: tableView.rows.length,
             total: doc.cues.length,
-          })}</span
-        >
+          })}
+        </span>
       </span>
       {#if scope}
         <strong role="status">{scope.summary}</strong>
@@ -413,8 +415,10 @@
               subtitles.selected === null
             )
               filter.focus();
-          }}>{t('keepVisible')}</button
+          }}
         >
+          {t('keepVisible')}
+        </button>
       {:else}
         <span>{t('selected', { total: subtitles.selectedIds.size })}</span>
       {/if}
@@ -422,9 +426,9 @@
   {/snippet}
   <div class="table-tools">
     <div class="list-controls">
-      <button disabled={!workspace.canAct} onclick={actions.columns}
-        >{t('choose')}</button
-      >
+      <button disabled={!workspace.canAct} onclick={actions.columns}>
+        {t('choose')}
+      </button>
       <input
         autocomplete="off"
         autocorrect="off"
@@ -439,23 +443,24 @@
       <Chip
         active={tableView.issuesOnly}
         onclick={() => (tableView.issuesOnly = !tableView.issuesOnly)}
-        ><span
+      >
+        <span
           class="counter"
           data-size={t('issues', { count: Math.max(2, doc.cues.length) })}
         >
-          <span
-            >{quality.issueIndexComplete || quality.retainingIndex
+          <span>
+            {quality.issueIndexComplete || quality.retainingIndex
               ? t('issues', { count: quality.displayedIssues.size })
-              : t('issuesWaiting')}</span
-          >
-        </span></Chip
-      >
+              : t('issuesWaiting')}
+          </span>
+        </span>
+      </Chip>
       {#if quality.displayedList && quality.displayedList.scenePendingCues > 0}
-        <span class="cue-count"
-          >{t('pending', {
+        <span class="cue-count">
+          {t('pending', {
             count: quality.displayedList.scenePendingCues,
-          })}</span
-        >
+          })}
+        </span>
       {/if}
       {@render controls?.()}
     </div>
@@ -465,40 +470,45 @@
           {#each filters as value (value)}<button
               aria-pressed={review.tableFilter === value}
               onclick={() => review.setTableFilter(value)}
-              >{t(value)}
-              <small
-                >{value === 'all'
+            >
+              {t(value)}
+              <small>
+                {value === 'all'
                   ? doc.cues.length
                   : review.summary
                     ? value === 'changed'
                       ? review.index.changed.size
                       : review.index.threaded.size
-                    : '…'}</small
-              ></button
-            >{/each}
+                    : '…'}
+              </small>
+            </button>{/each}
         </div>
         <div class="stepper">
           <button
             aria-label={t('previous')}
-            onclick={() => void review.navigate(false)}>‹</button
+            onclick={() => void review.navigate(false)}
           >
-          <span
-            >{t('stop', {
+            ‹
+          </button>
+          <span>
+            {t('stop', {
               position: review.position || '—',
               total: review.stopCount,
-            })}</span
-          >
+            })}
+          </span>
           <button
             aria-label={t('next')}
-            onclick={() => void review.navigate(true)}>›</button
+            onclick={() => void review.navigate(true)}
           >
+            ›
+          </button>
         </div>
-        <span
-          >{t('progress', {
+        <span>
+          {t('progress', {
             checked: review.checked.size,
             total: review.progress.total,
-          })}</span
-        >
+          })}
+        </span>
       </div>
     {/if}
     {#if inlineStatus}{@render selectionStatus()}{/if}
@@ -519,7 +529,7 @@
     >
       {#if doc.review?.path}<span aria-label={t('changes')}>Δ</span>{/if}
       {#each columns as column (column.id)}
-        {@const label = t(`col_${column.id}`)}
+        {const label = $derived(t(`col_${column.id}`))}
         <div class="column-heading" data-column={column.id}>
           <span title={label}>{heading(column.id)}</span>
           {#if column.id !== 'issue'}<button
@@ -556,10 +566,11 @@
               source: feedback?.source,
               label: item.label,
             })}
-            >{item.label.startsWith('≈ ')
-              ? item.label
-              : t('vssHeader', { label: item.label })}</span
           >
+            {item.label.startsWith('≈ ')
+              ? item.label
+              : t('vssHeader', { label: item.label })}
+          </span>
           <button
             class="resize-edge"
             aria-label={t('resize', {
@@ -610,34 +621,45 @@
           style:transform={`translateY(${tableView.firstRow * tableView.rowHeight}px)`}
         >
           {#each renderedRows as row (row.cue.id)}
-            {@const item = row.cue}
-            {@const metric = quality.displayedMetrics.get(String(item.id))}
-            {@const issue = quality.displayedIssues.get(String(item.id))}
-            {@const change = changes.get(item.id)}
-            {@const summary = review.index.byCue.get(item.id)}
-            {@const kind = summary?.kind ?? change?.kind ?? 'unchanged'}
-            {@const removed = review.index.removals.get(item.id) ?? []}
-            {@const part =
-              change?.revised.findIndex((q) => q.cue_id === item.id) ?? 0}
+            {const item = $derived(row.cue)}
+            {const metric = $derived(
+              quality.displayedMetrics.get(String(item.id)),
+            )}
+            {const issue = $derived(
+              quality.displayedIssues.get(String(item.id)),
+            )}
+            {const change = $derived(changes.get(item.id))}
+            {const summary = $derived(review.index.byCue.get(item.id))}
+            {const kind = $derived(
+              summary?.kind ?? change?.kind ?? 'unchanged',
+            )}
+            {const removed = $derived(review.index.removals.get(item.id) ?? [])}
+            {const part = $derived(
+              change?.revised.findIndex((q) => q.cue_id === item.id) ?? 0,
+            )}
             <div
-              class="row-wrap"
-              class:retained={row === retainedRow}
+              class={['row-wrap', { retained: row === retainedRow }]}
               style:top={row === retainedRow
                 ? `${(focusedIndex - tableView.firstRow) * tableView.rowHeight}px`
                 : undefined}
             >
               <button
-                class="cue-row"
-                class:resolved={tableView.resolvedCue === item.id}
+                class={[
+                  'cue-row',
+                  {
+                    resolved: tableView.resolvedCue === item.id,
+                    'removed-before': removed.length > 0,
+                    selected: subtitles.selectedIds.has(item.id),
+                    editing:
+                      subtitles.selected === item.id &&
+                      !subtitles.selectedIds.has(item.id),
+                    active: activeIds.includes(item.id),
+                  },
+                ]}
                 data-kind={kind}
-                class:removed-before={removed.length > 0}
-                class:selected={subtitles.selectedIds.has(item.id)}
-                class:editing={subtitles.selected === item.id &&
-                  !subtitles.selectedIds.has(item.id)}
                 aria-describedby={subtitles.selected === item.id
                   ? 'editing-cue-description'
                   : undefined}
-                class:active={activeIds.includes(item.id)}
                 aria-current={activeIds.includes(item.id) ? 'time' : undefined}
                 aria-pressed={subtitles.selectedIds.has(item.id)}
                 data-cue-id={item.id}
@@ -696,32 +718,41 @@
                     bind:offsetWidth={timeWidth}
                   ></span>{/if}
                 {#if doc.review?.path}<span
-                    class="change-marker"
-                    class:bracket={summary?.block != null}
+                    class={[
+                      'change-marker',
+                      { bracket: summary?.block != null },
+                    ]}
                     aria-label={kind === 'unchanged'
                       ? t('kind_unchanged')
                       : t('change', { kind: t(`kind_${kind}`) })}
                     title={summary?.shiftMs != null
                       ? t('shift', { delta: signedDelta(summary.shiftMs) })
                       : t(`kind_${kind}`)}
-                    >{glyph[
+                  >
+                    {glyph[
                       kind
                     ]}{#if summary?.hasThreads || (change && review.threads(change, true).length)}
                       <i
-                        class="thread-dot"
-                        class:resolved={summary && !summary.open}
+                        class={[
+                          'thread-dot',
+                          { resolved: summary && !summary.open },
+                        ]}
                         aria-label={t('commented')}
                         title={summary?.open ? t('open') : t('resolvedThread')}
                       ></i>
-                    {/if}</span
-                  >{/if}
+                    {/if}
+                  </span>{/if}
                 {#each columns as column (column.id)}
                   {#if column.id === 'issue'}<span
-                      class="issue"
+                      class={[
+                        'issue',
+                        {
+                          violation: issue === 'violation',
+                          advisory: issue === 'advisory',
+                        },
+                      ]}
                       aria-busy={updating.showUpdating &&
                         quality.checkingCue(item.id)}
-                      class:violation={issue === 'violation'}
-                      class:advisory={issue === 'advisory'}
                       aria-label={tableView.resolvedCue === item.id
                         ? t('resolved')
                         : issue === 'violation'
@@ -734,7 +765,8 @@
                                 ? interfaceText().t('issues:scenePending')
                                 : t('none')
                               : t('notReady')}
-                      >{tableView.resolvedCue === item.id
+                    >
+                      {tableView.resolvedCue === item.id
                         ? '✓'
                         : issue === 'violation'
                           ? '!'
@@ -743,21 +775,21 @@
                             : quality.issueIndexComplete ||
                                 quality.retainingIndex
                               ? ''
-                              : '…'}</span
-                    >
+                              : '…'}
+                    </span>
                   {:else if column.id === 'original'}<span
                       data-cell="original"
-                      class:bracket={kind === 'split' || kind === 'merged'}
+                      class={{ bracket: kind === 'split' || kind === 'merged' }}
                     >
                       {@render removalMarker(removed)}
-                      {#if kind === 'added'}<b class="added-chip"
-                          >{t('added')}</b
-                        >
-                      {:else if change && part > 0}<small
-                          >{t('split', {
+                      {#if kind === 'added'}<b class="added-chip">
+                          {t('added')}
+                        </b>
+                      {:else if change && part > 0}<small>
+                          {t('split', {
                             number: (change.original[0]?.source_index ?? 0) + 1,
-                          })}</small
-                        >
+                          })}
+                        </small>
                       {:else if change}<DiffText
                           words={change.words}
                           side="original"
@@ -769,14 +801,16 @@
                         )}{/if}
                     </span>
                   {:else if column.id === 'start' || column.id === 'end'}
-                    {@const old = oldTime(
-                      change,
-                      column.id,
-                      column.id === 'start' ? item.startMs : item.endMs,
+                    {const old = $derived(
+                      oldTime(
+                        change,
+                        column.id,
+                        column.id === 'start' ? item.startMs : item.endMs,
+                      ),
                     )}
                     <span
                       data-cell={column.id}
-                      class:tinted={old}
+                      class={{ tinted: old }}
                       title={old
                         ? t('was', {
                             time: formatTime(old.old),
@@ -787,13 +821,15 @@
                       {cell(row, column.id, metric)}
                       {#if old && tableView.columns.density === 'comfortable'}<small
                           class="prior"
-                          >{formatTime(old.old)} · {old.delta}</small
-                        >{/if}
+                        >
+                          {formatTime(old.old)} · {old.delta}
+                        </small>{/if}
                     </span>
                   {:else if column.id === 'cps'}<span
                       class="cps"
                       data-cell="cps"
-                      ><span>{cell(row, column.id, metric)}</span><Meter
+                    >
+                      <span>{cell(row, column.id, metric)}</span><Meter
                         label={t('col_cps')}
                         value={metric?.data.cps.status === 'finite'
                           ? metric.data.cps.value
@@ -804,13 +840,14 @@
                             ? (metric.data.cps.value ?? 0)
                             : 0,
                         )}
-                      /></span
-                    >
+                      />
+                    </span>
                   {:else}<span
-                      class:cue-text={column.id === 'text'}
+                      class={{ 'cue-text': column.id === 'text' }}
                       lang={column.id === 'text' && item.text ? '' : undefined}
                       data-cell={column.id}
-                      >{#if column.id === 'text' && !columns.some((c) => c.id === 'original')}{@render removalMarker(
+                    >
+                      {#if column.id === 'text' && !columns.some((c) => c.id === 'original')}{@render removalMarker(
                           removed,
                         )}{/if}{#if column.id === 'text' && change && review.attached}<DiffText
                           words={cueWords(change, 'revised', part)}
@@ -818,33 +855,38 @@
                           singleLine
                         />{:else if column.id === 'text' && findMatch?.cueId === item.id}{item.text
                           .slice(0, findMatch.start)
-                          .replaceAll('\n', ' ↵ ')}<mark
-                          >{item.text
+                          .replaceAll('\n', ' ↵ ')}<mark>
+                          {item.text
                             .slice(findMatch.start, findMatch.end)
-                            .replaceAll('\n', ' ↵ ')}</mark
-                        >{item.text
+                            .replaceAll('\n', ' ↵ ')}
+                        </mark>{item.text
                           .slice(findMatch.end)
                           .replaceAll('\n', ' ↵ ')}{:else}{cell(
                           row,
                           column.id,
                           metric,
                         )}{/if}{#if column.id === 'text' && deltas.has(row.cue.id)}<small
-                          class="timing-delta"
+                          class={[
+                            'timing-delta',
+                            { updating: deltas.get(row.cue.id)?.updating },
+                          ]}
                           lang={interfaceText().language}
-                          class:updating={deltas.get(row.cue.id)?.updating}
                           data-preview-cue={row.cue.id}
-                          >{timingDelta(
+                        >
+                          {timingDelta(
                             deltas.get(row.cue.id)!,
                             interfaceText(),
-                          )}</small
-                        >{/if}</span
-                    >{/if}
+                          )}
+                        </small>{/if}
+                    </span>{/if}
                 {/each}
                 {#each extra as column (column.index)}
-                  {@const value = feedback?.columns?.cells.get(
-                    String(item.id),
-                  )?.[column.index]}
-                  {@const color = value?.[1]}
+                  {const value = $derived(
+                    feedback?.columns?.cells.get(String(item.id))?.[
+                      column.index
+                    ],
+                  )}
+                  {const color = $derived(value?.[1])}
                   <span
                     data-cell={column.index}
                     class="plugin-value"
@@ -855,12 +897,9 @@
                     style:border-left-color={color == null
                       ? 'transparent'
                       : '#' + color.toString(16).padStart(6, '0')}
-                    >{value
-                      ? value[0] || '—'
-                      : feedback?.error
-                        ? '—'
-                        : '…'}</span
                   >
+                    {value ? value[0] || '—' : feedback?.error ? '—' : '…'}
+                  </span>
                 {/each}
               </button>
               <div class="checks">

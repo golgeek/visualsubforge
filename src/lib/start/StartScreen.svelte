@@ -56,25 +56,24 @@
       onclick={open}
     >
       <strong>{t(workspace.dropFailed ? 'pickFile' : 'drop')}</strong>
-      <span
-        >MP4, MKV, MOV · SRT, ASS, SSA, VTT · .vsfproject · VisualSubSync
-        .vssprj</span
-      >
-      <span
-        >{workspace.dropFailed
+      <span>
+        MP4, MKV, MOV · SRT, ASS, SSA, VTT · .vsfproject · VisualSubSync .vssprj
+      </span>
+      <span>
+        {workspace.dropFailed
           ? interfaceText().t('workspace:dropFailed')
-          : t('choose')}</span
-      >
+          : t('choose')}
+      </span>
     </button>
     <p class="open-hint">
       {#if workspace.pickerError}
-        <span id="picker-feedback" title={workspace.errorDetail || undefined}
-          >{workspace.pickerError}</span
-        >
+        <span id="picker-feedback" title={workspace.errorDetail || undefined}>
+          {workspace.pickerError}
+        </span>
       {:else if workspace.menuFailed}
-        <span class="menu-feedback" title={workspace.errorDetail || undefined}
-          >{shortcut ? t('menuShortcut', { shortcut }) : workspace.error}</span
-        >
+        <span class="menu-feedback" title={workspace.errorDetail || undefined}>
+          {shortcut ? t('menuShortcut', { shortcut }) : workspace.error}
+        </span>
       {:else if shortcut}
         {t('commands', { shortcut })}
       {/if}
@@ -84,14 +83,16 @@
         data-variant="primary"
         aria-disabled={!workspace.canAct}
         aria-describedby={workspace.pickerError ? 'picker-feedback' : undefined}
-        onclick={open}>{t('open')}</button
+        onclick={open}
       >
-      <button disabled={!workspace.canAct} onclick={() => void onnew()}
-        >{t('new')}</button
-      >
-      <button disabled={!workspace.canAct} onclick={() => void onimport()}
-        >{t('import')}</button
-      >
+        {t('open')}
+      </button>
+      <button disabled={!workspace.canAct} onclick={() => void onnew()}>
+        {t('new')}
+      </button>
+      <button disabled={!workspace.canAct} onclick={() => void onimport()}>
+        {t('import')}
+      </button>
     </div>
   </div>
   <aside class="start-side">

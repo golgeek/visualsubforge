@@ -63,7 +63,7 @@ The candidate is [Spellbook 0.4.2](https://docs.rs/spellbook/0.4.2/spellbook/), 
 Rust Hunspell-format engine under MPL-2.0. Its upstream still labels it alpha.
 The application adds no native spellchecker dependency. Unicode lookup uses
 NFC from unicode-normalization 0.1.26 and word boundaries from
-unicode-segmentation 1.13.3; source subtitle text will remain unchanged until an
+unicode-segmentation 1.14.0; source subtitle text will remain unchanged until an
 explicit correction is accepted.
 
 Data is pinned to LibreOffice dictionary commit

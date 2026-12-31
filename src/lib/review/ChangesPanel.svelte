@@ -156,31 +156,31 @@
   aria-busy={review.loadingPage}
 >
   {#if review.revertDisabledReason}<p>{review.revertDisabledReason}</p>{/if}
-  {#if review.page?.statistics}{@const s = review.page.statistics}
+  {#if review.page?.statistics}{const s = $derived(review.page.statistics)}
     <div class="overview">
       <p class="summary" data-failure={t('unavailable')}>
-        <span class:concealed={review.failureDetail !== null}>
+        <span class={{ concealed: review.failureDetail !== null }}>
           {t('count', { count: s.changes })} · {t('open', {
             count: review.page.discussion?.open ?? 0,
           })}
         </span>
         {#if review.failureDetail !== null}
-          <span role="alert" title={review.failureDetail || undefined}
-            >{t('unavailable')}</span
-          >
+          <span role="alert" title={review.failureDetail || undefined}>
+            {t('unavailable')}
+          </span>
         {/if}
       </p>
       {#if review.translation?.reference}
-        <label
-          ><input
+        <label>
+          <input
             type="checkbox"
             checked={review.showReference}
             onchange={(e) =>
               void review.setDisplay('reference', e.currentTarget.checked)}
           />{t('showReference', {
             offset: signedDelta(review.translation.reference.offsetMs),
-          })}</label
-        >
+          })}
+        </label>
         {#if failed}<p role="alert">{t('referenceFailure')}</p>{/if}
       {/if}
       {#if buckets.length}<div class="spark" aria-label={t('timeline')}>
@@ -192,10 +192,13 @@
                 time: formatTime(i * (review.summary?.overview.width_ms ?? 0)),
               })}
               disabled={!picking && bucket.first == null}
-              class:marked={anchor === i ||
-                ((selection.startMs != null || selection.endMs != null) &&
-                  i * width < (selection.endMs ?? Infinity) &&
-                  (i + 1) * width > (selection.startMs ?? 0))}
+              class={{
+                marked:
+                  anchor === i ||
+                  ((selection.startMs != null || selection.endMs != null) &&
+                    i * width < (selection.endMs ?? Infinity) &&
+                    (i + 1) * width > (selection.startMs ?? 0)),
+              }}
               style:height={`${(100 * bucket.total) / maximum}%`}
               onclick={() => {
                 if (picking) {
@@ -226,19 +229,21 @@
             </button>
           {/each}
         </div>{/if}
-      <button onclick={() => void review.navigate(false)}
-        >{t('previous')}</button
-      ><button onclick={() => void review.navigate(true)}>{t('next')}</button>
-      {#if review.options}{@const options = review.options}
+      <button onclick={() => void review.navigate(false)}>
+        {t('previous')}
+      </button><button onclick={() => void review.navigate(true)}>
+        {t('next')}
+      </button>
+      {#if review.options}{const options = $derived(review.options)}
         <details>
           <summary>{t('options')}</summary>
-          <button onclick={() => void review.sceneChanges(false)}
-            >{t(review.sceneCount ? 'replaceScenes' : 'loadScenes')}</button
-          >
+          <button onclick={() => void review.sceneChanges(false)}>
+            {t(review.sceneCount ? 'replaceScenes' : 'loadScenes')}
+          </button>
           {#if review.sceneCount}
-            <button onclick={() => void review.sceneChanges(true)}
-              >{t('detachScenes')}</button
-            >
+            <button onclick={() => void review.sceneChanges(true)}>
+              {t('detachScenes')}
+            </button>
             <p>{t('sceneInfo', { total: review.sceneCount })}</p>
           {/if}
           <p>
@@ -251,9 +256,11 @@
             })}
           </p>
           {#if s.including_additions}
-            {@const inclusive = s.including_additions}
-            {@const ratio = (count: number, value: number | null) =>
-              `${count}/${inclusive.denominator} (${percent.format(value ?? 0)} %)`}
+            {const inclusive = $derived(s.including_additions)}
+            {const ratio = $derived(
+              (count: number, value: number | null) =>
+                `${count}/${inclusive.denominator} (${percent.format(value ?? 0)} %)`,
+            )}
             <p>
               {t('includingAdditions', {
                 text: ratio(inclusive.text_cues, inclusive.text_percent),
@@ -271,10 +278,12 @@
                 ignore_whitespace: false,
                 ignore_line_breaks: false,
                 ignore_tags: false,
-              })}>{t('strict')}</button
+              })}
           >
-          <label
-            >{t('tolerance')}
+            {t('strict')}
+          </button>
+          <label>
+            {t('tolerance')}
             <input
               type="number"
               min="0"
@@ -285,8 +294,8 @@
                 if (Number.isInteger(n) && n >= 0 && n <= 4294967295)
                   void review.setOptions({ ...options, tolerance_ms: n });
               }}
-            /></label
-          >
+            />
+          </label>
           <button
             disabled={!frameRate}
             title={!frameRate ? t('media') : undefined}
@@ -296,10 +305,12 @@
                   ...options,
                   tolerance_ms: Math.floor(1000 / frameRate),
                 });
-            }}>{t('frame')}</button
+            }}
           >
-          {#each flags as key (key)}<label
-              ><input
+            {t('frame')}
+          </button>
+          {#each flags as key (key)}<label>
+              <input
                 type="checkbox"
                 checked={options[key]}
                 onchange={(e) =>
@@ -307,8 +318,8 @@
                     ...options,
                     [key]: e.currentTarget.checked,
                   })}
-              />{t(key)}</label
-            >{/each}
+              />{t(key)}
+            </label>{/each}
         </details>{/if}
     </div>
     {#if !s.changes}<p>{t('empty')}</p>{/if}
@@ -328,11 +339,14 @@
         disabled={!showDrafts && !review.drafts.size}
         aria-expanded={showDrafts}
         onclick={() => (showDrafts = !showDrafts)}
-        >{t('unsent', { count: review.drafts.size })}</button
       >
+        {t('unsent', { count: review.drafts.size })}
+      </button>
     {/if}
     <nav aria-label={t('filters')}>
-      {#each filters as value (value)}{@const label = filterName(value)}<button
+      {#each filters as value (value)}{const label = $derived(
+          filterName(value),
+        )}<button
           aria-label={label}
           data-count={counts[value]}
           style:--swatch={value
@@ -340,13 +354,15 @@
             : undefined}
           aria-pressed={!review.threadFilter && (review.filter ?? '') === value}
           onclick={() => review.setFilter(value || null)}
-          >{#if value}<i class="swatch"></i>{/if}{label}</button
-        >{/each}
+        >
+          {#if value}<i class="swatch"></i>{/if}{label}
+        </button>{/each}
       {#each ['open', 'commented'] as const as f (f)}<button
           aria-pressed={review.threadFilter === f}
           onclick={() => review.setFilter(null, f)}
-          >{t(f === 'open' ? 'threads' : 'commented')}</button
-        >{/each}
+        >
+          {t(f === 'open' ? 'threads' : 'commented')}
+        </button>{/each}
     </nav>
   </div>
   {#if review.attached}
@@ -354,26 +370,26 @@
       <summary>{text.t('settings:reviewDisplay')}</summary>
       <div>
         {#each ['inline', 'highlight', 'identifiers', 'characters', 'speed'] as const as name (name)}
-          <label
-            ><input
+          <label>
+            <input
               type="checkbox"
               checked={review.display[name]}
               onchange={(e) =>
                 void review.setDisplay(name, e.currentTarget.checked)}
-            />{t(name)}</label
-          >
+            />{t(name)}
+          </label>
         {/each}
       </div>
     </details>
     {#if review.displayStatus === 'displayFailed'}<p role="alert">
         {t('displayFailed')}
       </p>
-    {:else if review.displayStatus}<span class="save-display" role="status"
-        >{t(review.displayStatus)}</span
-      >{/if}
+    {:else if review.displayStatus}<span class="save-display" role="status">
+        {t(review.displayStatus)}
+      </span>{/if}
     <details class="scope filter-options">
-      <summary
-        >{t('combine')}
+      <summary>
+        {t('combine')}
         {#if review.scope}
           · {selection.kinds.map(filterName).join(' + ') || t('all')}
           {#if selection.startMs !== null || selection.endMs !== null}
@@ -390,8 +406,8 @@
       <div>
         {#each filters as value (value)}
           {#if value}
-            <label
-              ><input
+            <label>
+              <input
                 type="checkbox"
                 checked={selection.kinds.includes(value)}
                 onchange={(e) =>
@@ -400,26 +416,26 @@
                       ? [...selection.kinds, value]
                       : selection.kinds.filter((k) => k !== value),
                   })}
-              />{filterName(value)}</label
-            >
+              />{filterName(value)}
+            </label>
           {/if}
         {/each}
       </div>
       <div>
-        <label
-          ><input
+        <label>
+          <input
             type="checkbox"
             checked={selection.keepDiscussed}
             onchange={(e) => update({ keepDiscussed: e.currentTarget.checked })}
-          />{t('keepDiscussed')}</label
-        >
-        <label
-          ><input
+          />{t('keepDiscussed')}
+        </label>
+        <label>
+          <input
             type="checkbox"
             checked={selection.keepLocal}
             onchange={(e) => update({ keepLocal: e.currentTarget.checked })}
-          />{t('keepLocal')}</label
-        >
+          />{t('keepLocal')}
+        </label>
       </div>
       <div>
         <button
@@ -428,33 +444,31 @@
             picking = !picking;
             anchor = null;
           }}
-          >{t(
+        >
+          {t(
             picking
               ? anchor === null
                 ? 'firstBucket'
                 : 'lastBucket'
               : 'pickRange',
-          )}</button
-        >
-        <label
-          >{t('rangeStart')}<input
+          )}
+        </button>
+        <label>
+          {t('rangeStart')}<input
             placeholder="00:00:00.000"
             bind:value={start}
-          /></label
-        >
-        <label
-          >{t('rangeEnd')}<input
-            placeholder="00:00:00.000"
-            bind:value={end}
-          /></label
-        >
+          />
+        </label>
+        <label>
+          {t('rangeEnd')}<input placeholder="00:00:00.000" bind:value={end} />
+        </label>
         <button onclick={applyRange}>{t('applyRange')}</button>
-        <button onclick={() => update({ startMs: null, endMs: null })}
-          >{t('clearRange')}</button
-        >
-        <button onclick={() => review.setFilter(null)}
-          >{t('resetFilters')}</button
-        >
+        <button onclick={() => update({ startMs: null, endMs: null })}>
+          {t('clearRange')}
+        </button>
+        <button onclick={() => review.setFilter(null)}>
+          {t('resetFilters')}
+        </button>
       </div>
       {#if invalid}<p role="alert">{t('invalidRange')}</p>{/if}
     </details>
@@ -465,33 +479,35 @@
         {t(review.drafts.size ? 'draftHelp' : 'noDrafts')}
       </p>
       {#each review.drafts as [target, draft] (target)}
-        <label
-          >{draft.label}
+        <label>
+          {draft.label}
           <textarea readonly value={draft.text}></textarea>
         </label>
-        <button onclick={() => discardDraft(target)}
-          >{text.t('comments:discard')}</button
-        >
+        <button onclick={() => discardDraft(target)}>
+          {text.t('comments:discard')}
+        </button>
       {/each}
     </section>
   {/if}
-  {#each review.page?.rows ?? [] as change, index (review.rowId(change))}{@const block =
-      review.page?.blocks?.find((b) => b.row === index)}
-    {@const summary = review.rowSummary(change)}
-    {@const context = review.page?.contextRows?.includes(index)}
-    <article class:selected={review.activeRowId === review.rowId(change)}>
+  {#each review.page?.rows ?? [] as change, index (review.rowId(change))}{const block =
+      $derived(review.page?.blocks?.find((b) => b.row === index))}
+    {const summary = $derived(review.rowSummary(change))}
+    {const context = $derived(review.page?.contextRows?.includes(index))}
+    <article class={{ selected: review.activeRowId === review.rowId(change) }}>
       {#if context}<strong>{t('contextOnly')}</strong>{/if}
-      {#if block}{@const threadCount =
-          review.page?.discussion?.blockCounts[block.block.first]}
+      {#if block}{const threadCount = $derived(
+          review.page?.discussion?.blockCounts[block.block.first],
+        )}
         <div class="block-card">
-          {#if threadCount}<span
-              >{text.t('comments:count', {
+          {#if threadCount}<span>
+              {text.t('comments:count', {
                 count: threadCount,
-              })}</span
-            >{/if}
+              })}
+            </span>{/if}
           {#if summary}<label
-              class:reserved={review.expanded.includes(block.block.first)}
-              ><input
+              class={{ reserved: review.expanded.includes(block.block.first) }}
+            >
+              <input
                 type="checkbox"
                 aria-label={t('checkedBlock')}
                 checked={review.index.blocks
@@ -499,29 +515,31 @@
                   ?.every((r) => review.checked.has(checkKey(r)))}
                 onchange={() => review.toggleCheck(summary, true)}
               />
-              {t('checked')}</label
-            >{/if}
-          <button onclick={() => void review.select(change, block)}
-            >{t('shift', {
+              {t('checked')}
+            </label>{/if}
+          <button onclick={() => void review.select(change, block)}>
+            {t('shift', {
               count: block.block.end - block.block.first,
               delta: signedDelta(block.block.delta_ms),
               start: formatTime(block.block.revised_start_ms),
               end: formatTime(block.block.revised_end_ms),
-            })}</button
-          >
+            })}
+          </button>
           <button
             aria-expanded={review.expanded.includes(block.block.first)}
             onclick={() => review.toggleBlock(block.block.first)}
-            >{review.expanded.includes(block.block.first)
-              ? t('collapse')
-              : t('expand')}</button
           >
+            {review.expanded.includes(block.block.first)
+              ? t('collapse')
+              : t('expand')}
+          </button>
           <button
             title={review.revertDisabledReason}
             disabled={!review.canRevert || review.loadingPage}
             onclick={() => void review.revertBlock(block.block.first)}
-            >{t('revertBlock')}</button
           >
+            {t('revertBlock')}
+          </button>
         </div>{/if}
       {#if !block || review.expanded.includes(block.block.first)}
         <div class="card-head">
@@ -531,27 +549,28 @@
             aria-label={t('select', { kind: kind(`kind_${change.kind}`) })}
             onclick={() => void review.select(change)}
           >
-            {#if review.display.identifiers}<span
-                >#{(change.revised[0] ?? change.original[0])!.source_index +
-                  1}</span
-              >
+            {#if review.display.identifiers}<span>
+                #{(change.revised[0] ?? change.original[0])!.source_index + 1}
+              </span>
             {/if}<KindChip kind={change.kind} />
           </button>
-          {#if summary && change.kind !== 'unchanged'}<label
-              ><input
+          {#if summary && change.kind !== 'unchanged'}<label>
+              <input
                 type="checkbox"
                 aria-label={t('checkedChange')}
                 checked={review.checked.has(checkKey(summary))}
                 onchange={() => review.toggleCheck(summary)}
               />
-              {t('checked')}</label
-            >{/if}
+              {t('checked')}
+            </label>{/if}
           {#if !context && change.kind !== 'unchanged'}<button
               class="revert"
               title={review.revertDisabledReason}
               disabled={!review.canRevert || review.loadingPage}
-              onclick={() => void review.revert(change)}>{t('revert')}</button
-            >{/if}
+              onclick={() => void review.revert(change)}
+            >
+              {t('revert')}
+            </button>{/if}
         </div>
         <ChangeDetail {change} {review} />
         <TimingDiagram {change} cuts={review.page?.sceneWindows?.[index]} />
@@ -591,8 +610,9 @@
           {#each thread.anchor.revised as q, i (i)}<pre>{t('revisedCue', {
                 text: q.text,
               })}</pre>{/each}
-          <button onclick={() => review.frameThread(thread)}>{t('go')}</button
-          ><CommentThreads {review} detached={thread} />
+          <button onclick={() => review.frameThread(thread)}>
+            {t('go')}
+          </button><CommentThreads {review} detached={thread} />
         </article>
       {/each}
     </section>{/if}
@@ -600,17 +620,20 @@
       title={review.revertDisabledReason}
       disabled={!review.canRevertPage}
       onclick={() => void review.revert(null)}
-      >{typeof review.bulkPage?.filter === 'string'
+    >
+      {typeof review.bulkPage?.filter === 'string'
         ? t('revertFiltered', {
             count: review.bulkPage.matched,
             filter: filterName(review.bulkPage.filter),
           })
-        : t('revertAll', { count: review.bulkPage?.matched ?? 0 })}</button
-    >{/if}
+        : t('revertAll', { count: review.bulkPage?.matched ?? 0 })}
+    </button>{/if}
   {#if review.page}
     {#if review.page.total}
-      {@const index = review.page.rows.findIndex(
-        (c) => review.rowId(c) === review.activeRowId,
+      {const index = $derived(
+        review.page.rows.findIndex(
+          (c) => review.rowId(c) === review.activeRowId,
+        ),
       )}
       <p>
         {#if index >= 0}{t('stop', {
@@ -633,21 +656,26 @@
     <button
       disabled={review.offset === 0}
       onclick={() => (review.offset = Math.max(0, review.offset - 100))}
-      >{t('previousPage')}</button
-    ><button
-      disabled={!review.page || review.offset + 100 >= review.page.total}
-      onclick={() => (review.offset += 100)}>{t('nextPage')}</button
     >
+      {t('previousPage')}
+    </button><button
+      disabled={!review.page || review.offset + 100 >= review.page.total}
+      onclick={() => (review.offset += 100)}
+    >
+      {t('nextPage')}
+    </button>
   </div>
-  <label
-    ><input type="checkbox" bind:checked={review.includeUnchanged} />{t(
+  <label>
+    <input type="checkbox" bind:checked={review.includeUnchanged} />{t(
       'unchanged',
-    )}</label
-  >
+    )}
+  </label>
   <button
     disabled={!review.page?.statistics}
-    onclick={() => void review.exportReport()}>{t('export')}</button
+    onclick={() => void review.exportReport()}
   >
+    {t('export')}
+  </button>
 </section>
 
 <style>

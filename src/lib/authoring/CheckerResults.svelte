@@ -74,21 +74,21 @@
       >
         <option value={-1}>{t('allCheckers')}</option>
         {#each batch.reports as report, i (report.path)}
-          <option value={i} title={report.path}
-            >{names[i]} · {report.error
+          <option value={i} title={report.path}>
+            {names[i]} · {report.error
               ? t('phase_failed')
-              : report.findingsTotal}</option
-          >
+              : report.findingsTotal}
+          </option>
         {/each}
       </select>
-      <label
-        ><input
+      <label>
+        <input
           type="checkbox"
           bind:checked={selected}
           onchange={() => (offset = 0)}
         />
-        {t('selectedOnly')}</label
-      >
+        {t('selectedOnly')}
+      </label>
     </div>
     <p class="note">
       {#if batch.reports[0]}{t(`coverage_${batch.reports[0].sceneCoverage}`)}.
@@ -107,17 +107,19 @@
       >
         <ul>
           {#each page as row, index (index)}
-            {@const id = Number(row.cueId)}
+            {const id = $derived(Number(row.cueId))}
             <li>
               <button
                 disabled={!oncue}
                 onclick={() => {
                   if (batch.current()) oncue?.(id);
-                }}>{t('cue', { number: numbers.get(id) })}</button
+                }}
               >
-              <span title={batch.reports[row.checker]?.path}
-                >{names[row.checker]}</span
-              >
+                {t('cue', { number: numbers.get(id) })}
+              </button>
+              <span title={batch.reports[row.checker]?.path}>
+                {names[row.checker]}
+              </span>
               <span>{row.message}</span>
             </li>
           {/each}

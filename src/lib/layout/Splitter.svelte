@@ -57,8 +57,7 @@
 </script>
 
 <button
-  class:vertical
-  class="splitter"
+  class={['splitter', { vertical }]}
   data-splitter={pane}
   aria-label={label}
   style={divider?.placement}

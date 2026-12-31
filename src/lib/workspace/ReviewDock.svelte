@@ -201,8 +201,10 @@
         title={t('back')}
         aria-label={t('back')}
         disabled={busy || !enabled()}
-        onclick={backToIssues}><span>{t('back')}</span></button
+        onclick={backToIssues}
       >
+        <span>{t('back')}</span>
+      </button>
     {:else}
       <strong>{t('review')}</strong>
     {/if}
@@ -218,24 +220,26 @@
             tab === 'issues' && view.reviewingFixes
               ? void backToIssues()
               : view.openReview(tab)}
-          >{tab === 'issues'
-            ? t('issues', { total: issueCount })
-            : t(tab)}</button
-        >{/each}
+        >
+          {tab === 'issues' ? t('issues', { total: issueCount }) : t(tab)}
+        </button>{/each}
     </nav>
     <button
       data-variant="quiet"
       disabled={busy}
       aria-label={t('closePanel')}
       title={t('closePanel')}
-      onclick={onclose}><span>{timing('close')}</span></button
+      onclick={onclose}
     >
+      <span>{timing('close')}</span>
+    </button>
   </header>
   {#snippet controls()}
     <div class="review-options">
       {#if view.reviewTab === 'statistics' || view.reviewingFixes}<label
           class="scope"
-          >{timing('scope')}
+        >
+          {timing('scope')}
           <select
             disabled={busy}
             aria-label={timing('scopeLabel')}
@@ -246,27 +250,37 @@
               else scope = event.currentTarget.value as typeof scope;
             }}
             value={view.reviewingFixes ? view.fixScope : scope}
-            ><option value="all">{timing('all')}</option><option
-              value="selected">{timing('selected')}</option
-            ><option value="filtered">{timing('filtered')}</option
-            >{#if view.reviewingFixes}<option value="current"
-                >{timing('current')}</option
-              >{/if}</select
-          ></label
-        >{/if}
+          >
+            <option value="all">{timing('all')}</option><option
+              value="selected"
+            >
+              {timing('selected')}
+            </option><option value="filtered">
+              {timing('filtered')}
+            </option>{#if view.reviewingFixes}<option value="current">
+                {timing('current')}
+              </option>{/if}
+          </select>
+        </label>{/if}
       {#if view.reviewingFixes}<button
           class="policy-button"
           data-variant="quiet"
           aria-expanded={view.policyOpen}
-          onclick={() => (view.policyOpen = !view.policyOpen)}>{summary}</button
-        >{/if}
+          onclick={() => (view.policyOpen = !view.policyOpen)}
+        >
+          {summary}
+        </button>{/if}
     </div>
   {/snippet}
   {#if !view.reviewingFixes && view.reviewTab === 'statistics'}{@render controls()}{/if}
   <div
-    class="body"
-    class:document-panel={view.reviewTab === 'changes' ||
-      view.reviewTab === 'statistics'}
+    class={[
+      'body',
+      {
+        'document-panel':
+          view.reviewTab === 'changes' || view.reviewTab === 'statistics',
+      },
+    ]}
   >
     {#if view.reviewTab === 'issues'}
       <div class="issue-browser" hidden={view.reviewingFixes}>

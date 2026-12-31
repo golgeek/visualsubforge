@@ -153,12 +153,12 @@
   <header>
     <h2>{t('timingGroups')}</h2>
     <div class="bar">
-      <button aria-pressed={!stack} onclick={() => (stack = false)}
-        >{t('assign')}</button
-      >
-      <button aria-pressed={stack} onclick={() => (stack = true)}
-        >{t('active')}</button
-      >
+      <button aria-pressed={!stack} onclick={() => (stack = false)}>
+        {t('assign')}
+      </button>
+      <button aria-pressed={stack} onclick={() => (stack = true)}>
+        {t('active')}
+      </button>
     </div>
   </header>
   <div class="body">
@@ -169,10 +169,12 @@
         <button
           disabled={row === 0}
           onclick={() => choose(row - 1)}
-          aria-label={t('previousCue')}>←</button
+          aria-label={t('previousCue')}
         >
-        <label
-          >{t('cueNumber')}
+          ←
+        </button>
+        <label>
+          {t('cueNumber')}
           <input
             type="number"
             min="1"
@@ -188,82 +190,85 @@
                 choose(number - 1);
               e.currentTarget.value = String(row + 1);
             }}
-          /></label
-        >
+          />
+        </label>
         <button
           disabled={row === cues.length - 1}
           onclick={() => choose(row + 1)}
-          aria-label={t('nextCue')}>→</button
+          aria-label={t('nextCue')}
         >
+          →
+        </button>
         <span>{formatTime(cue.startMs)} – {formatTime(cue.endMs)}</span>
-        {#if frameRate && frameRate > 0}<span
-            >{t('estimatedFrame', {
+        {#if frameRate && frameRate > 0}<span>
+            {t('estimatedFrame', {
               number: Math.floor((cue.startMs * frameRate) / 1000),
-            })}</span
-          >{/if}
+            })}
+          </span>{/if}
       </div>
       <pre>{cue.text}</pre>
       <div class="fields">
-        <label
-          >{t('applyTo')}
+        <label>
+          {t('applyTo')}
           <select bind:value={mode}>
-            {#if selectedRows.length > 1}<option value="selection"
-                >{t('groupSelection', { total: selectedRows.length })}</option
-              >{/if}
-            <option value="style"
-              >{t('styleCount', {
+            {#if selectedRows.length > 1}<option value="selection">
+                {t('groupSelection', { total: selectedRows.length })}
+              </option>{/if}
+            <option value="style">
+              {t('styleCount', {
                 name: cue.style || t('noStyle'),
                 total: sameStyle.length,
-              })}</option
-            >
+              })}
+            </option>
             <option value="cue">{t('onlyCue', { number: row + 1 })}</option>
           </select>
         </label>
-        <label
-          >{t('role')}
+        <label>
+          {t('role')}
           <select bind:value={choice.role}>
-            {#each roles as role (role)}<option value={role}>{t(role)}</option
-              >{/each}
+            {#each roles as role (role)}<option value={role}>
+                {t(role)}
+              </option>{/each}
           </select>
         </label>
-        <label
-          >{t('group')}
+        <label>
+          {t('group')}
           <input
             type="number"
             min="1"
             max="65535"
             step="1"
             bind:value={choice.group}
-          /></label
-        >
-        <label
-          ><input type="checkbox" bind:checked={choice.locked} />
-          {t('locked')}</label
-        >
+          />
+        </label>
+        <label>
+          <input type="checkbox" bind:checked={choice.locked} />
+          {t('locked')}
+        </label>
       </div>
       <div class="bar">
-        <button disabled={!valid || busy || stale} onclick={() => stage(false)}
-          >{t('setGroup')}</button
-        >
-        <button disabled={busy || stale} onclick={() => stage(true)}
-          >{t('clearGroup')}</button
-        >
-        <span aria-live="polite"
-          >{#if rows[row]}{t('assigned', {
+        <button disabled={!valid || busy || stale} onclick={() => stage(false)}>
+          {t('setGroup')}
+        </button>
+        <button disabled={busy || stale} onclick={() => stage(true)}>
+          {t('clearGroup')}
+        </button>
+        <span aria-live="polite">
+          {#if rows[row]}{t('assigned', {
               role: t(rows[row]!.role),
               group: rows[row]!.group,
             })}
             {rows[row]!.locked ? t('locked') : ''}{:else}{t('suggested', {
               role: t(suggestedRole(cue)),
-            })}{/if}</span
-        >
+            })}{/if}
+        </span>
       </div>
       <p>{t('lockHelp')}</p>
       {#if examples.length > 1}
         <div class="bar">
           <strong>{t('styleExamples')}</strong>
           {#each examples.slice(samplePage, samplePage + pageSize) as index (index)}
-            {@const example = cues[index]!}
+            {const example = $derived(cues[index]!)}
             <button
               aria-pressed={example.style === cue.style}
               onclick={() => {
@@ -281,31 +286,37 @@
             <button
               aria-label={t('previousStyles')}
               disabled={!samplePage}
-              onclick={() => (samplePage -= pageSize)}>←</button
+              onclick={() => (samplePage -= pageSize)}
             >
+              ←
+            </button>
             <button
               aria-label={t('nextStyles')}
               disabled={samplePage + pageSize >= examples.length}
-              onclick={() => (samplePage += pageSize)}>→</button
+              onclick={() => (samplePage += pageSize)}
             >
+              →
+            </button>
           {/if}
         </div>
       {/if}
     {:else}
       <p>{t('visualHelp')}</p>
       <div class="bar">
-        <button disabled={!spans.length} onclick={() => browse(-1)}
-          >{t('earlier')}</button
-        >
-        <button disabled={!spans.length} onclick={() => browse(1)}
-          >{t('later')}</button
-        >
+        <button disabled={!spans.length} onclick={() => browse(-1)}>
+          {t('earlier')}
+        </button>
+        <button disabled={!spans.length} onclick={() => browse(1)}>
+          {t('later')}
+        </button>
         <button
           onclick={() => {
             interval = atCursor;
             page = 0;
-          }}>{t('playhead')}</button
+          }}
         >
+          {t('playhead')}
+        </button>
       </div>
       <p>
         {formatTime(time)}{interval < 0
@@ -319,37 +330,44 @@
           <button
             disabled={changed || busy || stale}
             onclick={() => jump(index)}
-            >{t('jump', { number: index + 1 })}</button
-          ><button
+          >
+            {t('jump', { number: index + 1 })}
+          </button><button
             onclick={() => {
               choose(index);
               mode = 'cue';
               stack = false;
-            }}>{t('assign')}</button
+            }}
           >
-          <span>{cues[index]!.style || t('noStyle')} · {cues[index]!.text}</span
-          >
+            {t('assign')}
+          </button>
+          <span>
+            {cues[index]!.style || t('noStyle')} · {cues[index]!.text}
+          </span>
         </div>
       {/each}
       {#if active.length > pageSize}
         <div class="bar">
-          <button disabled={!page} onclick={() => (page -= pageSize)}>←</button
-          ><button
+          <button disabled={!page} onclick={() => (page -= pageSize)}>
+            ←
+          </button><button
             disabled={page + pageSize >= active.length}
-            onclick={() => (page += pageSize)}>→</button
+            onclick={() => (page += pageSize)}
           >
+            →
+          </button>
         </div>
       {/if}
     {/if}
     {#if stale || failed}<p role="alert">{t('staleGroups')}</p>{/if}
   </div>
   <footer>
-    <button disabled={busy} onclick={() => void onclose()}
-      >{t('cancelGroups')}</button
-    >
-    <button disabled={!changed || busy || stale} onclick={() => void save()}
-      >{target.groupsConflict ? t('replaceGroups') : t('applyGroups')}</button
-    >
+    <button disabled={busy} onclick={() => void onclose()}>
+      {t('cancelGroups')}
+    </button>
+    <button disabled={!changed || busy || stale} onclick={() => void save()}>
+      {target.groupsConflict ? t('replaceGroups') : t('applyGroups')}
+    </button>
   </footer>
 </dialog>
 

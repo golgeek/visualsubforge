@@ -62,7 +62,7 @@
 
 <footer>
   {#if markersDirty}<span>{t('unsavedScenes')}</span>{/if}
-  <span class="activity-slot" class:visible={workspace.activity.visible}>
+  <span class={['activity-slot', { visible: workspace.activity.visible }]}>
     <span class="spinner" aria-hidden="true"></span>
   </span>
   {#if extraction?.result && extraction.result.generation === documentGeneration}
@@ -72,81 +72,95 @@
       aria-label={extract('dismissResult')}
       onclick={() => {
         if (extraction) extraction.result = null;
-      }}>{t('dismiss')}</button
+      }}
     >
+      {t('dismiss')}
+    </button>
   {/if}
   {#if showExtraction}
     <MatchingSubtitleOffer {matches} disabled={!workspace.canAct} />
   {/if}
   {#if showExtraction && extraction?.notice?.count}
-    <span role="status"
-      >{extract('tracks', { count: extraction.notice.count })}</span
-    >
+    <span role="status">
+      {extract('tracks', { count: extraction.notice.count })}
+    </span>
     <button
       class="notice-action"
       onclick={() => void extraction?.open(extraction.notice?.path)}
-      >{extract('open')}</button
     >
+      {extract('open')}
+    </button>
     <button
       class="notice-action"
       aria-label={extract('dismissNotice')}
-      onclick={() => extraction?.dismiss()}>{t('dismiss')}</button
+      onclick={() => extraction?.dismiss()}
     >
+      {t('dismiss')}
+    </button>
   {/if}
   <span
-    class="message"
-    class:check-error={!!qualityError && !workspace.activity.visible}
+    class={[
+      'message',
+      { 'check-error': !!qualityError && !workspace.activity.visible },
+    ]}
     role="status"
     title={detail || undefined}
-    >{#if workspace.activity.visible}{t(
+  >
+    {#if workspace.activity.visible}{t(
         'working',
       )}{:else if primaryError || qualityError}{primaryError ||
         qualityError}{:else if gestures.fitPreview}<span
         title={gestures.fitPreview.message}
-        >{t('incomplete', { message: gestures.fitPreview.message })}</span
-      >{:else if workspace.notice}<span title={workspace.notice}
-        >{workspace.notice}</span
-      >{:else if media.colorWarning}<span
+      >
+        {t('incomplete', { message: gestures.fitPreview.message })}
+      </span>{:else if workspace.notice}<span title={workspace.notice}>
+        {workspace.notice}
+      </span>{:else if media.colorWarning}<span
         class="color-warning"
         title={media.colorWarning}
-        ><span class="remedy">{media.colorWarning}</span><span class="summary"
-          >{playback('colorSummary', {
+      >
+        <span class="remedy">{media.colorWarning}</span><span class="summary">
+          {playback('colorSummary', {
             diagnostics: playback('diagnostics'),
-          })}</span
-        ></span
-      >{:else if !launching && workspace.ready}{t(
+          })}
+        </span>
+      </span>{:else if !launching && workspace.ready}{t(
         'ready',
       )}{/if}{#if saveWarning}
-      <span class="save-warning"
-        >&nbsp;· <span title={saveWarning.detail}>
+      <span class="save-warning">
+        &nbsp;· <span title={saveWarning.detail}>
           {saveWarning.kind === 'finderTags'
             ? t('finderTags')
             : t('saveWarning')}
         </span>
       </span>
-    {/if}</span
-  >{#if gestures.fitPreview}
+    {/if}
+  </span>{#if gestures.fitPreview}
     <button
       class="notice-action"
       disabled={!workspace.canAct}
-      onclick={() => void gestures.confirmFitEnd()}>{t('applyEnd')}</button
+      onclick={() => void gestures.confirmFitEnd()}
     >
+      {t('applyEnd')}
+    </button>
     <button
       class="notice-action"
       disabled={workspace.busy}
-      onclick={() => gestures.cancelFitEnd()}>{t('cancel')}</button
+      onclick={() => gestures.cancelFitEnd()}
     >
-  {/if}{#if gestures.edit}<span
-      >{gestures.snapHint || t('preview')}
+      {t('cancel')}
+    </button>
+  {/if}{#if gestures.edit}<span>
+      {gestures.snapHint || t('preview')}
       {formatTime(gestures.edit.preview.startMs)}–{formatTime(
         gestures.edit.preview.endMs,
-      )}</span
-    >{/if}{#if timeline.range}<span>
+      )}
+    </span>{/if}{#if timeline.range}<span>
       {t(timeline.boundCueId === null ? 'freeRange' : 'boundRange', {
         start: timeline.range[0].toFixed(3),
         end: timeline.range[1].toFixed(3),
-      })}</span
-    >{/if}
+      })}
+    </span>{/if}
 </footer>
 
 <style>

@@ -234,8 +234,8 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape is scoped to the controls inside this search region.) -->
 <div class="find-bar" role="search" aria-label={t('title')} onkeydown={keydown}>
   <div class="query">
-    <label
-      ><span class="full">{t('label')}</span><input
+    <label>
+      <span class="full">{t('label')}</span><input
         bind:this={field}
         aria-label={t('field')}
         autocomplete="off"
@@ -243,44 +243,54 @@
         autocapitalize="off"
         spellcheck="false"
         bind:value={inputs.query}
-      /></label
-    >
+      />
+    </label>
     <span
       role="status"
-      class:failed={!!error || !!subtitles.editError}
-      title={error || subtitles.editError || status || undefined}>{status}</span
+      class={{ failed: !!error || !!subtitles.editError }}
+      title={error || subtitles.editError || status || undefined}
     >
+      {status}
+    </span>
   </div>
   <button
     aria-label={t('previous')}
     title={t('previousKey')}
     disabled={!inputs.query}
-    onclick={() => void step(true, true)}>↑</button
+    onclick={() => void step(true, true)}
   >
+    ↑
+  </button>
   <button
     aria-label={t('next')}
     title={t('nextKey')}
     disabled={!inputs.query}
-    onclick={() => void step(false, true)}>↓</button
+    onclick={() => void step(false, true)}
   >
-  <label title={t('matchCase')}
-    ><input
+    ↓
+  </button>
+  <label title={t('matchCase')}>
+    <input
       type="checkbox"
       aria-label={t('matchCase')}
       bind:checked={inputs.caseSensitive}
     /><span class="full">{t('matchCase')}</span><span
       class="short"
-      aria-hidden="true">Aa</span
-    ></label
-  >
-  <button onclick={() => void dialogs.openText('replace')}
-    >{t('replace')}</button
-  >
+      aria-hidden="true"
+    >
+      Aa
+    </span>
+  </label>
+  <button onclick={() => void dialogs.openText('replace')}>
+    {t('replace')}
+  </button>
   <button
     aria-label={t('close')}
     title={t('closeKey')}
-    onclick={() => dialogs.closeFind()}>×</button
+    onclick={() => dialogs.closeFind()}
   >
+    ×
+  </button>
 </div>
 
 <style>

@@ -23,11 +23,11 @@
     choice.answer(selected);
   }}
 >
-  <strong
-    >{t(choice.guessed ? 'guessed' : 'encodingLabel', {
+  <strong>
+    {t(choice.guessed ? 'guessed' : 'encodingLabel', {
       codec: choice.current.toUpperCase(),
-    })}</strong
-  >
+    })}
+  </strong>
   <div>{t('encodingHint')}</div>
   <select
     bind:this={picker}
@@ -40,12 +40,12 @@
   </select>
   <pre>{lines?.join('\n')}</pre>
   <div class="actions">
-    <button type="button" onclick={() => choice.answer(null)}
-      >{interfaceText().t('workspace:cancel')}</button
-    >
-    <button type="submit" class="primary" disabled={!lines}
-      >{t('encodingApply')}</button
-    >
+    <button type="button" onclick={() => choice.answer(null)}>
+      {interfaceText().t('workspace:cancel')}
+    </button>
+    <button type="submit" class="primary" disabled={!lines}>
+      {t('encodingApply')}
+    </button>
   </div>
 </form>
 

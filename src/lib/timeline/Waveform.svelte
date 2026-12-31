@@ -1516,11 +1516,11 @@
   onlostpointercapture={cancelPointer}
 ></canvas>
 
-<span id={snapId} class="snap-description" role="status"
-  >{guides
+<span id={snapId} class="snap-description" role="status">
+  {guides
     .map((guide) => waveText('snapped', { target: guide.label }))
-    .join('; ')}</span
->
+    .join('; ')}
+</span>
 
 <style>
   .snap-description {

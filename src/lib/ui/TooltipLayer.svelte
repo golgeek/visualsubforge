@@ -12,8 +12,10 @@
 </script>
 
 {#if owner.content}
-  {@const description = owner.description(owner.content.id)}
-  {@const reason = unavailable(owner.content.id, context, interfaceText())}
+  {const description = $derived(owner.description(owner.content.id))}
+  {const reason = $derived(
+    unavailable(owner.content.id, context, interfaceText()),
+  )}
   <div
     role="tooltip"
     id="workspace-tooltip"
@@ -21,12 +23,12 @@
     bind:offsetHeight={height}
     style:top={`min(${owner.content.y}px, calc(100dvh - ${height + 8}px))`}
   >
-    <span
-      >{interfaceText().getFixedT(
+    <span>
+      {interfaceText().getFixedT(
         null,
         'actions',
-      )(owner.content.id)}{#if reason}<br />{reason}{/if}</span
-    ><Kbd shortcut={description.shortcut} />
+      )(owner.content.id)}{#if reason}<br />{reason}{/if}
+    </span><Kbd shortcut={description.shortcut} />
   </div>
 {/if}
 

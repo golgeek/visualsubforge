@@ -58,9 +58,9 @@
       </h2>
       <p><strong>{t('project')}</strong><br />{prompt.project}</p>
       <p>
-        <strong
-          >{prompt.writesSubtitles ? t('alsoSaves') : t('usesExisting')}</strong
-        ><br />{prompt.to}
+        <strong>
+          {prompt.writesSubtitles ? t('alsoSaves') : t('usesExisting')}
+        </strong><br />{prompt.to}
       </p>
       {#if prompt.sharesSubtitle}
         <p>
@@ -103,11 +103,11 @@
     {/if}
   </section>
   <div class="actions">
-    <button bind:this={cancel} onclick={() => onchoose('cancel')}
-      >{interfaceText().t('workspace:cancel')}</button
-    >
-    {#if prompt.canKeep}<button onclick={() => onchoose('keep')}
-        >{prompt.writesSubtitles !== undefined
+    <button bind:this={cancel} onclick={() => onchoose('cancel')}>
+      {interfaceText().t('workspace:cancel')}
+    </button>
+    {#if prompt.canKeep}<button onclick={() => onchoose('keep')}>
+        {prompt.writesSubtitles !== undefined
           ? prompt.writesSubtitles
             ? t('saveBoth')
             : t('saveCopy')
@@ -115,15 +115,13 @@
             ? t('saveWithoutScenes')
             : saving
               ? t('updateProject')
-              : t('useInProject')}</button
-      >{/if}
-    {#if !saving}<button onclick={() => onchoose('detach')}
-        >{prompt.action === 'close'
-          ? t('closeWithout')
-          : t('openWithout')}</button
-      >
-    {:else if prompt.action === 'quit'}<button onclick={() => onchoose('quit')}
-        >{t('quitWithoutUpdate')}</button
-      >{/if}
+              : t('useInProject')}
+      </button>{/if}
+    {#if !saving}<button onclick={() => onchoose('detach')}>
+        {prompt.action === 'close' ? t('closeWithout') : t('openWithout')}
+      </button>
+    {:else if prompt.action === 'quit'}<button onclick={() => onchoose('quit')}>
+        {t('quitWithoutUpdate')}
+      </button>{/if}
   </div>
 </dialog>

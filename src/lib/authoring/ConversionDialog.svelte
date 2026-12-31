@@ -84,20 +84,24 @@
         <div class="actions">
           <button
             disabled={!session.canConfigure}
-            onclick={() => void session.applyDraft()}>{t('apply')}</button
+            onclick={() => void session.applyDraft()}
           >
+            {t('apply')}
+          </button>
           <button
             disabled={!session.canConfigure}
-            onclick={() => subtitles.revert()}>{t('discard')}</button
+            onclick={() => subtitles.revert()}
           >
+            {t('discard')}
+          </button>
         </div>
       </section>
     {/if}
     <fieldset disabled={!session.canConfigure}>
       <legend>{t('options')}</legend>
       <p>{t('source', { format: session.source.toUpperCase() })}</p>
-      <label
-        >{t('target')}
+      <label>
+        {t('target')}
         <select
           aria-label={t('format')}
           value={session.options.target}
@@ -106,10 +110,10 @@
           {#each formats.filter((format) => format !== session.source) as format (format)}
             <option value={format}>{format.toUpperCase()}</option>
           {/each}
-        </select></label
-      >
-      <label
-        >{t('precision')}
+        </select>
+      </label>
+      <label>
+        {t('precision')}
         <select
           aria-label={t('precisionLabel')}
           value={session.options.precision}
@@ -118,14 +122,14 @@
         >
           <option value="exact">{t('exact')}</option>
           <option value="nearest">{t('nearest')}</option>
-        </select></label
-      >
+        </select>
+      </label>
       <p class="note">{t('note')}</p>
     </fieldset>
     <div class="actions">
-      <button disabled={!session.canStart} onclick={() => void session.start()}
-        >{t('review')}</button
-      >
+      <button disabled={!session.canStart} onclick={() => void session.start()}>
+        {t('review')}
+      </button>
       <button
         class="alternate"
         data-reserve={t(
@@ -134,10 +138,10 @@
         disabled={!session.running || session.pending}
         onclick={() => void session.cancel()}
       >
-        <span
-          >{t(session.publishing ? 'cancelExport' : 'cancelConversion')}</span
-        ></button
-      >
+        <span>
+          {t(session.publishing ? 'cancelExport' : 'cancelConversion')}
+        </span>
+      </button>
     </div>
     {#if session.view?.phase === 'stale'}
       <p role="alert">{t('stale')}</p>
@@ -147,28 +151,26 @@
       <!-- At the end of a scrolled dialog, shrinking the status would move
            the buttons under the pointer while a new review is pending. -->
       <p role="status" class="preparation" data-reserve={t('cancelled')}>
-        <span
-          >{#if session.view?.phase === 'cancelling'}{t('cancelling')}
+        <span>
+          {#if session.view?.phase === 'cancelling'}{t('cancelling')}
           {:else if session.publishing}{t(
               'publishing',
             )}{:else if session.pending || session.view?.phase === 'preparing'}{t(
               'preparing',
             )}
-          {:else if session.view?.phase === 'cancelled'}{t(
-              'cancelled',
-            )}{/if}</span
-        >
+          {:else if session.view?.phase === 'cancelled'}{t('cancelled')}{/if}
+        </span>
       </p>
     {/if}
     {#if session.error && (!report || !session.current)}<p
         role="alert"
         title={session.detail || undefined}
-        use:reveal
+        {@attach reveal}
       >
         {session.error}
       </p>{/if}
     {#if session.view?.phase === 'published'}
-      <section aria-label={t('exported')} use:reveal>
+      <section aria-label={t('exported')} {@attach reveal}>
         <h3>{t('complete')}</h3>
         <p class="path">{session.view.outputPath}</p>
         <p>{t('original')}</p>
@@ -187,8 +189,10 @@
         <p class="note">{t('bounds')}</p>
         {#each report.issues as issue (issue.code)}
           <article
-            class:blocked={issue.severity === 'blocked'}
-            class:loss={issue.severity === 'loss'}
+            class={{
+              blocked: issue.severity === 'blocked',
+              loss: issue.severity === 'loss',
+            }}
           >
             <h4>
               {t(
@@ -202,14 +206,14 @@
             </h4>
             <p>{finding('issue', issue.code, issue.message)}</p>
             {#if issue.examples.length}<details>
-                <summary
-                  >{t('examples', quantity(issue.examples.length))}</summary
-                >
+                <summary>
+                  {t('examples', quantity(issue.examples.length))}
+                </summary>
                 <ul>
                   {#each issue.examples as example, index (index)}<li>
-                      {#if example.cueId !== null}<strong
-                          >{t('cue', { id: example.cueId })}</strong
-                        > ·&nbsp;
+                      {#if example.cueId !== null}<strong>
+                          {t('cue', { id: example.cueId })}
+                        </strong> ·&nbsp;
                       {/if}{finding('detail', issue.code, example.detail)}
                     </li>{/each}
                 </ul>
@@ -220,14 +224,16 @@
           <p>{t('newFile')}</p>
           <button
             disabled={!session.canPublish}
-            onclick={() => void session.publish()}>{t('choose')}</button
+            onclick={() => void session.publish()}
           >
+            {t('choose')}
+          </button>
           {#if session.error}
             <p
               class="progress"
               role="alert"
               title={session.detail || undefined}
-              use:reveal
+              {@attach reveal}
             >
               {session.error}
             </p>

@@ -112,22 +112,23 @@
     {/if}
   </section>
   <div class="dialog-actions">
-    <button onclick={() => subtitleDecision.answer('cancel')}
-      >{t('cancel')}</button
-    >
-    <button onclick={() => subtitleDecision.answer('discard')}
-      >{t(unsentOnly ? 'discardComments' : 'discardChanges')}</button
-    >
+    <button onclick={() => subtitleDecision.answer('cancel')}>
+      {t('cancel')}
+    </button>
+    <button onclick={() => subtitleDecision.answer('discard')}>
+      {t(unsentOnly ? 'discardComments' : 'discardChanges')}
+    </button>
     {#if saveSubtitlesOnly}
-      <button onclick={() => subtitleDecision.answer('saveSubtitles')}
-        >{t('saveSubtitleEdits')}</button
-      >
+      <button onclick={() => subtitleDecision.answer('saveSubtitles')}>
+        {t('saveSubtitleEdits')}
+      </button>
     {:else if !unsentOnly}
       <button
         disabled={subtitleDecision.payload?.markers && !mediaLoaded}
         onclick={() => subtitleDecision.answer('save')}
-        >{t(projectDirty ? 'saveProjectEdits' : 'saveChanges')}</button
       >
+        {t(projectDirty ? 'saveProjectEdits' : 'saveChanges')}
+      </button>
     {/if}
   </div>
 </dialog>

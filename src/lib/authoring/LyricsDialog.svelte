@@ -228,21 +228,22 @@
 >
   <header>
     <h2>{t('lyricTitle')}</h2>
-    <button disabled={pending || applying} onclick={() => void close()}
-      >{t('blockClose')}</button
-    >
+    <button disabled={pending || applying} onclick={() => void close()}>
+      {t('blockClose')}
+    </button>
   </header>
   <div class="body">
     {#if current && timing}
       <div class="sample" aria-label={t('lyricPreview')} role="group">
         {#each parts as part, i (i)}
-          {@const start = times[i]!.start}
-          {@const percent =
+          {const start = $derived(times[i]!.start)}
+          {const percent = $derived(
             clock < start
               ? 0
               : part.sweep && part.cs
                 ? Math.min(100, ((clock - start) * 100) / part.cs)
-                : 100}
+                : 100,
+          )}
           <span style:--filled={percent + '%'}>{part.text}</span>{/each}
       </div>
       <div class="scrub">
@@ -262,16 +263,18 @@
           aria-disabled={busy || !status.loaded || duration <= 0}
           onclick={() => {
             if (!busy && status.loaded && duration > 0) void playback(!playing);
-          }}>{playing ? t('lyricStop') : t('lyricLoop')}</button
+          }}
         >
+          {playing ? t('lyricStop') : t('lyricLoop')}
+        </button>
         <button aria-disabled={!canTap} onclick={tap}>{t('lyricTap')}</button>
-        <strong class:warning={total !== duration}
-          >{total * 10} / {duration * 10} ms · {total === duration
+        <strong class={{ warning: total !== duration }}>
+          {total * 10} / {duration * 10} ms · {total === duration
             ? t('lyricFits')
             : total > duration
               ? t('lyricOver', { ms: (total - duration) * 10 })
-              : t('lyricGap', { ms: (duration - total) * 10 })}</strong
-        >
+              : t('lyricGap', { ms: (duration - total) * 10 })}
+        </strong>
       </div>
       <div class="strip" role="group" aria-label={t('lyricSegments')}>
         {#each parts as part, i (i)}
@@ -280,15 +283,15 @@
             disabled={busy}
             onclick={() => choose(i)}
           >
-            <b>{part.text || t('lyricSilence')}</b><small
-              >{part.cs * 10} ms</small
-            >
+            <b>{part.text || t('lyricSilence')}</b><small>
+              {part.cs * 10} ms
+            </small>
           </button>
         {/each}
       </div>
       <fieldset disabled={busy}>
-        <label class="words"
-          >{t('lyricText', { number: index + 1 })}
+        <label class="words">
+          {t('lyricText', { number: index + 1 })}
           <input
             bind:this={input}
             type="text"
@@ -300,23 +303,28 @@
           <button
             disabled={locked || parts.length >= 512}
             onmousedown={(e) => e.preventDefault()}
-            onclick={split}>{t('lyricSplit')}</button
+            onclick={split}
           >
-          <button disabled={locked || index + 1 === parts.length} onclick={join}
-            >{t('lyricJoin')}</button
+            {t('lyricSplit')}
+          </button>
+          <button
+            disabled={locked || index + 1 === parts.length}
+            onclick={join}
           >
-          <button disabled={locked || parts.length >= 512} onclick={rest}
-            >{t('lyricRest')}</button
-          >
-          <label
-            ><input type="checkbox" bind:checked={current.sweep} />{t(
+            {t('lyricJoin')}
+          </button>
+          <button disabled={locked || parts.length >= 512} onclick={rest}>
+            {t('lyricRest')}
+          </button>
+          <label>
+            <input type="checkbox" bind:checked={current.sweep} />{t(
               'lyricSweep',
-            )}</label
-          >
+            )}
+          </label>
         </div>
         <div class="edit">
-          <label
-            >{t('lyricDuration')}<input
+          <label>
+            {t('lyricDuration')}<input
               type="number"
               min="0"
               max="214748364"
@@ -328,15 +336,17 @@
                   current.cs = el.valueAsNumber;
                 el.value = String(current.cs);
               }}
-            /></label
-          >
+            />
+          </label>
           <button
             disabled={locked || current.cs <= 0}
-            onclick={() => move(timing.end - 1)}>−10 ms</button
+            onclick={() => move(timing.end - 1)}
           >
-          <button disabled={locked} onclick={() => move(timing.end + 1)}
-            >+10 ms</button
-          >
+            −10 ms
+          </button>
+          <button disabled={locked} onclick={() => move(timing.end + 1)}>
+            +10 ms
+          </button>
         </div>
         <div>{t('lyricBoundary')} · {timing.end * 10} ms</div>
         <LyricWave
@@ -361,8 +371,10 @@
     <button
       data-variant="primary"
       disabled={busy || !current}
-      onclick={() => void apply()}>{t('lyricApply')}</button
+      onclick={() => void apply()}
     >
+      {t('lyricApply')}
+    </button>
   </footer>
 </dialog>
 

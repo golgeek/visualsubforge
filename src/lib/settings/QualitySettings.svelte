@@ -65,8 +65,8 @@
   </h3>
   <div hidden={page === 'advanced'}>
     <fieldset {disabled}>
-      <label
-        >{t('profile')}
+      <label>
+        {t('profile')}
         <select
           aria-label={text.t('settings:quality')}
           title={name}
@@ -80,12 +80,14 @@
             }
           }}
         >
-          {#if !builtins.some((p) => p.id === value.id)}<option value={value.id}
-              >{profileName(value, text, true)}</option
-            >{/if}
-          {#each builtins as profile (profile.id)}<option value={profile.id}
-              >{profileName(profile, text, true)}</option
-            >{/each}
+          {#if !builtins.some((p) => p.id === value.id)}<option
+              value={value.id}
+            >
+              {profileName(value, text, true)}
+            </option>{/if}
+          {#each builtins as profile (profile.id)}<option value={profile.id}>
+              {profileName(profile, text, true)}
+            </option>{/each}
         </select>
       </label>
       <div class="actions">
@@ -104,8 +106,7 @@
       <summary>{t('about')}</summary>
       <strong>{name}</strong>
       {#if value.limitations.length}<ul>
-          {#each profileLimitations(value, text, builtins) as limitation, index (index)}<li
-            >
+          {#each profileLimitations(value, text, builtins) as limitation, index (index)}<li>
               {limitation}
             </li>{/each}
         </ul>{/if}
@@ -129,15 +130,15 @@
   {#if builtin}
     <p>
       {t('locked')}
-      <button type="button" {disabled} onclick={customize}
-        >{t('customize')}</button
-      >
+      <button type="button" {disabled} onclick={customize}>
+        {t('customize')}
+      </button>
     </p>
   {/if}
   <fieldset data-profile-rules disabled={readOnly} class="rules">
     <div class="rules wide" hidden={page !== 'language'}>
-      <label class="wide"
-        >{t('dictionary')}
+      <label class="wide">
+        {t('dictionary')}
         <select
           aria-label={t('dictionary')}
           value={language.dictionary}
@@ -154,8 +155,8 @@
         </select>
       </label>
       {#each languageRules as key (key)}
-        <label class="wide"
-          ><input
+        <label class="wide">
+          <input
             type="checkbox"
             checked={language[key]}
             onchange={(e) =>
@@ -166,32 +167,32 @@
                 };
               })}
           />
-          {t(key)}</label
-        >
+          {t(key)}
+        </label>
       {/each}
     </div>
     <div class="rules wide" hidden={page !== 'quality'}>
-      <label class="wide"
-        >{t('customName')}
+      <label class="wide">
+        {t('customName')}
         <input
           required
           maxlength="120"
           title={name}
           value={profileName(value, text, true)}
           oninput={(e) => edit((p) => (p.name = e.currentTarget.value))}
-        /></label
-      >
-      <label class="wide"
-        ><input
+        />
+      </label>
+      <label class="wide">
+        <input
           type="checkbox"
           checked={value.rules.duration.enabled}
           onchange={(e) =>
             edit((p) => (p.rules.duration.enabled = e.currentTarget.checked))}
         />
-        {t('duration')}</label
-      >
-      <label
-        >{t('minimumMs')}<input
+        {t('duration')}
+      </label>
+      <label>
+        {t('minimumMs')}<input
           type="number"
           required
           min="1"
@@ -203,10 +204,10 @@
               (p) =>
                 (p.rules.duration.minimumMs = Number(e.currentTarget.value)),
             )}
-        /></label
-      >
-      <label
-        >{t('maximumMs')}<input
+        />
+      </label>
+      <label>
+        {t('maximumMs')}<input
           type="number"
           required
           min="1"
@@ -218,20 +219,20 @@
               (p) =>
                 (p.rules.duration.maximumMs = Number(e.currentTarget.value)),
             )}
-        /></label
-      >
-      <label class="wide"
-        ><input
+        />
+      </label>
+      <label class="wide">
+        <input
           type="checkbox"
           checked={value.rules.speed.enabled}
           onchange={(e) =>
             edit((p) => (p.rules.speed.enabled = e.currentTarget.checked))}
         />
-        {t('speed')}</label
-      >
+        {t('speed')}
+      </label>
       {#each speeds as key (key)}
-        <label
-          >{t(key)}<input
+        <label>
+          {t(key)}<input
             type="number"
             min="1"
             max="1000"
@@ -246,23 +247,23 @@
                       ? null
                       : Number(e.currentTarget.value)),
               )}
-          /></label
-        >
+          />
+        </label>
       {/each}
       <p class="wide">
         {t('bounds')}
       </p>
-      <label class="wide"
-        ><input
+      <label class="wide">
+        <input
           type="checkbox"
           checked={value.rules.lines.enabled}
           onchange={(e) =>
             edit((p) => (p.rules.lines.enabled = e.currentTarget.checked))}
         />
-        {t('lines')}</label
-      >
-      <label
-        >{t('maximumLines')}<input
+        {t('lines')}
+      </label>
+      <label>
+        {t('maximumLines')}<input
           type="number"
           required
           min="1"
@@ -274,10 +275,10 @@
               (p) =>
                 (p.rules.lines.maximumLines = Number(e.currentTarget.value)),
             )}
-        /></label
-      >
-      <label
-        >{t('singleLine')}<input
+        />
+      </label>
+      <label>
+        {t('singleLine')}<input
           type="number"
           required
           min="1"
@@ -291,10 +292,10 @@
                   e.currentTarget.value,
                 )),
             )}
-        /></label
-      >
-      <label
-        >{t('characters')}<input
+        />
+      </label>
+      <label>
+        {t('characters')}<input
           type="number"
           required
           min="1"
@@ -308,30 +309,30 @@
                   e.currentTarget.value,
                 )),
             )}
-        /></label
-      >
-      <label class="wide"
-        ><input
+        />
+      </label>
+      <label class="wide">
+        <input
           type="checkbox"
           checked={value.rules.gaps}
           onchange={(e) =>
             edit((p) => (p.rules.gaps = e.currentTarget.checked))}
         />
-        {t('gaps')}</label
-      >
-      <label class="wide"
-        ><input
+        {t('gaps')}
+      </label>
+      <label class="wide">
+        <input
           type="checkbox"
           checked={value.rules.empty}
           onchange={(e) =>
             edit((p) => (p.rules.empty = e.currentTarget.checked))}
         />
-        {t('empty')}</label
-      >
+        {t('empty')}
+      </label>
     </div>
     <div class="rules wide" hidden={page !== 'advanced'}>
-      <label class="wide"
-        >{t('measure')}
+      <label class="wide">
+        {t('measure')}
         <select
           aria-label={t('measure')}
           value={value.textAlgorithm}
@@ -346,8 +347,8 @@
           <option value="visible_utf16_v1">{t('visible')}</option>
         </select>
       </label>
-      <label class="wide"
-        >{t('basis')}
+      <label class="wide">
+        {t('basis')}
         <select
           aria-label={t('basis')}
           value={value.speedBasis}

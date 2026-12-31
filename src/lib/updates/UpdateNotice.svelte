@@ -17,9 +17,9 @@
       <span role="status">{t('checking')}</span>
     {:else if session.result?.kind === 'available'}
       <div class="copy">
-        <span role="status"
-          >{t('available', { version: session.result.version })}</span
-        >
+        <span role="status">
+          {t('available', { version: session.result.version })}
+        </span>
         <div class="message">
           {#each failures as key (key)}
             <span aria-hidden="true">{t(key)}</span>
@@ -27,60 +27,69 @@
           {#if session.releaseError}<span
               role="alert"
               title={session.releaseError.detail || undefined}
-              >{t(session.releaseError.key)}</span
-            >{/if}
+            >
+              {t(session.releaseError.key)}
+            </span>{/if}
         </div>
       </div>
-      <button {disabled} onclick={() => void session.view()}>{t('view')}</button
-      >
-      <button {disabled} onclick={() => void session.dismiss()}
-        >{t('later')}</button
-      >
+      <button {disabled} onclick={() => void session.view()}>
+        {t('view')}
+      </button>
+      <button {disabled} onclick={() => void session.dismiss()}>
+        {t('later')}
+      </button>
     {:else if session.result?.kind === 'development'}
       <span role="status">{t('development')}</span>
-      <button {disabled} onclick={() => void session.dismiss()}
-        >{interfaceText().t('workspace:dismiss')}</button
-      >
+      <button {disabled} onclick={() => void session.dismiss()}>
+        {interfaceText().t('workspace:dismiss')}
+      </button>
     {:else if session.result?.kind === 'current' || session.result?.kind === 'failed'}
-      <span role="status"
-        >{session.result.kind === 'current'
+      <span role="status">
+        {session.result.kind === 'current'
           ? t('current')
-          : t('failed', { reason: t(session.result.reason) })}</span
-      >
-      <button {disabled} onclick={() => void session.dismiss()}
-        >{interfaceText().t('workspace:dismiss')}</button
-      >
+          : t('failed', { reason: t(session.result.reason) })}
+      </span>
+      <button {disabled} onclick={() => void session.dismiss()}>
+        {interfaceText().t('workspace:dismiss')}
+      </button>
     {:else}
       <div class="copy message">
-        <span aria-hidden="true"
-          ><strong
-            >{session.consentError ? t('prompt') : t('consentFailed')}</strong
-          >
-          {t('privacy')}</span
-        >
-        <span
-          >{#if session.consentError}<strong
+        <span aria-hidden="true">
+          <strong>
+            {session.consentError ? t('prompt') : t('consentFailed')}
+          </strong>
+          {t('privacy')}
+        </span>
+        <span>
+          {#if session.consentError}<strong
               role="alert"
               title={session.consentError.detail || undefined}
-              >{t('consentFailed')}</strong
-            >{:else}<strong>{t('prompt')}</strong>{/if}
-          {t('privacy')}</span
-        >
+            >
+              {t('consentFailed')}
+            </strong>{:else}<strong>{t('prompt')}</strong>{/if}
+          {t('privacy')}
+        </span>
       </div>
       <button
         disabled={disabled && !session.saving}
         aria-disabled={disabled || session.saving}
-        onclick={() => void session.consent(true)}>{t('allow')}</button
+        onclick={() => void session.consent(true)}
       >
+        {t('allow')}
+      </button>
       <button
         disabled={disabled && !session.saving}
         aria-disabled={disabled || session.saving}
-        onclick={() => void session.consent(false)}>{t('decline')}</button
+        onclick={() => void session.consent(false)}
       >
+        {t('decline')}
+      </button>
       <button
         disabled={disabled || session.saving}
-        onclick={() => (session.postponed = true)}>{t('postpone')}</button
+        onclick={() => (session.postponed = true)}
       >
+        {t('postpone')}
+      </button>
     {/if}
   </section>
 {/if}

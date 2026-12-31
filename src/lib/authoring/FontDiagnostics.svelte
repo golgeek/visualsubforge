@@ -13,11 +13,11 @@
 
 {#if notices.length > 0}
   <details class="shortcut-help" aria-label={t('notices')}>
-    <summary
-      >{t('noticeCount', {
+    <summary>
+      {t('noticeCount', {
         count: notices.length,
-      })}</summary
-    >
+      })}
+    </summary>
     {#if status.subtitleFontDiagnostics.length}<p>{t('explanation')}</p>{/if}
     <ul>
       {#each notices as message, index (index)}<li>

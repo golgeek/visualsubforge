@@ -17,7 +17,7 @@
 
 <div class="anchors" role="group" aria-label={t('field_alignment')}>
   {#each anchors as anchor, i (anchor.name)}
-    {@const code = ssa ? anchor.ssa : anchor.ass}
+    {const code = $derived(ssa ? anchor.ssa : anchor.ass)}
     <button
       type="button"
       aria-label={t(anchor.name)}

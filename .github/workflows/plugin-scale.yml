@@ -18,7 +18,7 @@ jobs:
       matrix:
         profile: [dev, release]
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup show
       - name: Record helper stage controls
         run: cargo test --locked --profile ${{ matrix.profile }} -p vsf-plugin-host --test subtitles selection_stage_timings -- --ignored --nocapture

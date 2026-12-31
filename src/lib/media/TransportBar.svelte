@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from 'svelte/attachments';
   import { interfaceText } from '../i18n/interface.svelte';
   const t = $derived(interfaceText().getFixedT(null, 'playback'));
   import CueOperationsBar from '../cues/CueOperationsBar.svelte';
@@ -87,7 +88,7 @@
   pressed?: boolean,
   reserved: string[] = [],
 )}
-  {@const reason = unavailable(action, context, interfaceText())}
+  {const reason = $derived(unavailable(action, context, interfaceText()))}
   <Tooltip {action}>
     <button
       style:min-width={`${width}px`}
@@ -99,13 +100,14 @@
       aria-disabled={!!reason}
       onmousedown={(event) => event.preventDefault()}
       onclick={() => !reason && workspace.run(action)}
-      ><span>{label}</span>
+    >
+      <span>{label}</span>
       {#each reserved as value, i (i)}<span
           class="reserve"
           aria-hidden="true"
           data-size={value}
-        ></span>{/each}</button
-    >
+        ></span>{/each}
+    </button>
     {#if reason}<span id={`transport-${action}`} hidden>{reason}</span>{/if}
   </Tooltip>
 {/snippet}
@@ -113,7 +115,10 @@
 <div class="transport">
   <div
     class="strip"
-    use:measurePaneControl={(height) => (layout.transportHeight = height)}
+    {@attach fromAction(
+      measurePaneControl,
+      () => (height) => (layout.transportHeight = height),
+    )}
   >
     <div class="controls" role="group" aria-label={t('playback')}>
       {@render control('play', playLabel, 56, undefined, [
@@ -149,19 +154,19 @@
             data-size={t(key as 'pausedLabel' | 'playing' | 'stopped')}
           ></span>
         {/each}
-        <span
-          >{status.runState === 'paused'
+        <span>
+          {status.runState === 'paused'
             ? t('pausedLabel')
             : status.runState === 'running'
               ? t('playing')
-              : t('stopped')}</span
-        ></span
-      >
-      <output aria-live="off"
-        >{status.positionSeconds === null
+              : t('stopped')}
+        </span>
+      </span>
+      <output aria-live="off">
+        {status.positionSeconds === null
           ? '—'
-          : formatTime(status.positionSeconds * 1000)}</output
-      >
+          : formatTime(status.positionSeconds * 1000)}
+      </output>
       <span>{t('cursorLabel')}</span>
       <b>{status.loaded ? formatTime(media.editCursorSeconds * 1000) : '—'}</b>
     </div>
@@ -201,33 +206,31 @@
           }
         }}
       >
-        {#each tracks as track (track.id)}<option value={track.id}
-            >{track.label}</option
-          >{/each}
+        {#each tracks as track (track.id)}<option value={track.id}>
+            {track.label}
+          </option>{/each}
       </select>
     {/if}
     <span class="range" aria-label={t('range')}>
-      <span
-        >{t('in')}
-        <b>{timeline.range ? formatTime(timeline.range[0] * 1000) : '—'}</b
-        ></span
-      >
-      <span
-        >{t('out')}
-        <b>{timeline.range ? formatTime(timeline.range[1] * 1000) : '—'}</b
-        ></span
-      >
-      <span
-        >{t('length')}
-        <b
-          >{timeline.range
+      <span>
+        {t('in')}
+        <b>{timeline.range ? formatTime(timeline.range[0] * 1000) : '—'}</b>
+      </span>
+      <span>
+        {t('out')}
+        <b>{timeline.range ? formatTime(timeline.range[1] * 1000) : '—'}</b>
+      </span>
+      <span>
+        {t('length')}
+        <b>
+          {timeline.range
             ? formatTime((timeline.range[1] - timeline.range[0]) * 1000)
-            : '—'}</b
-        ></span
-      >
+            : '—'}
+        </b>
+      </span>
     </span>
-    <label title={timingHint}
-      ><input
+    <label title={timingHint}>
+      <input
         aria-label={t('hold')}
         aria-describedby="timing-hint"
         type="checkbox"
@@ -235,22 +238,19 @@
         disabled={workspace.busy || workspace.confirming}
         onchange={(e) =>
           setTimingMode(gestures, navigation, e.currentTarget.checked)}
-      />{t('timing')}<span id="timing-hint" class="sr-only">{timingHint}</span
-      ></label
-    >
-    <label
-      ><input type="checkbox" bind:checked={scenes.showScenes} />{t(
-        'changes',
-      )}</label
-    >
-    <label
-      ><input
+      />{t('timing')}<span id="timing-hint" class="sr-only">{timingHint}</span>
+    </label>
+    <label>
+      <input type="checkbox" bind:checked={scenes.showScenes} />{t('changes')}
+    </label>
+    <label>
+      <input
         type="checkbox"
         checked={preferences.timingSettings.enabled}
         disabled={!workspace.canAct}
         onchange={(e) => preferences.setSnapping(e.currentTarget.checked)}
-      />{t('snap')}</label
-    >
+      />{t('snap')}
+    </label>
     <span class="spacer"></span>
     <CueOperationsBar {workspace} {cueEditing} />
   </div>

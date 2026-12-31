@@ -40,8 +40,10 @@
     aria-disabled={pending || !!notices}
     aria-busy={pending}
     aria-describedby={failed ? 'notices-error' : undefined}
-    onclick={() => void load()}>{t('read')}</button
+    onclick={() => void load()}
   >
+    {t('read')}
+  </button>
   {#if !notices}
     <div class="notice-result">
       {#if failed}

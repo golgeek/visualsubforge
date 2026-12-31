@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from 'svelte/attachments';
   import SubtitleTools from './SubtitleTools.svelte';
   import { interfaceText } from '../i18n/interface.svelte';
   import { getContext } from 'svelte';
@@ -236,18 +237,23 @@
 >
   <div
     class="editorbar"
-    use:measurePaneControl={(height) => onmeasure('bar', height)}
+    {@attach fromAction(
+      measurePaneControl,
+      () => (height) => onmeasure('bar', height),
+    )}
   >
     {#if onmove}<button
         disabled={!workspace.canAct}
         aria-label={editorAbove ? t('moveBelow') : t('moveAbove')}
-        onclick={onmove}>{editorAbove ? '↓' : '↑'}</button
-      >{/if}
-    <strong
-      >{cue
+        onclick={onmove}
+      >
+        {editorAbove ? '↓' : '↑'}
+      </button>{/if}
+    <strong>
+      {cue
         ? t('cue', { number: doc.cues.findIndex((c) => c.id === selected) + 1 })
-        : t('heading')}</strong
-    >
+        : t('heading')}
+    </strong>
     <TimecodeField
       edge="start"
       bind:value={subtitles.start}
@@ -282,8 +288,10 @@
               Math.round((media.settledPosition * 1000) / timeStepMs) *
                 timeStepMs,
             );
-        }}>{t('startHere')}</button
-      ><button
+        }}
+      >
+        {t('startHere')}
+      </button><button
         disabled={!cue ||
           busy ||
           !status.loaded ||
@@ -294,18 +302,23 @@
               Math.round((media.settledPosition * 1000) / timeStepMs) *
                 timeStepMs,
             );
-        }}>{t('endHere')}</button
+        }}
       >
+        {t('endHere')}
+      </button>
     {/if}
     {#if doc.format && subtitles.styled}
-      {@const missingStyle =
+      {const missingStyle = $derived(
         cue &&
-        !doc.format.styles.some((style) => style.name === subtitles.style)}
-      {@const styleLabel = missingStyle
-        ? t('undefinedStyle', { name: subtitles.style })
-        : subtitles.style}
-      <label
-        >{t('style')}
+          !doc.format.styles.some((style) => style.name === subtitles.style),
+      )}
+      {const styleLabel = $derived(
+        missingStyle
+          ? t('undefinedStyle', { name: subtitles.style })
+          : subtitles.style,
+      )}
+      <label>
+        {t('style')}
         <select
           onkeydown={editorKeydown}
           aria-label={t('cueStyle')}
@@ -315,30 +328,36 @@
           bind:value={subtitles.style}
           disabled={!cue || busy || confirming || editing.discarding}
         >
-          {#if missingStyle}<option value={subtitles.style}>{styleLabel}</option
-            >{/if}
+          {#if missingStyle}<option value={subtitles.style}>
+              {styleLabel}
+            </option>{/if}
           {#each doc.format.styles as style (style.name)}<option
-              value={style.name}>{style.name}</option
-            >{/each}
-        </select></label
-      >
+              value={style.name}
+            >
+              {style.name}
+            </option>{/each}
+        </select>
+      </label>
       <button
         disabled={busy || confirming || !ready}
         onclick={() => void actions.openAuthoring('styles')}
-        >{t('inspect')}</button
       >
+        {t('inspect')}
+      </button>
       <button
         type="button"
         disabled={busy || confirming || !ready}
-        onclick={() => void actions.openAuthoring('fonts')}>{t('fonts')}</button
+        onclick={() => void actions.openAuthoring('fonts')}
       >
-      <small
-        >{t('styled', {
+        {t('fonts')}
+      </button>
+      <small>
+        {t('styled', {
           format: doc.format.name.toUpperCase(),
           step: timeStepMs,
           escape: '\\N',
-        })}</small
-      >
+        })}
+      </small>
     {:else if doc.format?.name === 'vtt'}
       <small title={t('vttHelp')}>{t('vtt')}</small>
     {/if}
@@ -359,32 +378,39 @@
   </div>
   <div
     bind:this={readout}
-    class="quality-readout"
-    class:with-feedback={!!feedback?.source}
-    use:measurePaneControl={(height) => (qualityHeight = height)}
+    class={['quality-readout', { 'with-feedback': !!feedback?.source }]}
+    {@attach fromAction(
+      measurePaneControl,
+      () => (height) => (qualityHeight = height),
+    )}
   >
     {#if feedback?.source}
-      {@const source = plugin('source', { source: feedback.source })}
-      {@const message =
+      {const source = $derived(plugin('source', { source: feedback.source }))}
+      {const message = $derived(
         feedback.error ||
-        (cue
-          ? feedback.status === undefined
-            ? '…'
-            : feedback.status || plugin('noStatus')
-          : plugin('select'))}
+          (cue
+            ? feedback.status === undefined
+              ? '…'
+              : feedback.status || plugin('noStatus')
+            : plugin('select')),
+      )}
       <div class="live" aria-label={t('liveFeedback')} role="group">
         <strong title={source}>{source}</strong>
         <span title={message}>{message}</span>
         <!-- Keep the retry slot when an error clears so the status and Off button stay put. -->
         <button
-          class:reserved={!feedback.error}
+          class={{ reserved: !feedback.error }}
           disabled={!feedback.error}
-          onclick={() => feedback.retry()}>{plugin('retry')}</button
+          onclick={() => feedback.retry()}
         >
+          {plugin('retry')}
+        </button>
         <button
           aria-label={t('disableFeedback')}
-          onclick={() => feedback.disable()}>{plugin('off')}</button
+          onclick={() => feedback.disable()}
         >
+          {plugin('off')}
+        </button>
       </div>
     {/if}
     <CueIssueStrip
@@ -398,8 +424,7 @@
     />
     {#if showQualityMetrics && cue}
       <div
-        class="metric-slot"
-        class:invalidMetric={!!metricError}
+        class={['metric-slot', { invalidMetric: !!metricError }]}
         aria-busy={pausedMetricStale || updating.showUpdating}
       >
         {#if metricError}<span
@@ -407,10 +432,11 @@
             title={draftDetail ||
               (!draftTimeError && quality.detail) ||
               undefined}
-            >{t(draftDirty ? 'draftError' : 'metricsError', {
-              error: metricError,
-            })}</span
           >
+            {t(draftDirty ? 'draftError' : 'metricsError', {
+              error: metricError,
+            })}
+          </span>
         {/if}
         {#if lineMetric && report}
           {#if pausedMetricStale}<span>{t('lastChecked')}</span>{/if}
@@ -419,11 +445,11 @@
             profile={report.profile}
             label={metricLabel}
           />
-        {:else if !metricError}<span
-            >{t(quality.paused ? 'paused' : 'pending', {
+        {:else if !metricError}<span>
+            {t(quality.paused ? 'paused' : 'pending', {
               label: metricLabel,
-            })}</span
-          >{/if}
+            })}
+          </span>{/if}
       </div>
     {:else if showQualityMetrics && doc.cues.length}
       <!-- Playback can cross an empty interval. Keep the meter row without
@@ -444,7 +470,7 @@
       readonly={busy || editing.discarding || !cue}
       placeholder={t('placeholder')}
       spellcheck="false"
-      class:commit-error={!!subtitles.editError}
+      class={{ 'commit-error': !!subtitles.editError }}
       aria-invalid={!!subtitles.editError}
       aria-describedby={errorId}
       oncompositionstart={() => editing.composition(true)}
@@ -453,51 +479,59 @@
         aria-label={t('counts')}
         title={lineMetric?.linesTruncated ? t('firstLines') : t('allLines')}
       >
-        {#each lineMetric?.data.lineCharacters ?? [] as count, index (index)}<span
-            >L{index + 1}: {count}</span
-          >{:else}<span>L1: …</span>{/each}
-        {#if lineMetric?.linesTruncated}<span
-            >… {t('lines', { count: lineMetric.lineCount })}</span
-          >{/if}
+        {#each lineMetric?.data.lineCharacters ?? [] as count, index (index)}<span>
+            L{index + 1}: {count}
+          </span>{:else}<span>L1: …</span>{/each}
+        {#if lineMetric?.linesTruncated}<span>
+            … {t('lines', { count: lineMetric.lineCount })}
+          </span>{/if}
       </aside>{/if}
   </div>
   {#if reviewChange || removal}<div
       class="original"
       data-comment-pane
       aria-label={t('original')}
-      use:measurePaneControl={(height) => (originalHeight = height)}
+      {@attach fromAction(
+        measurePaneControl,
+        () => (height) => (originalHeight = height),
+      )}
     >
       {#if review && review.removalCount > 1}
         <nav aria-label={t('removed')} class="removal-nav">
           <button
             aria-label={t('firstRemoved')}
             disabled={review.removalPosition === 0}
-            onclick={() => void review?.goToRemoval(0)}>{t('first')}</button
+            onclick={() => void review?.goToRemoval(0)}
           >
+            {t('first')}
+          </button>
           <button
             aria-label={t('previousRemoved')}
             disabled={review.removalPosition === 0}
             onclick={() => void review?.goToRemoval(review.removalPosition - 1)}
-            >{t('previous')}</button
           >
-          <span
-            >{t('position', {
+            {t('previous')}
+          </button>
+          <span>
+            {t('position', {
               number: review.removalPosition + 1,
               total: review.removalCount,
-            })}</span
-          >
+            })}
+          </span>
           <button
             aria-label={t('nextRemoved')}
             disabled={review.removalPosition + 1 === review.removalCount}
             onclick={() => void review?.goToRemoval(review.removalPosition + 1)}
-            >{t('next')}</button
           >
+            {t('next')}
+          </button>
           <button
             aria-label={t('lastRemoved')}
             disabled={review.removalPosition + 1 === review.removalCount}
             onclick={() => void review?.goToRemoval(review.removalCount - 1)}
-            >{t('last')}</button
           >
+            {t('last')}
+          </button>
         </nav>
       {/if}
       {#if removal}<ChangeDetail change={removal} {review} editor />{/if}
@@ -514,27 +548,35 @@
     </div>{/if}
   <div
     class="editorfooter"
-    use:measurePaneControl={(height) => onmeasure('footer', height)}
+    {@attach fromAction(
+      measurePaneControl,
+      () => (height) => onmeasure('footer', height),
+    )}
   >
     <button
       disabled={!cue || busy || confirming}
       title={t('boldHelp')}
       onmousedown={(e) => e.preventDefault()}
-      onclick={() => void actions.formatText('bold')}>{t('bold')}</button
+      onclick={() => void actions.formatText('bold')}
     >
+      {t('bold')}
+    </button>
     <button
       disabled={!cue || busy || confirming}
       title={t('italicHelp')}
       onmousedown={(e) => e.preventDefault()}
-      onclick={() => void actions.formatText('italic')}>{t('italic')}</button
+      onclick={() => void actions.formatText('italic')}
     >
+      {t('italic')}
+    </button>
     <button
       disabled={!cue || busy || confirming}
       title={t('underlineHelp')}
       onmousedown={(e) => e.preventDefault()}
       onclick={() => void actions.formatText('underline')}
-      >{t('underline')}</button
     >
+      {t('underline')}
+    </button>
     {#if subtitles.styled}
       <button
         disabled={!cue ||
@@ -544,18 +586,23 @@
           editing.discarding}
         onmousedown={(e) => e.preventDefault()}
         onclick={actions.formatSelection}
-        >{interfaceText().t('styles:selection')}</button
       >
+        {interfaceText().t('styles:selection')}
+      </button>
     {/if}
     <button
       disabled={(!doc.canUndo && !draftDirty) || busy}
       onclick={(e) => void workspace.run('undo', e)}
-      title={t('undoHelp')}>{interfaceText().t('actions:undo')}</button
-    ><button
+      title={t('undoHelp')}
+    >
+      {interfaceText().t('actions:undo')}
+    </button><button
       disabled={!doc.canRedo || draftDirty || busy}
       onclick={(e) => void workspace.run('redo', e)}
-      title={t('redoHelp')}>{interfaceText().t('actions:redo')}</button
+      title={t('redoHelp')}
     >
+      {interfaceText().t('actions:redo')}
+    </button>
     <button
       disabled={!draftDirty ||
         !cue ||
@@ -565,12 +612,15 @@
         editing.composing}
       title={t('discardHelp')}
       onmousedown={(e) => e.preventDefault()}
-      onclick={() => void editing.discard()}>{t('discard')}</button
+      onclick={() => void editing.discard()}
     >
+      {t('discard')}
+    </button>
     {#if doc.decoding}
-      {@const guess =
+      {const guess = $derived(
         doc.decoding.evidence === 'ambiguous' ||
-        doc.decoding.evidence === 'likely'}
+          doc.decoding.evidence === 'likely',
+      )}
       <button
         class="codec"
         title={t('encodingTitle')}
@@ -580,12 +630,15 @@
           editing.composing ||
           editing.discarding}
         onclick={actions.chooseEncoding}
-        >{doc.decoding.codec.toUpperCase()}{guess ? ' ?' : ''}</button
       >
+        {doc.decoding.codec.toUpperCase()}{guess ? ' ?' : ''}
+      </button>
     {/if}
     <div
-      class="edit-status"
-      class:recovery={(retrying || !!subtitles.editError) && !draftTimeError}
+      class={[
+        'edit-status',
+        { recovery: (retrying || !!subtitles.editError) && !draftTimeError },
+      ]}
     >
       {#if subtitles.editError || retrying}
         <span
@@ -593,21 +646,24 @@
           aria-busy={retrying}
           role="alert"
           title={subtitles.editError || undefined}
-          >{retrying
-            ? interfaceText().t('workspace:working')
-            : subtitles.editError}</span
         >
+          {retrying
+            ? interfaceText().t('workspace:working')
+            : subtitles.editError}
+        </span>
         <button
           disabled={!retrying && (busy || subtitles.committing)}
           aria-disabled={retrying}
           aria-busy={retrying}
           aria-describedby="cue-commit-error"
           onmousedown={(e) => e.preventDefault()}
-          onclick={retryEdit}>{t('retry')}</button
+          onclick={retryEdit}
         >
+          {t('retry')}
+        </button>
       {:else}
-        <span
-          >{t('subtitleStatus', {
+        <span>
+          {t('subtitleStatus', {
             status: t(
               draftDirty
                 ? subtitles.committing
@@ -619,8 +675,8 @@
                     ? 'saved'
                     : 'none',
             ),
-          })}</span
-        >
+          })}
+        </span>
       {/if}
     </div>
   </div>

@@ -11,15 +11,13 @@
 </script>
 
 <section aria-label={t('recovery')}>
-  <span role="status"
-    >{recovery.report?.conflicts.length
-      ? t('betaNotice')
-      : t('recoveryNotice')}</span
-  >
+  <span role="status">
+    {recovery.report?.conflicts.length ? t('betaNotice') : t('recoveryNotice')}
+  </span>
   <button {disabled} onclick={review}>{t('reviewSettings')}</button>
-  <button {disabled} onclick={() => (recovery.dismissed = true)}
-    >{interfaceText().t('workspace:dismiss')}</button
-  >
+  <button {disabled} onclick={() => (recovery.dismissed = true)}>
+    {interfaceText().t('workspace:dismiss')}
+  </button>
 </section>
 
 <style>

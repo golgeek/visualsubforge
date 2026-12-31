@@ -25,24 +25,32 @@
 <div class="copy-change">
   <button
     aria-disabled={copying || review.loadingPage}
-    onclick={() => void copy('plain')}>{t('copyChange')}</button
+    onclick={() => void copy('plain')}
   >
+    {t('copyChange')}
+  </button>
   {#if review.threads(change).length}
     <button
       aria-disabled={copying || review.loadingPage}
-      onclick={() => void copy('discussion')}>{t('copyDiscussion')}</button
+      onclick={() => void copy('discussion')}
     >
+      {t('copyDiscussion')}
+    </button>
   {/if}
   {#if reference}
     <button
       aria-disabled={copying || review.loadingPage}
-      onclick={() => void copy('reference')}>{t('copyReference')}</button
+      onclick={() => void copy('reference')}
     >
+      {t('copyReference')}
+    </button>
   {/if}
   {#if result?.row === change}
     {#if result.ok}<span role="status">{t('copied')}</span>{:else}<span
-        role="alert">{t('copyFailed')}</span
-      >{/if}
+        role="alert"
+      >
+        {t('copyFailed')}
+      </span>{/if}
   {/if}
 </div>
 

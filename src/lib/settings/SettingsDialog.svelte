@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from 'svelte/attachments';
   import RecoveryPanel from './RecoveryPanel.svelte';
   import type { SettingsRecovery } from './settings-recovery.svelte';
   import { presetFailureText, timingImportText } from './preset-text';
@@ -356,13 +357,13 @@
       <h2 id="settings-title">
         {project ? t('project') : t('title')}
       </h2>
-      <span
-        >{project
+      <span>
+        {project
           ? t('projectSaved')
           : recovery?.pendingBeta
             ? t('pendingBeta')
-            : t('automatic')}</span
-      >
+            : t('automatic')}
+      </span>
     </header>
     <div class="body">
       <nav aria-label={t('pages')}>
@@ -379,8 +380,10 @@
         {#each matching as item (item.id)}<button
             type="button"
             aria-current={page === item.id ? 'page' : undefined}
-            onclick={() => (page = item.id)}>{item.label}</button
-          >{/each}
+            onclick={() => (page = item.id)}
+          >
+            {item.label}
+          </button>{/each}
         {#if !matching.length}<p>{t('none')}</p>{/if}
       </nav>
       <main class="settings-content">
@@ -400,29 +403,25 @@
         {/if}
         <section hidden={!shown('editing')}>
           <h3>{t('editing')}</h3>
-          <label
-            >{t('reviewer')}
+          <label>
+            {t('reviewer')}
+            <input type="text" {disabled} bind:value={draft.reviewName} />
+          </label>
+          <label>
             <input
-              type="text"
-              {disabled}
-              bind:value={draft.reviewName}
-            /></label
-          >
-          <label
-            ><input
               type="checkbox"
               {disabled}
               bind:checked={draft.zoomWaveformToCue}
-            />{t('zoom')}</label
-          >
-          <label
-            ><input
+            />{t('zoom')}
+          </label>
+          <label>
+            <input
               type="checkbox"
               {disabled}
               bind:checked={draft.showQualityMetrics}
             />
-            {t('metrics')}</label
-          >
+            {t('metrics')}
+          </label>
           <p>{t('editingHelp')}</p>
         </section>
         <div hidden={!shown('timing')}>
@@ -442,8 +441,10 @@
               <button
                 type="button"
                 disabled={disabled || session.uncertain || session.saving}
-                onclick={editProject}>{t('editProject')}</button
+                onclick={editProject}
               >
+                {t('editProject')}
+              </button>
             {:else}
               <p>{t('defaultHelp')}</p>
             {/if}
@@ -451,8 +452,8 @@
         {/if}
         <section hidden={!showConsent}>
           <h3>{updateText('title')}</h3>
-          <label
-            ><input
+          <label>
+            <input
               type="checkbox"
               {disabled}
               aria-disabled={updates.saving}
@@ -464,8 +465,8 @@
                 void updates.consent(enabled);
               }}
             />
-            {updateText('setting')}</label
-          >
+            {updateText('setting')}
+          </label>
           <p>
             {updateText('details')}
           </p>
@@ -504,8 +505,10 @@
         <section hidden={!!project || !shown('language')}>
           <h4>{t('words')}</h4>
           <p>{t('wordsHelp')}</p>
-          {#each wordLanguages as key (key)}{@const label = t(key)}<label
-              >{label}<textarea
+          {#each wordLanguages as key (key)}{const label = $derived(
+              t(key),
+            )}<label>
+              {label}<textarea
                 aria-label={label}
                 rows="4"
                 {disabled}
@@ -518,25 +521,28 @@
                       .map((word) => word.trim())
                       .filter(Boolean),
                   };
-                }}></textarea></label
-            >{/each}
+                }}></textarea>
+            </label>{/each}
         </section>
         <section hidden={!shown('video')}>
           <h3>{t('video')}</h3>
           <fieldset {disabled}>
-            <label
-              ><input type="checkbox" bind:checked={draft.autoScanScenes} />
-              {t('autoScan')}</label
-            ><label
-              >{t('detail')}
+            <label>
+              <input type="checkbox" bind:checked={draft.autoScanScenes} />
+              {t('autoScan')}
+            </label><label>
+              {t('detail')}
               <select
                 aria-label={t('detailLabel')}
                 bind:value={draft.sceneDetail}
-                ><option value="reduced">{t('reduced')}</option><option
-                  value="standard">{t('standard')}</option
-                ></select
-              ></label
-            >
+              >
+                <option value="reduced">{t('reduced')}</option><option
+                  value="standard"
+                >
+                  {t('standard')}
+                </option>
+              </select>
+            </label>
           </fieldset>
           <p>{t('scanHelp')}</p>
         </section>
@@ -583,8 +589,8 @@
               <span>{appearanceText('system')}</span>
             {/if}
           </p>
-          <label
-            >{t('theme')}
+          <label>
+            {t('theme')}
             <select
               aria-label={t('theme')}
               bind:value={draft.appearance.theme}
@@ -595,8 +601,8 @@
               <option value="light">{t('light')}</option>
             </select>
           </label>
-          <label
-            >{t('density')}
+          <label>
+            {t('density')}
             <select
               aria-label={t('density')}
               bind:value={draft.appearance.density}
@@ -607,14 +613,14 @@
             </select>
           </label>
           {#if windowPlatform() === 'linux'}
-            <label
-              ><input
+            <label>
+              <input
                 type="checkbox"
                 bind:checked={draft.appearance.customTitleBar}
                 {disabled}
               />
-              {t('titleBar')}</label
-            >
+              {t('titleBar')}
+            </label>
             <p>{t('titleHelp')}</p>
           {/if}
           <p>{t('densityHelp')}</p>
@@ -628,9 +634,10 @@
     <footer>
       <div
         id="settings-feedback"
-        class="feedback"
-        class:showConsent
-        class:presetPage={shown('timing') || shown('quality')}
+        class={[
+          'feedback',
+          { showConsent, presetPage: shown('timing') || shown('quality') },
+        ]}
       >
         {#if session.validation}<p class="error" role="alert">
             {interfaceText().t('shortcuts:unsaved', {
@@ -654,7 +661,7 @@
         {#if !session.validation && !session.error && !transferError && !consentError}<p
             aria-live="polite"
             aria-atomic="true"
-            use:politeStatus={session.notice}
+            {@attach fromAction(politeStatus, () => session.notice)}
           >
             {project
               ? transferNotice
@@ -667,11 +674,12 @@
       </div>
       <div class="footer-actions">
         {#if project}
-          <button type="button" {disabled} onclick={close}>{t('cancel')}</button
-          >
-          <button type="button" {disabled} onclick={applyProject}
-            >{t('applyProject')}</button
-          >
+          <button type="button" {disabled} onclick={close}>
+            {t('cancel')}
+          </button>
+          <button type="button" {disabled} onclick={applyProject}>
+            {t('applyProject')}
+          </button>
         {:else}
           <button
             type="button"
@@ -679,8 +687,10 @@
             onclick={() => {
               transferNotice = '';
               void session.undo();
-            }}>{t('undo')}</button
+            }}
           >
+            {t('undo')}
+          </button>
           {#if session.uncertain}<button
               type="button"
               disabled={session.loading}
@@ -688,23 +698,31 @@
                 transferError = '';
                 transferNotice = '';
                 void session.reconcile();
-              }}>{t('check')}</button
-            >{:else if session.needsRetry}<button
+              }}
+            >
+              {t('check')}
+            </button>{:else if session.needsRetry}<button
               type="button"
               disabled={disabled || session.saving}
-              onclick={() => void session.flush(true)}>{t('retry')}</button
-            >{/if}
+              onclick={() => void session.flush(true)}
+            >
+              {t('retry')}
+            </button>{/if}
           {#if session.validation || session.error || session.uncertain || session.needsRetry}<button
               type="button"
               disabled={session.saving || importing}
-              onclick={() => onclose(session.uncertain)}>{t('discard')}</button
-            >{/if}
+              onclick={() => onclose(session.uncertain)}
+            >
+              {t('discard')}
+            </button>{/if}
           <button
             type="button"
             disabled={session.saving || importing}
             aria-describedby="settings-feedback"
-            onclick={() => void close()}>{t('close')}</button
+            onclick={() => void close()}
           >
+            {t('close')}
+          </button>
         {/if}
       </div>
     </footer>

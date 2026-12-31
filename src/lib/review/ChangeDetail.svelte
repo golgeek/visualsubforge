@@ -57,23 +57,25 @@
   });
 </script>
 
-<div class:compare={editor}>
+<div class={{ compare: editor }}>
   {#if editor}
     <header>
       <KindChip kind={change.kind} />
-      {#if row && review}<label
-          ><input
+      {#if row && review}<label>
+          <input
             type="checkbox"
             checked={review.checked.has(checkKey(row))}
             onchange={() => review?.toggleCheck(row!)}
           />
-          {t('checked')}</label
-        >{/if}
+          {t('checked')}
+        </label>{/if}
       <button
         title={review?.revertDisabledReason}
         disabled={!review?.canRevert}
-        onclick={() => void review?.revert(change)}>{t('revert')}</button
+        onclick={() => void review?.revert(change)}
       >
+        {t('revert')}
+      </button>
     </header>
   {/if}
   {#if display.inline}
@@ -86,26 +88,28 @@
     </div>
   {/if}
   {#if !display.inline || display.identifiers || display.characters || display.speed || change.style_changed || (editor && change.timing_changed)}
-    <div class:columns={editor} class:lines={!editor}>
+    <div class={{ columns: editor, lines: !editor }}>
       {#each ['original', 'revised'] as const as side (side)}
-        <div class:orig={side === 'original'}>
+        <div class={{ orig: side === 'original' }}>
           {#if editor}<span class="label">{t(side)}</span>{:else}<span
               class="sign"
               role="img"
               aria-label={t(
                 side === 'original' ? 'originalText' : 'revisedText',
-              )}>{side === 'original' ? '−' : '+'}</span
-            >{/if}
+              )}
+            >
+              {side === 'original' ? '−' : '+'}
+            </span>{/if}
           <div>
             {#each change[side] as cue, i (cue.source_index)}
               <div>
-                {#if display.identifiers}<small class="identifier"
-                    >{cue.srt_label != null
+                {#if display.identifiers}<small class="identifier">
+                    {cue.srt_label != null
                       ? '#' + cue.srt_label
                       : t('cuePosition', {
                           position: cue.source_index + 1,
-                        })}</small
-                  >
+                        })}
+                  </small>
                 {/if}
                 {#if !display.inline}<DiffText
                     words={cueWords(change, side, i)}
@@ -117,26 +121,27 @@
                   class="readability"
                 >
                   {#if display.characters}
-                    <span>{t('characterTotal', { total: cue.characters })}</span
-                    >
+                    <span>
+                      {t('characterTotal', { total: cue.characters })}
+                    </span>
                     {#if cue.line_lengths.length}
-                      <span
-                        >{t('lineLengths')}
+                      <span>
+                        {t('lineLengths')}
                         {#each cue.line_lengths as length, line (line)}
                           {#if line > 0}
                             /
                           {/if}
-                          {#if length > limit}<strong
-                              >{t('overLimit', { length, limit })}</strong
-                            >{:else}{length}{/if}
-                        {/each}</span
-                      >
+                          {#if length > limit}<strong>
+                              {t('overLimit', { length, limit })}
+                            </strong>{:else}{length}{/if}
+                        {/each}
+                      </span>
                     {/if}
                   {/if}
                   {#if display.speed}
                     {#if cue.reading_speed.status === 'finite'}
-                      <span
-                        >{text.t('measurements:ratedSpeed', {
+                      <span>
+                        {text.t('measurements:ratedSpeed', {
                           rate:
                             cue.reading_speed.value == null
                               ? t('unrated')
@@ -144,28 +149,27 @@
                           rating: cue.speed_band
                             ? text.t(`measurements:${cue.speed_band}`)
                             : t('unrated'),
-                        })}</span
-                      >
+                        })}
+                      </span>
                     {:else if cue.reading_speed.reason === 'reading_allowance'}
                       <strong>{t('insufficientTime')}</strong>
                     {:else}
-                      <span
-                        >{text.t(
-                          `measurements:${cue.reading_speed.reason}`,
-                        )}</span
-                      >
+                      <span>
+                        {text.t(`measurements:${cue.reading_speed.reason}`)}
+                      </span>
                     {/if}
                   {/if}
                 </small>{/if}
-              {#if editor && change.timing_changed}<small
-                  >{formatTime(cue.start_ms)} → {formatTime(cue.end_ms)}</small
-                >{/if}
-              {#if change.style_changed}<small
-                  >{cue.style ?? ''} {cue.actor ?? ''}</small
-                >{/if}
-            {:else}<small
-                >{t(side === 'original' ? 'missing' : 'removed')}</small
-              >{/each}
+              {#if editor && change.timing_changed}<small>
+                  {formatTime(cue.start_ms)} → {formatTime(cue.end_ms)}
+                </small>{/if}
+              {#if change.style_changed}<small>
+                  {cue.style ?? ''}
+                  {cue.actor ?? ''}
+                </small>{/if}
+            {:else}<small>
+                {t(side === 'original' ? 'missing' : 'removed')}
+              </small>{/each}
           </div>
         </div>
       {/each}
@@ -174,8 +178,10 @@
   {#if deltas.length || band}
     <footer>
       {#each deltas as delta (delta)}<span>{delta}</span>{/each}{#if band}<span
-          class="band">{band}</span
-        >{/if}
+          class="band"
+        >
+          {band}
+        </span>{/if}
     </footer>
   {/if}
 </div>

@@ -96,9 +96,11 @@ def check(args):
     records = []
 
     def run(command, expected):
+        start = time.monotonic()
         result = subprocess.run(list(map(str, command)), cwd=output, env=env,
                                 capture_output=True, text=True, encoding="utf-8", timeout=150)
         records.append({"command": list(map(str, command)), "exit": result.returncode,
+                        "elapsedMs": round(1000 * (time.monotonic() - start)),
                         "stdout": result.stdout, "stderr": result.stderr})
         if result.returncode != expected:
             raise ValueError(f"Unexpected exit {result.returncode}, expected {expected}: {result.stderr}")

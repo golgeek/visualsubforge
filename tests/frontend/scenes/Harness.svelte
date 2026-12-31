@@ -34,32 +34,40 @@
   onclick={() => {
     media = { session: media.session + 1, loaded: true };
     restored = null;
-  }}>Replace media</button
+  }}
 >
+  Replace media
+</button>
 <button
   onclick={() => {
     restored = { session: media.session, generation: 40 };
-  }}>Restore scenes</button
+  }}
 >
+  Restore scenes
+</button>
 <button onclick={() => void controls.rescan()}>Rescan scenes</button>
 <button onclick={() => void controls.cancel()}>Cancel scan</button>
 <label><input type="checkbox" bind:checked={shown} /> Scenes</label>
 <label><input type="checkbox" bind:checked={autoScan} /> Auto scan</label>
-<select aria-label="Scene scan detail" bind:value={detail}
-  ><option value="standard">Standard</option><option value="reduced"
-    >Reduced</option
-  ></select
->
+<select aria-label="Scene scan detail" bind:value={detail}>
+  <option value="standard">Standard</option><option value="reduced">
+    Reduced
+  </option>
+</select>
 <button
   aria-label="Previous scene change"
   disabled={!scanState.previous}
-  onclick={() => controls.navigate(true)}>Previous</button
+  onclick={() => controls.navigate(true)}
 >
+  Previous
+</button>
 <button
   aria-label="Next scene change"
   disabled={!scanState.next}
-  onclick={() => controls.navigate(false)}>Next</button
+  onclick={() => controls.navigate(false)}
 >
+  Next
+</button>
 <output id="quality-key">{scanState.qualityKey}</output>
 <output id="running">{String(scanState.running)}</output>
 <SceneControls

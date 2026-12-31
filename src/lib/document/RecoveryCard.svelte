@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from 'svelte/attachments';
   import { tick } from 'svelte';
   import { recoveryMessage } from './recovery-text';
   import { interfaceDateTime, interfaceText } from '../i18n/interface.svelte';
@@ -75,35 +76,38 @@
     {#if available}<p>
         {t('explanation')}
       </p>{/if}
-    <div use:followFocus>
+    <div {@attach fromAction(followFocus)}>
       {#each recovery.status.entries as entry (entry.id)}
-        {@const label =
+        {const label = $derived(
           entry.sourcePath?.split(/[\\/]/).pop() ??
-          (entry.suggestedName
-            ? entry.videoFilename
-              ? t('fromVideo', {
-                  name: entry.suggestedName,
-                  video: entry.videoFilename,
-                })
-              : entry.suggestedName
-            : entry.error
-              ? entry.id
-              : t('untitled'))}
+            (entry.suggestedName
+              ? entry.videoFilename
+                ? t('fromVideo', {
+                    name: entry.suggestedName,
+                    video: entry.videoFilename,
+                  })
+                : entry.suggestedName
+              : entry.error
+                ? entry.id
+                : t('untitled')),
+        )}
         <div class="recovery-row">
           <div class="identity" title={entry.sourcePath ?? label}>
             <span class="label">{label}</span>
             {#if entry.capturedMs !== null}
               <time>{interfaceDateTime(entry.capturedMs)}</time>
             {/if}
-            {#if entry.error}<span
-                >{recoveryMessage(entry.error, interfaceText())}</span
-              >{/if}
+            {#if entry.error}<span>
+                {recoveryMessage(entry.error, interfaceText())}
+              </span>{/if}
           </div>
           <button
             disabled={blocked || !!entry.error}
             data-recovery-source={entry.sourcePath}
-            onclick={() => void onchoose(entry.id, true)}>{t('recover')}</button
+            onclick={() => void onchoose(entry.id, true)}
           >
+            {t('recover')}
+          </button>
           {#if recovery.discardId === entry.id}
             <div class="confirmation">
               {#if recovery.discardError}
@@ -113,21 +117,24 @@
               <button
                 disabled={blocked}
                 onclick={(event) => void discard(entry.id, event.currentTarget)}
-                >{t('confirm')}</button
               >
+                {t('confirm')}
+              </button>
               <button
                 disabled={blocked}
-                use:focusCancel
+                {@attach focusCancel}
                 onclick={() => recovery.confirmDiscard(null)}
-                >{t('cancel')}</button
               >
+                {t('cancel')}
+              </button>
             </div>
           {:else}
             <button
               disabled={blocked}
               onclick={() => recovery.confirmDiscard(entry.id)}
-              >{t('discard')}</button
             >
+              {t('discard')}
+            </button>
           {/if}
         </div>
       {/each}

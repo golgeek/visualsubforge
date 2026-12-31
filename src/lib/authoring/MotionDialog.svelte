@@ -181,33 +181,33 @@
 >
   <header>
     <h2>{t('motionTitle')}</h2>
-    <button disabled={applying} onclick={() => void onclose()}
-      >{t('blockClose')}</button
-    >
+    <button disabled={applying} onclick={() => void onclose()}>
+      {t('blockClose')}
+    </button>
   </header>
   <div class="body">
     {#if view && draft?.start && proposal}
-      {@const [w, h] = view.canvas}
+      {const [w, h] = $derived(view.canvas)}
       <form oninput={update} onsubmit={(e) => e.preventDefault()}>
         <fieldset disabled={applying || stale}>
           <strong>{w} × {h} · {t('placeLayer')} {view.layer}</strong>
           {#if view.assumed}<p class="warning">{t('placeAssumed')}</p>{/if}
           <div class="grid">
             {#each ['X', 'Y'] as axis, i (axis)}
-              <label
-                >{t('shotFirst')}
+              <label>
+                {t('shotFirst')}
                 {axis}<input
                   type="number"
                   required
                   step="any"
                   oninput={() => (explicitStart = true)}
                   bind:value={draft.start[i]}
-                /></label
-              >
+                />
+              </label>
             {/each}
           </div>
-          <label
-            ><input
+          <label>
+            <input
               type="checkbox"
               checked={!!draft.end}
               onchange={(e) => {
@@ -215,24 +215,24 @@
                 draft.end = e.currentTarget.checked ? [...draft.start] : null;
                 if (!draft.end) draft.bounds = null;
               }}
-            />{t('motionMove')}</label
-          >
+            />{t('motionMove')}
+          </label>
           {#if draft.end}
             <div class="grid">
               {#each ['X', 'Y'] as axis, i (axis)}
-                <label
-                  >{t('shotLast')}
+                <label>
+                  {t('shotLast')}
                   {axis}<input
                     type="number"
                     required
                     step="any"
                     bind:value={draft.end[i]}
-                  /></label
-                >
+                  />
+                </label>
               {/each}
             </div>
-            <label
-              ><input
+            <label>
+              <input
                 type="checkbox"
                 checked={!!draft.bounds}
                 onchange={(e) => {
@@ -241,28 +241,28 @@
                       ? [0, duration]
                       : null;
                 }}
-              />{t('motionBounds')}</label
-            >
+              />{t('motionBounds')}
+            </label>
             {#if draft.bounds}
               <div class="grid">
                 {#each [t('shotFirst'), t('shotLast')] as title, i (i)}
-                  <label
-                    >{title} (ms)<input
+                  <label>
+                    {title} (ms)<input
                       type="number"
                       min="0"
                       max={duration}
                       required
                       bind:value={draft.bounds[i]}
-                    /></label
-                  >
+                    />
+                  </label>
                 {/each}
               </div>
             {/if}
           {/if}
           <div class="grid">
             {#each transforms as [key, title] (key)}
-              <label
-                >{title}<input
+              <label>
+                {title}<input
                   type="number"
                   step="any"
                   placeholder="—"
@@ -275,30 +275,30 @@
                         ? e.currentTarget.valueAsNumber
                         : null;
                   }}
-                /></label
-              >
+                />
+              </label>
             {/each}
           </div>
-          <label
-            ><input
+          <label>
+            <input
               type="checkbox"
               checked={!!draft.clip}
               onchange={(e) => {
                 if (draft)
                   draft.clip = e.currentTarget.checked ? [0, 0, w, h] : null;
               }}
-            />{t('motionClip')}</label
-          >
+            />{t('motionClip')}
+          </label>
           {#if draft.clip}
             <div class="grid">
               {#each ['X1', 'Y1', 'X2', 'Y2'] as name, i (name)}
-                <label
-                  >{name}<input
+                <label>
+                  {name}<input
                     type="number"
                     required
                     bind:value={draft.clip[i]}
-                  /></label
-                >
+                  />
+                </label>
               {/each}
             </div>
           {/if}
@@ -327,8 +327,10 @@
                   Object.assign(draft, structuredClone(trackData.path));
                   update();
                 }
-              }}>{t('motionLoad')}</button
+              }}
             >
+              {t('motionLoad')}
+            </button>
           </details>
         </fieldset>
       </form>
@@ -344,9 +346,9 @@
           end={main.endMs}
         >
           {#snippet overlay(ms)}
-            {@const [x, y] = locationAt(main, proposal, ms)}
-            {@const m = proposal.motion}
-            {@const a = proposal.anchor - 1}
+            {const [x, y] = $derived(locationAt(main, proposal, ms))}
+            {const m = $derived(proposal.motion)}
+            {const a = $derived(proposal.anchor - 1)}
             <div class="overlay" style:clip-path={clipping(m.clip, [w, h])}>
               <span
                 style:left={(x / w) * 100 + '%'}
@@ -369,8 +371,10 @@
                   (m.scaleX ?? 100) / 100 +
                   ',' +
                   (m.scaleY ?? 100) / 100 +
-                  ')'}>{proposal.label || '◆'}</span
+                  ')'}
               >
+                {proposal.label || '◆'}
+              </span>
             </div>
             <svg
               viewBox={'0 0 ' + w + ' ' + h}
@@ -398,13 +402,16 @@
           <strong>{t('motionStack')}</strong>
           <p>{t('motionLink')}</p>
           {#each neighbors as other, i (other.id)}
-            {@const info = nearby[i]}
-            {@const linkable =
+            {const info = $derived(nearby[i])}
+            {const linkable = $derived(
               info?.motion.start &&
-              view.motion.start &&
-              other.startMs === main.startMs &&
-              other.endMs === main.endMs}
-            <label class="stack" class:warning={!info || conflicts[i] != null}>
+                view.motion.start &&
+                other.startMs === main.startMs &&
+                other.endMs === main.endMs,
+            )}
+            <label
+              class={['stack', { warning: !info || conflicts[i] != null }]}
+            >
               <input
                 type="checkbox"
                 disabled={!linkable ||
@@ -432,11 +439,9 @@
   </div>
   <footer>
     <div>
-      {#if needsReview}<label
-          ><input type="checkbox" bind:checked={confirmed} />{t(
-            'motionConfirm',
-          )}</label
-        >{/if}
+      {#if needsReview}<label>
+          <input type="checkbox" bind:checked={confirmed} />{t('motionConfirm')}
+        </label>{/if}
       <div role="status">
         {stale && !applying
           ? t('outdated')
@@ -447,12 +452,12 @@
               : problem}
       </div>
     </div>
-    <button disabled={!view || applying} onclick={reset}
-      >{t('placeReset')}</button
-    >
-    <button data-variant="primary" {disabled} onclick={() => void apply()}
-      >{t('motionApply')}</button
-    >
+    <button disabled={!view || applying} onclick={reset}>
+      {t('placeReset')}
+    </button>
+    <button data-variant="primary" {disabled} onclick={() => void apply()}>
+      {t('motionApply')}
+    </button>
   </footer>
 </dialog>
 

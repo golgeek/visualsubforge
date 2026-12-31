@@ -67,8 +67,12 @@
           <li>
             <strong>{cueIssueLabel(issue.rule, interfaceText())}</strong>
             {#each issue.findings as finding, findingIndex (findingIndex)}
-              {@const advice = findingSummary(finding, interfaceText())}
-              {@const reason = explanationText(finding, interfaceText())}
+              {const advice = $derived(
+                findingSummary(finding, interfaceText()),
+              )}
+              {const reason = $derived(
+                explanationText(finding, interfaceText()),
+              )}
               <p>
                 {advice}<br />
                 {measurement(finding, interfaceText())} · {expectedText(
@@ -90,14 +94,16 @@
           disabled={projection.offset === 0}
           onclick={() =>
             (quality.selectedOffset = Math.max(0, projection.offset - 200))}
-          >{t('previous')}</button
         >
+          {t('previous')}
+        </button>
         <button
           disabled={projection.offset + projection.issues.length >=
             projection.count}
           onclick={() => (quality.selectedOffset = projection.offset + 200)}
-          >{t('next')}</button
         >
+          {t('next')}
+        </button>
       {/if}
     {:else}<p title={quality.detail || undefined}>
         {quality.error || t('updating')}

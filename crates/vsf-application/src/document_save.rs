@@ -24,11 +24,11 @@ const FINDER_TAGS: &str = "com.apple.metadata:_kMDItemUserTags";
 #[cfg(target_os = "macos")]
 fn copy_tags(target: &Path, prepared: &crate::atomic_file::Prepared) -> std::io::Result<()> {
     use rustix::{
-        fs::{XattrFlags, fsetxattr, getxattr},
+        fs::{XattrFlags, fsetxattr, getxattr, getxattr_query},
         io::Errno,
     };
-    let mut empty: [u8; 0] = [];
-    let len = match getxattr(target, FINDER_TAGS, &mut empty[..]) {
+    // An empty getxattr buffer reads zero bytes; only the query returns the size.
+    let len = match getxattr_query(target, FINDER_TAGS) {
         Ok(len) => len,
         Err(Errno::NOENT | Errno::NOATTR) => return Ok(()),
         Err(e) => return Err(e.into()),

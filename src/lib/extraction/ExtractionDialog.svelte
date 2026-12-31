@@ -54,8 +54,8 @@
             bind:group={session.selected}
             disabled={session.busy || !!track.unavailable}
           />
-          <span
-            >{t('track', {
+          <span>
+            {t('track', {
               index: track.index,
               name: languageName(track.language, interfaceText()),
             })}{track.language ? ` (${track.language})` : ''}{track.title
@@ -65,25 +65,27 @@
             {#if track.default}<small>{t('default')}</small>{/if}
             {#if track.forced}<small>{t('forced')}</small>{/if}
             {#if track.hearing_impaired}<small>{t('sdh')}</small>{/if}
-            {#if track.unavailable}<span
-                >{restrictionText(
+            {#if track.unavailable}<span>
+                {restrictionText(
                   session.view.trackRestrictions?.[track.index],
                   track.unavailable,
                   interfaceText(),
-                )}</span
-              >{/if}
+                )}
+              </span>{/if}
           </span>
         </label>
       {/each}
     {/if}
   </div>
   <footer>
-    <button disabled={session.accepting} onclick={() => void session.cancel()}
-      >{interfaceText().t('workspace:cancel')}</button
-    ><button
+    <button disabled={session.accepting} onclick={() => void session.cancel()}>
+      {interfaceText().t('workspace:cancel')}
+    </button><button
       disabled={session.busy || session.selected === null}
-      onclick={() => void session.extract()}>{t('extract')}</button
+      onclick={() => void session.extract()}
     >
+      {t('extract')}
+    </button>
   </footer>
 </dialog>
 

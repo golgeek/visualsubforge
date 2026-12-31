@@ -103,8 +103,10 @@
   aria-expanded={expanded}
   bind:this={trigger}
   onkeydown={keydown}
-  onclick={() => navigate('Home')}>{t('tools')} ▾</button
+  onclick={() => navigate('Home')}
 >
+  {t('tools')} ▾
+</button>
 <div
   bind:this={menu}
   class="tool-menu"
@@ -120,44 +122,55 @@
     tabindex="-1"
     value="place"
     disabled={!canPlace}
-    onclick={() => choose('placeSubtitle')}>{styles('place')}</button
+    onclick={() => choose('placeSubtitle')}
   >
+    {styles('place')}
+  </button>
   {#if ass}
     <button
       role="menuitem"
       tabindex="-1"
       value="motion"
       disabled={!cue}
-      onclick={() => choose('editMotion')}>{styles('motionTitle')}</button
+      onclick={() => choose('editMotion')}
     >
+      {styles('motionTitle')}
+    </button>
     <button
       role="menuitem"
       tabindex="-1"
       value="lyrics"
       disabled={!cue}
-      onclick={() => choose('editLyrics')}>{styles('lyricTitle')}</button
+      onclick={() => choose('editLyrics')}
     >
+      {styles('lyricTitle')}
+    </button>
     <button
       role="menuitem"
       tabindex="-1"
       value="block"
-      onclick={() => choose('importSequence')}>{styles('blockTitle')}</button
+      onclick={() => choose('importSequence')}
     >
+      {styles('blockTitle')}
+    </button>
   {/if}
   <button
     role="menuitem"
     tabindex="-1"
     value="convert"
-    onclick={() => choose('convertSubtitles')}>{t('export')}</button
+    onclick={() => choose('convertSubtitles')}
   >
+    {t('export')}
+  </button>
   <button
     role="menuitem"
     tabindex="-1"
     value="variants"
     disabled={!cues}
     onclick={() => choose('exportVariants')}
-    >{interfaceText().t('conversion:releaseTitle')}</button
   >
+    {interfaceText().t('conversion:releaseTitle')}
+  </button>
 </div>
 
 <style>

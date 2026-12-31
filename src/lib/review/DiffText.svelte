@@ -15,15 +15,16 @@
   const parts = $derived(diffParts(words, side, singleLine));
 </script>
 
-<span class="diff" class:single={singleLine} lang=""
-  >{#each parts as part, i (i)}{#if !highlight}{#if side === 'inline' && part.kind !== 'equal'}{part.kind ===
+<span class={['diff', { single: singleLine }]} lang="">
+  {#each parts as part, i (i)}{#if !highlight}{#if side === 'inline' && part.kind !== 'equal'}{part.kind ===
         'removed'
           ? '[−'
-          : '[+'}{part.text}]{:else}{part.text}{/if}{:else if part.kind === 'removed'}<del
-        >{part.text}</del
-      >{:else if part.kind === 'added'}<ins>{part.text}</ins
-      >{:else}{part.text}{/if}{/each}</span
->
+          : '[+'}{part.text}]{:else}{part.text}{/if}{:else if part.kind === 'removed'}<del>
+        {part.text}
+      </del>{:else if part.kind === 'added'}<ins>
+        {part.text}
+      </ins>{:else}{part.text}{/if}{/each}
+</span>
 
 <style>
   .diff {

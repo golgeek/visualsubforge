@@ -28,9 +28,9 @@
   <aside class="diagnostics panel" aria-label={t('diagnostics')}>
     <div class="panelbar">
       <strong>{t('diagnostics')}</strong>
-      <button onclick={() => void workspace.run('diagnostics')}
-        >{t('close')}</button
-      >
+      <button onclick={() => void workspace.run('diagnostics')}>
+        {t('close')}
+      </button>
     </div>
     <p>
       {#await identity}VisualSubForge …{:then value}{value

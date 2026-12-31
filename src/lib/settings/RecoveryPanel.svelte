@@ -65,7 +65,7 @@
         <p>{t('recoveryHelp')}</p>
         <ul>
           {#each info.warnings as path (path)}
-            {@const key = path.split('/')[1] ?? ''}
+            {const key = $derived(path.split('/')[1] ?? '')}
             <li>
               <strong>{label(key)}</strong> <code>{path}</code><br />
               {key === 'shortcuts' ? t('invalidBinding') : t('invalidSetting')}
@@ -83,18 +83,20 @@
             : t('damagedSettings')}
         </p>
         <p>{t('recoveryDefaults')}</p>
-        <label
-          ><input
+        <label>
+          <input
             type="checkbox"
             bind:checked={confirm}
             disabled={recovery.busy}
-          />{t('confirmReset')}</label
-        >
+          />{t('confirmReset')}
+        </label>
         <button
           type="button"
           disabled={disabled || recovery.busy || !confirm}
-          onclick={() => void recovery.apply([])}>{t('resetSettings')}</button
+          onclick={() => void recovery.apply([])}
         >
+          {t('resetSettings')}
+        </button>
       {:else if info.conflicts.length}
         <p>
           {info.newBeta
@@ -102,8 +104,8 @@
             : t('betaHelp', { version: info.source })}
         </p>
         {#each info.conflicts as [field, stable, beta] (field)}
-          <label
-            >{label(field)}
+          <label>
+            {label(field)}
             <select bind:value={choices[field]} disabled={recovery.busy}>
               <option value={undefined}>{t('chooseVersion')}</option>
               <option value="stable">{t('stableSettings')}</option>
@@ -128,8 +130,10 @@
               info.conflicts
                 .filter(([key]) => choices[key] === 'beta')
                 .map(([key]) => key),
-            )}>{t('mergeSettings')}</button
+            )}
         >
+          {t('mergeSettings')}
+        </button>
       {/if}
     {/if}
   {/if}

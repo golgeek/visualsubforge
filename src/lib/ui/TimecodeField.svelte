@@ -47,15 +47,17 @@
 
 <label>
   <span>{t(edge)}</span>
-  <span class="field" class:invalid={!!errorId}>
+  <span class={['field', { invalid: !!errorId }]}>
     <button
       type="button"
       aria-label={t(edge === 'start' ? 'startBack' : 'endBack')}
       title={hint}
       disabled={disabled || readonly || frameRate === null}
       onmousedown={(event) => event.preventDefault()}
-      onclick={() => nudge(-1)}>−</button
+      onclick={() => nudge(-1)}
     >
+      −
+    </button>
     <input
       aria-label={t(edge === 'start' ? 'cueStart' : 'cueEnd')}
       bind:value
@@ -72,8 +74,10 @@
       title={hint}
       disabled={disabled || readonly || frameRate === null}
       onmousedown={(event) => event.preventDefault()}
-      onclick={() => nudge(1)}>+</button
+      onclick={() => nudge(1)}
     >
+      +
+    </button>
   </span>
 </label>
 
