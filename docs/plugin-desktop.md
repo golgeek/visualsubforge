@@ -30,6 +30,12 @@ a translation file.
 
 ### Import a VSS folder
 
+A [timing INI](timing-presets.md#vss-compatibility) only transfers supported
+timing settings. Its checker enable flags and Param values are skipped.
+To reproduce a checker result, compare the script version, units and active
+options before entering an override. Check the [VSS API matrix](plugin-api.md#vss-general-plugins)
+for runtime support. An override cannot supply a missing host API.
+
 Choose **Import VSS folder…** and select the existing `jsplugin` directory.
 A folder with just one checker works too. Review the top-level checker files,
 `general/general_plugin.js` and shared files. Detection looks for

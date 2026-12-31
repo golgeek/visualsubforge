@@ -297,6 +297,66 @@ mod tests {
         }
     }
     #[test]
+    fn legacy_reader_replaces_missing_fields_and_counts_only_assignments() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Épisode.INI");
+        for (gap, margin) in [(120, 80), (30, 0), (120, 130)] {
+            let input = format!(
+                "\u{feff}; Original test\n[Misc]\nSpaceKeyBlankBetweenSubtitles={gap}\nTargetLanguage=xx\n[WAVDisplay]\nSceneChangeStartOffset={margin}\nSceneChangeStopOffset={margin}\nSceneChangeFilterOffset=17\n[Checker]\nEnabled=1\nParamMinBlank=75\nParamMinBlank=80\n"
+            );
+            fs::write(&path, &input).unwrap();
+            let imported = read(&path).unwrap();
+            assert_eq!(
+                imported.preset.timing,
+                Settings {
+                    cue_gap_ms: gap,
+                    scene_before_ms: margin,
+                    scene_after_ms: margin,
+                    ..Settings::default()
+                }
+            );
+            assert_eq!(
+                imported.legacy,
+                Some(LegacyTiming {
+                    mapped: 3,
+                    ignored: 5
+                })
+            );
+            assert_eq!(fs::read_to_string(&path).unwrap(), input);
+        }
+
+        fs::write(&path, "[misc]\nEnableMouseSnapping=TRUE").unwrap();
+        assert_eq!(
+            read(&path).unwrap().preset.timing,
+            Settings {
+                enabled: true,
+                ..Settings::default()
+            }
+        );
+        for (bytes, expected) in [
+            (
+                b"[Misc]\nEnableMouseSnapping=1\n[MISC]\nenablemousesnapping=1".as_slice(),
+                PresetFailure::Duplicate {
+                    field: "enablemousesnapping".into(),
+                },
+            ),
+            (
+                b"[Misc]\nSpaceKeyBlankBetweenSubtitles=10001",
+                PresetFailure::TimingRange,
+            ),
+            (
+                b"[Misc]\nEnableMouseSnapping=0\n;\xe9",
+                PresetFailure::Encoding,
+            ),
+            (b"\xff\xfe[\0M\0", PresetFailure::Encoding),
+        ] {
+            fs::write(&path, bytes).unwrap();
+            assert_eq!(read(&path).err(), Some(expected));
+            assert_eq!(fs::read(&path).unwrap(), bytes);
+        }
+    }
+
+    #[test]
     fn unknown_version_fields_and_oversized_files_are_rejected() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("bad.vsfpreset");

@@ -302,3 +302,56 @@ fn legacy_checks_and_statistics_accept_a_deterministic_override_without_changing
         assert_eq!(fs::read(&path).unwrap(), bytes);
     }
 }
+
+#[test]
+fn archived_sw2_and_custom_line_limits_differ_on_the_same_captions() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("limits.srt");
+    let source = include_bytes!("../../../tests/fixtures/subtitles/preset-boundaries.srt");
+    fs::write(&path, source).unwrap();
+    // Isolate only the two line limits. This does not emulate VSS script execution.
+    let mut profile = Profile::builtin("sw2-uk-fr-subset")
+        .unwrap()
+        .custom("line-comparison".into(), "Line comparison".into());
+    profile.rules.lines.single_line_preferred = 37;
+    profile.rules.lines.maximum_characters = 40;
+    let preset = dir.path().join("lines.vsfpreset");
+    quality::write_profile(&preset, &profile).unwrap();
+    let findings = |id: &str| {
+        let output = run(&[
+            "check",
+            "--subtitles",
+            path.to_str().unwrap(),
+            "--profile",
+            id,
+            "--json",
+        ]);
+        assert_eq!(
+            output.status.code(),
+            Some(3),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        report["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| serde_json::json!([f["cueIndex"], f["rule"], f["severity"]]))
+            .collect::<Vec<_>>()
+    };
+    // Gaps 119/120/121 ms and RS 35/34 straddle the same two thresholds.
+    let gap = serde_json::json!([0, "gap", "violation"]);
+    let speed = serde_json::json!([2, "rs_high", "violation"]);
+    assert_eq!(
+        findings("sw2-uk-fr-subset"),
+        [
+            serde_json::json!([0, "line_length", "advisory"]),
+            gap.clone(),
+            serde_json::json!([1, "line_length", "violation"]),
+            speed.clone()
+        ]
+    );
+    assert_eq!(findings(preset.to_str().unwrap()), [gap, speed]);
+    assert_eq!(fs::read(path).unwrap(), source);
+}

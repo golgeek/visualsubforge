@@ -195,3 +195,45 @@ test('Fit-to-file lookup reads logarithmically many landing entries at 100k cues
     );
   }
 });
+
+test('Imported gap and cut margins only attract edges when snapping is enabled', () => {
+  for (const [gap, margin] of [
+    [120, 80],
+    [30, 0],
+    [120, 130],
+  ] as const) {
+    const policy = {
+      ...defaultTiming,
+      cueGapMs: gap,
+      sceneBeforeMs: margin,
+      sceneAfterMs: margin,
+    };
+    const previous = cue(1, 0, 2500);
+    const off = buildSnapIndex([previous], [4], policy, null);
+    const on = buildSnapIndex(
+      [previous],
+      [4],
+      { ...policy, enabled: true },
+      null,
+    );
+    for (const landing of [2500 + gap, 4000 + margin]) {
+      const start = landing - 1;
+      assert.equal(
+        snapBoundary(off, start, 'start', 5000, 1, 6000).milliseconds,
+        start,
+      );
+      assert.equal(
+        snapBoundary(on, start, 'start', 5000, 1, 6000).milliseconds,
+        landing,
+      );
+      assert.equal(
+        snapBoundary(on, landing - 2, 'start', 5000, 1, 6000).target,
+        null,
+      );
+    }
+    assert.equal(
+      snapBoundary(on, 4001 - margin, 'end', 3000, 1, 6000).milliseconds,
+      4000 - margin,
+    );
+  }
+});
