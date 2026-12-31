@@ -557,6 +557,8 @@ export async function translationPerformance({
           at = performance.now();
         await b.menu('openProject');
         await b.wait(async () => {
+          // Status copies every cue. Skip busy polls and recheck after IPC.
+          if (!b.ready()) return false;
           const d = await b.state();
           return (
             d.path === target &&
@@ -734,6 +736,8 @@ export async function translationPerformance({
         const at = performance.now();
         recover.click();
         await b.wait(async () => {
+          // Status copies every cue. Skip busy polls and recheck after IPC.
+          if (!b.ready()) return false;
           const d = await b.state();
           return (
             d.requiresSaveAs &&
