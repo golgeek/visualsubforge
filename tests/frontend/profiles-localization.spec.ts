@@ -146,16 +146,18 @@ for (const language of layoutLocales) {
             publisher: 'Local customization',
             limitations: pack.limitations,
           });
-        await field(t('customName')).fill('');
-        await expect(feedback).toContainText(t('required'));
-        await button(settings('language')).click();
-        await expect(manage).toHaveAccessibleDescription(
-          t('profile') + ' · ' + t('unnamed'),
-        );
-        await manage.press('Enter');
-        await expect(select).toBeFocused();
-        await expect(name).toHaveValue('');
-        await expect(feedback).toContainText(t('required'));
+        for (const blank of ['', '   ', '\u2003']) {
+          await name.fill(blank);
+          if (!blank) await expect(feedback).toContainText(t('required'));
+          await button(settings('language')).click();
+          await expect(manage).toHaveAccessibleDescription(
+            t('profile') + ' · ' + t('unnamed'),
+          );
+          await manage.press('Enter');
+          await expect(select).toBeFocused();
+          await expect(name).toHaveValue(blank);
+          if (!blank) await expect(feedback).toContainText(t('required'));
+        }
         await field(t('customName')).fill('Été <東京>');
         await expect(feedback).toHaveText(settings('saved'));
         await capture('name', field(t('customName')).locator('..'));
