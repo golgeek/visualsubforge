@@ -53,5 +53,8 @@
     "vite": "8.4.6",
     "webdriverio": "10.2.0"
   },
-  "license": "GPL-3.0-or-later"
+  "license": "GPL-3.0-or-later",
+  "overrides": {
+    "parse5@7": "8.1.1"
+  }
 }
