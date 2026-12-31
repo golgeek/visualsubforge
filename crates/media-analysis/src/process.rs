@@ -296,7 +296,9 @@ mod tests {
 
     #[test]
     fn early_reader_success_still_waits_for_child_exit() {
-        let result = run(
+        // Keep draining libtest's stdout banner. Closing that pipe before the
+        // child reaches the test would let the harness exit on a broken pipe.
+        let result = run_stderr(
             child_command("sleep"),
             &Cancellation::default(),
             Duration::from_millis(100),
