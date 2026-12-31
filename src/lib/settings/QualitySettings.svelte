@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { interfaceText } from '../i18n/interface.svelte';
   import {
     profileName,
@@ -19,6 +20,7 @@
     builtins,
     disabled,
     onchange,
+    onmanage,
     onimport,
     onexport,
   }: {
@@ -27,6 +29,7 @@
     builtins: QualityProfile[];
     disabled: boolean;
     onchange: (profile: QualityProfile) => void;
+    onmanage: () => void;
     onimport: () => void;
     onexport: () => void;
   } = $props();
@@ -54,8 +57,20 @@
     change(draft);
     onchange(draft);
   }
-  function customize() {
-    if (!disabled && builtin) onchange(customizeProfile(value));
+  let selector: HTMLSelectElement;
+  let dictionary: HTMLSelectElement;
+  async function manage() {
+    onmanage();
+    await tick();
+    selector.focus();
+  }
+  async function customize() {
+    if (disabled || !builtin) return;
+    onchange(customizeProfile(value));
+    if (page === 'language') {
+      await tick();
+      dictionary.focus();
+    }
   }
 </script>
 
@@ -63,11 +78,12 @@
   <h3 id="quality-settings-title">
     {page === 'advanced' ? t('counting') : text.t(`settings:${page}`)}
   </h3>
-  <div hidden={page === 'advanced'}>
+  <div hidden={page !== 'quality'}>
     <fieldset {disabled}>
       <label>
         {t('profile')}
         <select
+          bind:this={selector}
           aria-label={text.t('settings:quality')}
           title={name}
           value={value.id}
@@ -121,6 +137,17 @@
       <p>{profileSource(value, text)}</p>
     </details>
   </div>
+  {#if page === 'language'}
+    <p id="language-profile">{t('profile')} · <strong>{name}</strong></p>
+    <button
+      type="button"
+      {disabled}
+      aria-describedby="language-profile"
+      onclick={manage}
+    >
+      {t('manage')}
+    </button>
+  {/if}
   <div hidden={page !== 'advanced'}>
     <p>
       {t('countHelp')}
@@ -140,6 +167,7 @@
       <label class="wide">
         {t('dictionary')}
         <select
+          bind:this={dictionary}
           aria-label={t('dictionary')}
           value={language.dictionary}
           onchange={(e) =>

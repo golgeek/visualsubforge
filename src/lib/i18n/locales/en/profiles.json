@@ -1,5 +1,6 @@
 {
   "profile": "Profile",
+  "manage": "Manage quality profile",
   "defaultName": "VSF authoring defaults",
   "defaultShort": "VSF default",
   "customTitle": "{{name}} (custom)",

@@ -33,6 +33,7 @@ function settings(recoverSave?: string): QualitySettingsData {
 }
 let failure: 'none' | 'before' | 'after' = 'none';
 let importFailure = false;
+let imported: QualityProfile = sw3;
 let path: string | null = '/profile.vsfpreset';
 let exported: QualityProfile | null = null;
 let saves = 0;
@@ -84,7 +85,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return path;
         case 'quality_profile_open':
           if (importFailure) throw new Error('Invalid quality profile');
-          return structuredClone(sw3);
+          return structuredClone(imported);
         case 'quality_profile_save':
           exported = structuredClone(args.profile!);
           return;
@@ -464,6 +465,29 @@ async function run() {
     JSON.stringify(input) === JSON.stringify(initial),
     'Nested settings operations preserve the original preference projection',
   );
+  await page('Manage quality profile');
+  const custom = structuredClone(current.quality);
+  exported = null;
+  button('Export quality profile').click();
+  await until(() => exported !== null);
+  check(
+    JSON.stringify(exported) === JSON.stringify(custom) &&
+      !JSON.stringify(exported).includes('Élodiex'),
+    'Profile export includes language rules and excludes personal words',
+  );
+  imported = exported!;
+  choose('vsf-default');
+  await until(() => current.quality.id === 'vsf-default');
+  button('Import quality profile').click();
+  await until(() => current.quality.id === custom.id);
+  await page('Spelling and language');
+  check(
+    JSON.stringify(current.quality) === JSON.stringify(custom) &&
+      dictionary.value === 'fr' &&
+      field('Check spelling').checked &&
+      personal.value === 'Élodiex\nFanword',
+    'Import restores the custom language rules and keeps personal words',
+  );
   await page('Shortcuts');
   const preset = host.querySelector<HTMLSelectElement>(
     '[aria-label="Shortcut preset"]',
@@ -631,8 +655,39 @@ async function run() {
       host.querySelector('h2')?.textContent?.trim() ===
       'Rules for this project',
   );
-  button('Customize a copy').click();
-  await tick();
+  const builtin = structuredClone(replacement);
+  await page('Spelling and language');
+  await page('Customize a copy');
+  const projectDictionary = host.querySelector<HTMLSelectElement>(
+    '[aria-label="Language dictionary"]',
+  )!;
+  const nextLanguage = projectDictionary.value === 'fr' ? 'en-US' : 'fr';
+  projectDictionary.value = nextLanguage;
+  projectDictionary.dispatchEvent(new Event('change', { bubbles: true }));
+  await page('Manage quality profile');
+  check(
+    document.activeElement ===
+      host.querySelector('select[aria-label="Quality profile"]') &&
+      selected().startsWith('custom-') &&
+      project.profile.id === replacement.id &&
+      JSON.stringify(current) === JSON.stringify(baseline),
+    'Manage focuses the selector and retains the unapplied project draft',
+  );
+  button('Apply project rules').click();
+  await until(() => project?.profile.id.startsWith('custom-') === true);
+  check(
+    project.profile.languageTools?.dictionary === nextLanguage &&
+      JSON.stringify(project.profile.rules) === JSON.stringify(builtin.rules) &&
+      JSON.stringify(project.profile.timing) ===
+        JSON.stringify(builtin.timing) &&
+      JSON.stringify(replacement) === JSON.stringify(builtin) &&
+      JSON.stringify(current) === JSON.stringify(baseline),
+    'A dictionary-only project change preserves limits, timing, built-ins and defaults',
+  );
+  await open();
+  await page('Quality profile');
+  button('Edit project rules').click();
+  await until(() => selected() === project?.profile.id);
   set('Custom profile name', '', 'input');
   await page('Timing and snapping');
   const oldEpoch = epoch;

@@ -7,6 +7,16 @@ read-only; Quality, Language and Advanced offer **Customize a copy**. Custom
 profiles remain editable after reopening Settings and retain their identity.
 Plugins are available from Review → Subtitle Plugins.
 
+Choose, import or export a profile and review its coverage in **Quality profile**.
+To change just the dictionary, open **Spelling and language**. Check the profile
+name and choose **Customize a copy** if the profile is built in. Changing the
+dictionary preserves timing, speed and line limits. Personal words stay in your
+own settings and are excluded from profile exports.
+
+**Manage quality profile** clears the sidebar search and focuses the profile
+selector. It keeps pending edits in the current scope, including when you
+[edit project rules](subtitle-quality.md#profiles-and-coverage).
+
 From VSF 0.4.0, **Advanced → Text counting** offers **Visible text**
 for styled scripts. Keep **Source (VSS)** for historical results. The
 [episode tools](episode-release.md) use local keys while their controls have

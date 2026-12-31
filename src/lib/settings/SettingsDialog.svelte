@@ -484,6 +484,10 @@
             builtins={session.builtins}
             {disabled}
             onchange={profile}
+            onmanage={() => {
+              query = '';
+              page = 'quality';
+            }}
             onimport={() => void transfer('quality', true)}
             onexport={() => void transfer('quality', false)}
           />

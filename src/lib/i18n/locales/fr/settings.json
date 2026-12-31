@@ -15,7 +15,7 @@
   "timing": "Calage et aimantation",
   "timingTerms": "intervalle avant après plan scène marge distance importer exporter préréglage magnétique synchronisation",
   "quality": "Profil de qualité",
-  "qualityTerms": "durée minimum maximum cps rs vitesse lignes caractères vide chevauchement règles importer exporter",
+  "qualityTerms": "durée minimum maximum cps rs vitesse lignes caractères vide chevauchement règles importer exporter couverture",
   "language": "Orthographe et langue",
   "languageTerms": "dictionnaire personnel mots typographie majuscules dialogue français anglais licence",
   "video": "Vidéo et changements de plan",

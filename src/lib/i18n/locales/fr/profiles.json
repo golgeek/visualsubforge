@@ -1,5 +1,6 @@
 {
   "profile": "Profil",
+  "manage": "Gérer le profil de qualité",
   "defaultName": "Réglages par défaut de VSF",
   "defaultShort": "Défaut VSF",
   "customTitle": "{{name}} (personnalisé)",

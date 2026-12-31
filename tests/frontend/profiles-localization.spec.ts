@@ -87,7 +87,28 @@ for (const language of layoutLocales) {
         expect(
           JSON.parse((await host.getAttribute('data-export'))!).profile,
         ).toEqual(pack);
-        await button(t('customize')).click();
+        const search = dialog.getByRole('searchbox');
+        await search.fill('dictionary');
+        const manage = button(t('manage'));
+        await expect(manage).toHaveAccessibleDescription(
+          t('profile') + ' · ' + t('subset', { code: 'SW4 US FR' }),
+        );
+        await expect(select).toBeHidden();
+        await expect(button(t('import'))).toBeHidden();
+        await expect(button(t('export'))).toBeHidden();
+        await expect(dialog.locator('.coverage')).toBeHidden();
+        await expect(about).toBeHidden();
+        await capture('language-profile', manage);
+        const dictionary = field(t('dictionary'));
+        await expect(dictionary).toBeDisabled();
+        await expect(dictionary).toHaveValue('fr');
+        await button(t('customize')).press('Enter');
+        await expect(dictionary).toBeFocused();
+        await expect(dictionary).toBeEnabled();
+        await manage.press('Enter');
+        await expect(search).toHaveValue('');
+        await expect(select).toBeFocused();
+        await expect(select).toBeInViewport();
         await expect(field(t('customName'))).toBeEnabled();
         await expect(host).toHaveAttribute('data-profile', /^custom-/);
         const generated = t('customTitle', {
@@ -145,7 +166,9 @@ for (const language of layoutLocales) {
         await capture('lines', field(t('lines')).locator('..'));
         await capture('gaps', field(t('gaps')).locator('..'));
         await button(settings('language')).click();
-        const dictionary = field(t('dictionary'));
+        await expect(manage).toHaveAccessibleDescription(
+          t('profile') + ' · Été <東京>',
+        );
         await expect(dictionary).toHaveValue('fr');
         await capture('dictionary', dictionary.locator('..'));
         await dictionary.selectOption('en-US');
