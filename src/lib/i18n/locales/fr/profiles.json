@@ -1,5 +1,6 @@
 {
   "profile": "Profil",
+  "manage": "Gérer le profil de qualité",
   "defaultName": "Réglages par défaut de VSF",
   "defaultShort": "Défaut VSF",
   "customTitle": "{{name}} (personnalisé)",
@@ -31,6 +32,7 @@
   "capitalization": "Vérifier les majuscules en début de phrase dans les cas clairs",
   "dialogueMarkers": "Vérifier les marques de dialogue existantes",
   "customName": "Nom du profil personnalisé",
+  "unnamed": "Sans nom",
   "required": "Saisissez un nom de profil.",
   "duration": "Vérifier la durée",
   "minimumMs": "Durée minimale (ms)",

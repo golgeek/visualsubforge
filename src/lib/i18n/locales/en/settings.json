@@ -15,7 +15,7 @@
   "timing": "Timing and snapping",
   "timingTerms": "gap before after cut scene buffer snap distance import export preset magnetic",
   "quality": "Quality profile",
-  "qualityTerms": "duration minimum maximum cps rs speed lines characters empty overlaps rules import export",
+  "qualityTerms": "duration minimum maximum cps rs speed lines characters empty overlaps rules import export coverage",
   "language": "Spelling and language",
   "languageTerms": "dictionary personal words typography capitalization dialogue french english license",
   "video": "Video and scene changes",

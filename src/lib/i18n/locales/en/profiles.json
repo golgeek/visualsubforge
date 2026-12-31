@@ -1,5 +1,6 @@
 {
   "profile": "Profile",
+  "manage": "Manage quality profile",
   "defaultName": "VSF authoring defaults",
   "defaultShort": "VSF default",
   "customTitle": "{{name}} (custom)",
@@ -31,6 +32,7 @@
   "capitalization": "Check conservative sentence capitalization",
   "dialogueMarkers": "Check existing dialogue markers",
   "customName": "Custom profile name",
+  "unnamed": "Unnamed",
   "required": "Enter a profile name.",
   "duration": "Check duration",
   "minimumMs": "Minimum duration (ms)",
