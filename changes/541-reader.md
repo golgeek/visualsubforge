@@ -1,1 +1,1 @@
-Internal: Stop media tools promptly when the output reader rejects invalid or oversized results.
+Files: VSF stops extracting a subtitle track promptly when the output exceeds 16 MiB.
