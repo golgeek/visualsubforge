@@ -10,14 +10,20 @@ use std::{
 use subtitle_core::{Edit, Editor, Milliseconds};
 use vsf_application::{
     subtitle_file,
-    translation::{Offset, PageRequest, Reference},
+    translation::{Offset, PageRequest, Reference, TargetIndex},
 };
 
 fn page(offset: usize) -> PageRequest {
     PageRequest { offset, limit: 200 }
 }
 
-fn exercise(original: &[u8], extension: &str, dense: bool) -> Result<(), String> {
+struct Timings {
+    forward: Duration,
+    reverse: Duration,
+    speakers: Duration,
+}
+
+fn exercise(original: &[u8], extension: &str, dense: bool) -> Result<Timings, String> {
     let reference = Reference::parse(original.to_vec(), Some(extension), || Ok(()))?;
     assert_eq!(reference.cues().len(), 10_000);
     assert_eq!(reference.original_bytes(), original);
@@ -34,6 +40,7 @@ fn exercise(original: &[u8], extension: &str, dense: bool) -> Result<(), String>
             assert!(!reference.reading(row.source_index)?.text.is_empty());
         }
     }
+    let start = Instant::now();
     if dense {
         // All 10k cues overlap; check all 50 pages, rather than hiding truncated
         // results behind a short page or running 100m redundant identical pairs.
@@ -87,7 +94,35 @@ fn exercise(original: &[u8], extension: &str, dense: bool) -> Result<(), String>
             );
         }
     }
+    let forward = start.elapsed();
     let target = reference.copy_target();
+    let start = Instant::now();
+    {
+        let index = TargetIndex::new(&target.document, || Ok(()))?;
+        for offset in (0..10_000).step_by(200) {
+            let rows = reference.browse(Offset::default(), page(offset), || Ok(()))?;
+            for row in rows.rows {
+                // One full page per offset for identical dense intervals.
+                if dense && row.source_index != offset {
+                    continue;
+                }
+                let start = if dense { offset } else { 0 };
+                let matches = index.matches(&row, page(start), || Ok(()))?;
+                assert_eq!(matches.total, if dense { 10_000 } else { 1 });
+                assert_eq!(matches.rows.len(), if dense { 200 } else { 1 });
+                for (i, link) in matches.rows.iter().enumerate() {
+                    assert_eq!(link.target_index, row.source_index + i);
+                    assert_eq!(link.overlap_ms, row.cue.end().get() - row.cue.start().get());
+                }
+            }
+        }
+    }
+    let reverse = start.elapsed();
+    let start = Instant::now();
+    for index in 0..reference.cues().len() {
+        std::hint::black_box(reference.speakers(index)?);
+    }
+    let speakers = start.elapsed();
     let mut editor = Editor::with_properties(target.document, target.source);
     let last = editor.document().cues().last().ok_or("missing last cue")?;
     let edit = Edit::Text {
@@ -114,7 +149,35 @@ fn exercise(original: &[u8], extension: &str, dense: bool) -> Result<(), String>
         editor.document().cues()[9999].text(),
         reference.cues()[9999].text()
     );
-    Ok(())
+    Ok(Timings {
+        forward,
+        reverse,
+        speakers,
+    })
+}
+
+const RUNS: usize = 20;
+
+fn report(kind: &str, original: &[u8], samples: &[(Duration, Timings)]) -> serde_json::Value {
+    assert_eq!(samples.len(), RUNS);
+    let sorted_ms = |field: fn(&(Duration, Timings)) -> Duration| {
+        let mut times: Vec<_> = samples
+            .iter()
+            .map(|sample| field(sample).as_secs_f64() * 1000.)
+            .collect();
+        times.sort_by(f64::total_cmp);
+        times
+    };
+    let total = sorted_ms(|s| s.0);
+    let p95 = (RUNS * 95).div_ceil(100) - 1;
+    serde_json::json!({
+        "workload": kind, "cues": 10_000, "bytes": original.len(),
+        "sha256": format!("{:x}", Sha256::digest(original)),
+        "runs": RUNS, "p95_ms": total[p95], "maximum_ms": total[RUNS - 1],
+        "forward_p95_ms": sorted_ms(|s| s.1.forward)[p95],
+        "reverse_p95_ms": sorted_ms(|s| s.1.reverse)[p95],
+        "speakers_p95_ms": sorted_ms(|s| s.1.speakers)[p95],
+    })
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -170,20 +233,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for (kind, extension, original) in fixtures {
         println!("phase {kind}");
         io::stdout().flush()?;
-        let mut times = vec![];
-        for run in 0..21 {
+        let mut samples = Vec::with_capacity(RUNS);
+        for run in 0..=RUNS {
             let start = Instant::now();
-            exercise(&original, extension, kind == "dense")?;
+            let timings = exercise(&original, extension, kind == "dense")?;
             if run > 0 {
-                times.push(start.elapsed().as_secs_f64() * 1000.);
+                samples.push((start.elapsed(), timings));
             }
         }
-        times.sort_by(f64::total_cmp);
-        workloads.push(serde_json::json!({
-            "workload": kind, "cues": 10_000, "bytes": original.len(),
-            "sha256": format!("{:x}", Sha256::digest(&original)),
-            "runs": 20, "p95_ms": times[18], "maximum_ms": times[19],
-        }));
+        workloads.push(report(kind, &original, &samples));
     }
     let passed = workloads
         .iter()
@@ -192,11 +250,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "{}",
         serde_json::json!({
             "cpu_budget_ms": 500, "workloads": workloads, "passed": passed,
-            "scope": "Application reference preparation, all-cue reading/matching or dense paging/cancel, independent target edit/reopen/Undo/Redo; excludes desktop and project/recovery IO"
+            "scope": "Application reference preparation, all-cue reading, speaker evidence, bidirectional matching or dense paging/cancel, independent target edit/reopen/Undo/Redo; excludes desktop and project/recovery IO"
         })
     );
     if !passed {
         return Err("Translation foundation exceeded the declared CPU budget".into());
     }
     Ok(())
+}
+
+#[test]
+fn phase_percentiles_are_independent_of_the_total_budget() {
+    let samples: Vec<_> = (1..=20)
+        .map(|i| {
+            (
+                Duration::from_secs(i + 100),
+                Timings {
+                    forward: Duration::from_secs(21 - i),
+                    reverse: Duration::from_secs(i + 1),
+                    speakers: Duration::from_secs(1),
+                },
+            )
+        })
+        .collect();
+    let row = report("test", &[], &samples);
+    assert_eq!(row["forward_p95_ms"], 19_000.);
+    assert_eq!(row["reverse_p95_ms"], 20_000.);
+    assert_eq!(row["speakers_p95_ms"], 1_000.);
+    assert_eq!(row["p95_ms"], 119_000.);
+    assert_eq!(row["maximum_ms"], 120_000.);
 }

@@ -465,3 +465,236 @@ fn legacy_reference_keeps_exact_bytes_and_explicit_reading_in_reviews() {
     );
     assert!(Reference::parse(original, Some("vtt"), || Ok(())).is_err());
 }
+
+#[test]
+fn reverse_links_match_forward_evidence_in_both_clocks() {
+    let source = reference(&[(500, 1500), (1500, 2500), (7500, 8000)]);
+    let target = reference(&[
+        (2000, 3000),
+        (0, 1000),
+        (1000, 2000),
+        (0, 3000),
+        (1000, 2000),
+    ])
+    .copy_target();
+    let index = TargetIndex::new(&target.document, || Ok(())).unwrap();
+    for shift in [-1500, -1000, -500, 500, 1500] {
+        let offset = Offset::new(shift).unwrap();
+        for row in source.browse(offset, page(0, 200), || Ok(())).unwrap().rows {
+            let reverse = index.matches(&row, page(0, 200), || Ok(())).unwrap();
+            let mut expected = Vec::new();
+            for (position, cue) in target.document.cues().iter().enumerate() {
+                let forward = source
+                    .matches(cue.start(), cue.end(), offset, page(0, 200), || Ok(()))
+                    .unwrap();
+                for link in forward
+                    .rows
+                    .iter()
+                    .filter(|link| link.source_index == row.source_index)
+                {
+                    expected.push((cue.start(), position, cue.id(), link.overlap_ms.unwrap()));
+                }
+            }
+            expected.sort_by_key(|&(start, position, _, _)| (start, position));
+            assert_eq!(reverse.total, expected.len());
+            assert_eq!(
+                reverse
+                    .rows
+                    .iter()
+                    .map(|link| (
+                        link.cue.start(),
+                        link.target_index,
+                        link.cue.id(),
+                        link.overlap_ms
+                    ))
+                    .collect::<Vec<_>>(),
+                expected
+            );
+        }
+    }
+}
+
+#[test]
+fn dense_reverse_lookup_pages_and_cancels_without_retaining_pairs() {
+    let source = reference(&[(0, 1000)]);
+    let rows = source
+        .browse(Offset::default(), page(0, 1), || Ok(()))
+        .unwrap();
+    let row = &rows.rows[0];
+    let target = reference(&[(100, 900); 10_000]).copy_target();
+    let index = TargetIndex::new(&target.document, || Ok(())).unwrap();
+    let mut remaining = 3;
+    let cancel = || {
+        remaining -= 1;
+        if remaining == 0 {
+            Err("stop".into())
+        } else {
+            Ok(())
+        }
+    };
+    assert_eq!(
+        index.matches(row, page(0, 200), cancel).unwrap_err(),
+        "stop"
+    );
+    assert!(index.matches(row, page(0, 201), || Ok(())).is_err());
+    let last = index.matches(row, page(9999, 200), || Ok(())).unwrap();
+    assert_eq!(last.total, 10_000);
+    assert_eq!(last.rows.len(), 1);
+    assert_eq!(last.rows[0].target_index, 9999);
+    assert_eq!(last.rows[0].overlap_ms, 800);
+}
+
+#[test]
+fn mixed_format_speakers_are_explicit_and_never_resolve_ties() {
+    use SpeakerOrigin::*;
+    let ass = "[Script Info]\nScriptType: v4.00+\n[Events]\nFormat: Layer, Start, End, Style, Name, Actor, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:02.00,Default,Zoé,Pat,0,0,0,,Oui\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,Lou,0,0,0,,Oui\n";
+    let vtt = "WEBVTT\n\n00:00:00.500 --> 00:00:01.500\n<v.left Zoé>Yes</v> <v Lou>Yes</v>\n\n00:00:02.000 --> 00:00:03.000\n<v Pat>Right\n";
+    let source = Reference::parse(ass.as_bytes().to_vec(), Some("ass"), || Ok(())).unwrap();
+    let target = Reference::parse(vtt.as_bytes().to_vec(), Some("vtt"), || Ok(())).unwrap();
+    let links = source
+        .matches(
+            ms(500),
+            ms(1500),
+            Offset::new(-500).unwrap(),
+            page(0, 2),
+            || Ok(()),
+        )
+        .unwrap();
+    assert_eq!(indices(&links), [0, 1]);
+    assert_eq!(
+        source.speakers(links.rows[0].source_index).unwrap(),
+        SpeakerEvidence::Present(vec![
+            Speaker {
+                origin: Name,
+                value: "Zoé"
+            },
+            Speaker {
+                origin: Actor,
+                value: "Pat"
+            }
+        ])
+    );
+    assert_eq!(
+        source.speakers(links.rows[1].source_index).unwrap(),
+        SpeakerEvidence::Present(vec![Speaker {
+            origin: Actor,
+            value: "Lou"
+        }])
+    );
+    let snapshot = target.copy_target();
+    assert_eq!(
+        speakers(&snapshot, 0).unwrap(),
+        SpeakerEvidence::Present(vec![
+            Speaker {
+                origin: Voice,
+                value: "Zoé"
+            },
+            Speaker {
+                origin: Voice,
+                value: "Lou"
+            }
+        ])
+    );
+    assert_eq!(
+        speakers(&snapshot, 1).unwrap(),
+        SpeakerEvidence::Present(vec![Speaker {
+            origin: Voice,
+            value: "Pat"
+        }])
+    );
+    assert_eq!(target.reading(0).unwrap().text, "Yes Yes");
+    assert_eq!(source.original_bytes(), ass.as_bytes());
+    assert_eq!(target.original_bytes(), vtt.as_bytes());
+}
+
+#[test]
+fn speaker_fields_distinguish_blank_missing_and_unsupported() {
+    use SpeakerEvidence::*;
+    let ass = "[Script Info]\nScriptType: v4.00+\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Oui\n";
+    let parse =
+        |text: &str| Reference::parse(text.as_bytes().to_vec(), Some("ass"), || Ok(())).unwrap();
+    let blank = parse(ass);
+    assert_eq!(blank.speakers(0).unwrap(), Absent);
+    let no_column = parse(&ass.replace(" Name,", "").replace("Default,,", "Default,"));
+    assert_eq!(no_column.speakers(0).unwrap(), Unavailable);
+
+    let cue = |text: String| Cue::new(subtitle_core::CueId(9), ms(0), ms(1000), text).unwrap();
+    let mut target = blank.copy_target();
+    target.document = subtitle_core::Document::new(vec![cue("Hello".into())]).unwrap();
+    assert_eq!(speakers(&target, 0).unwrap(), Unavailable);
+    assert!(speakers(&target, 1).is_err());
+    let srt = Reference::parse(
+        b"1\n00:00:00,000 --> 00:00:01,000\nPAT: <v Lou>Hello\n".to_vec(),
+        Some("srt"),
+        || Ok(()),
+    )
+    .unwrap();
+    assert_eq!(srt.speakers(0).unwrap(), Unavailable);
+
+    let ssa = "[Script Info]\nScriptType: v4.00\n[Events]\nFormat: Marked, Start, End, Style, Name, Actor, MarginL, MarginR, MarginV, Effect, Text\nDialogue: Marked=0,0:00:01.00,0:00:02.00,Default,\tMo , Mo,0,0,0,,Hello\n";
+    let source = Reference::parse(ssa.as_bytes().to_vec(), Some("ssa"), || Ok(())).unwrap();
+    assert_eq!(source.format(), Format::Ssa);
+    assert_eq!(
+        source.speakers(0).unwrap(),
+        Present(vec![
+            Speaker {
+                origin: SpeakerOrigin::Name,
+                value: "Mo "
+            },
+            Speaker {
+                origin: SpeakerOrigin::Actor,
+                value: "Mo"
+            }
+        ])
+    );
+}
+
+#[test]
+fn voice_evidence_ignores_text_ambiguity_but_never_returns_partial_tags() {
+    use SpeakerEvidence::*;
+    let vtt = |text: &str| {
+        Reference::parse(
+            format!("WEBVTT\n\n00:00:00.000 --> 00:00:01.000\n{text}\n").into_bytes(),
+            Some("vtt"),
+            || Ok(()),
+        )
+        .unwrap()
+    };
+    let escaped = vtt("<v Jo &amp; Pat>a &lt; b</v>");
+    assert_eq!(
+        escaped.speakers(0).unwrap(),
+        Present(vec![Speaker {
+            origin: SpeakerOrigin::Voice,
+            value: "Jo &amp; Pat"
+        }])
+    );
+    assert_eq!(escaped.reading(0).unwrap().text, "a < b");
+    let bare = vtt("Fish & chips");
+    assert_eq!(bare.speakers(0).unwrap(), Absent);
+    assert!(bare.reading(0).unwrap().warning.is_some());
+    for text in [
+        "<v Bob>R&D budget</v>",
+        "<v Bob>Q & A",
+        "&unknown; <v Bob>Hi</v>",
+    ] {
+        let r = vtt(text);
+        assert!(r.reading(0).unwrap().warning.is_some());
+        assert_eq!(
+            r.speakers(0).unwrap(),
+            Present(vec![Speaker {
+                origin: SpeakerOrigin::Voice,
+                value: "Bob"
+            }])
+        );
+    }
+    for text in [
+        "PAT: <v Lou>Hello",
+        "<v Lou>Hi</v><v>Bad",
+        "<v Bob>R&D</i>",
+        "<bad>&",
+        "a < b",
+    ] {
+        assert!(vtt(text).speakers(0).is_err(), "{text}");
+    }
+    assert!(vtt(&"x".repeat(MAX_READING_BYTES + 1)).speakers(0).is_err());
+}

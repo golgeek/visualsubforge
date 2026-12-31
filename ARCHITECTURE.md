@@ -1713,6 +1713,19 @@ blocks without executable script. The optional inert JSON block still permits im
 Callers supply their UTC offset. The report and desktop derive reading-speed bands through the same comparison snapshot method. It calls the quality metric on the raw cue duration. The report counts each original and revised cue separately, including unrated cues.
 See [comparison policy and limits](docs/version-comparison.md).
 
+Translation Reference uses the same interval index in either direction.
+The panel asks Rust for matches against accepted target times. `Reference`
+subtracts the signed offset from that query. For reverse lookup,
+`translation::TargetIndex` borrows a target document and takes the already
+mapped interval of a browsed or matched reference row. Both return bounded
+pages in chronological order with document order breaking ties. Neither
+stores a matrix of pairs or confirms an alignment. The desktop owner remains
+responsible for checking generation, revision and translation epoch before
+using a result. The application reads speaker evidence on demand by position
+and takes the format from the same reference or target snapshot. It distinguishes
+unavailable fields from empty evidence and keeps markup errors local to the cue.
+Speaker metadata never decides timing matches.
+
 The loaded document now has a separate `review` context alongside translation.
 It reuses immutable Reference and path/provenance validation through a distinct
 translation-context value, with its own options and epoch. One comparison worker
