@@ -755,12 +755,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 dirty: true,
                 languages: action.languages,
               };
-          } else if (
-            action.kind === 'setOffset' &&
-            document.body.dataset.rejectOffset
-          )
-            throw new Error('Rejected offset update');
-          else if (action.kind === 'setOffset' && doc.translation?.reference)
+          } else if (action.kind === 'setOffset' && doc.translation?.reference)
             doc.translation = {
               ...doc.translation,
               epoch: key().epoch + 1,

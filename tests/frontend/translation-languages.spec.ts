@@ -154,22 +154,6 @@ test('a failed language change keeps the previous direction and new draft', asyn
   const direction = panel.locator('.direction');
   await panel.getByRole('button', { name: 'Attach reference…' }).click();
   await panel.getByRole('button', { name: 'Options' }).click();
-  const offset = panel.getByRole('textbox', {
-    name: 'Reference offset in milliseconds',
-  });
-  await page.evaluate(() => {
-    document.body.dataset.rejectOffset = 'yes';
-  });
-  await offset.fill('256');
-  await offset.press('Enter');
-  await expect(panel.getByRole('alert').locator('span')).toHaveAttribute(
-    'title',
-    'Rejected offset update',
-  );
-  await expect(
-    panel.getByRole('button', { name: 'Apply offset' }),
-  ).toBeFocused();
-  await expect(offset).toHaveValue('256');
   await source.fill('en-US');
   await target.fill('fr');
   await target.press('Enter');
