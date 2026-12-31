@@ -32,6 +32,7 @@
   "capitalization": "Check conservative sentence capitalization",
   "dialogueMarkers": "Check existing dialogue markers",
   "customName": "Custom profile name",
+  "unnamed": "Unnamed",
   "required": "Enter a profile name.",
   "duration": "Check duration",
   "minimumMs": "Minimum duration (ms)",

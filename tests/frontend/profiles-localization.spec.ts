@@ -148,6 +148,14 @@ for (const language of layoutLocales) {
           });
         await field(t('customName')).fill('');
         await expect(feedback).toContainText(t('required'));
+        await button(settings('language')).click();
+        await expect(manage).toHaveAccessibleDescription(
+          t('profile') + ' · ' + t('unnamed'),
+        );
+        await manage.press('Enter');
+        await expect(select).toBeFocused();
+        await expect(name).toHaveValue('');
+        await expect(feedback).toContainText(t('required'));
         await field(t('customName')).fill('Été <東京>');
         await expect(feedback).toHaveText(settings('saved'));
         await capture('name', field(t('customName')).locator('..'));
@@ -171,7 +179,16 @@ for (const language of layoutLocales) {
         );
         await expect(dictionary).toHaveValue('fr');
         await capture('dictionary', dictionary.locator('..'));
+        await host.evaluate((el) => (el.dataset.holdSave = 'yes'));
         await dictionary.selectOption('en-US');
+        await expect(host).toHaveAttribute('data-waiting', 'yes');
+        await manage.press('Enter');
+        await expect(select).toBeFocused();
+        await expect(name).toHaveValue('Été <東京>');
+        await button(settings('language')).click();
+        await expect(dictionary).toHaveValue('en-US');
+        await expect(host).toHaveAttribute('data-dictionary', 'fr');
+        await host.dispatchEvent('release-save');
         await expect(host).toHaveAttribute('data-dictionary', 'en-US');
         await expect(page.locator('html')).toHaveAttribute(
           'lang',
@@ -259,6 +276,15 @@ for (const language of layoutLocales) {
           rules: { duration: { minimumMs: 900 } },
           limitations: pack.limitations,
         });
+        await select.selectOption(pack.id);
+        await button(t('customize')).press('Enter');
+        await expect(name).toBeFocused();
+        await expect(name).toBeInViewport();
+        await select.selectOption(pack.id);
+        await button(settings('advanced')).click();
+        await button(t('customize')).press('Enter');
+        await expect(counting).toBeFocused();
+        await expect(counting).toBeInViewport();
       }
     });
   }

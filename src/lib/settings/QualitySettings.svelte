@@ -58,7 +58,9 @@
     onchange(draft);
   }
   let selector: HTMLSelectElement;
+  let customName: HTMLInputElement;
   let dictionary: HTMLSelectElement;
+  let counting: HTMLSelectElement;
   async function manage() {
     onmanage();
     await tick();
@@ -67,10 +69,10 @@
   async function customize() {
     if (disabled || !builtin) return;
     onchange(customizeProfile(value));
-    if (page === 'language') {
-      await tick();
-      dictionary.focus();
-    }
+    await tick();
+    if (page === 'language') dictionary.focus();
+    else if (page === 'advanced') counting.focus();
+    else customName.focus();
   }
 </script>
 
@@ -138,7 +140,9 @@
     </details>
   </div>
   {#if page === 'language'}
-    <p id="language-profile">{t('profile')} · <strong>{name}</strong></p>
+    <p id="language-profile">
+      {t('profile')} · <strong>{name.trim() ? name : t('unnamed')}</strong>
+    </p>
     <button
       type="button"
       {disabled}
@@ -203,6 +207,7 @@
       <label class="wide">
         {t('customName')}
         <input
+          bind:this={customName}
           required
           maxlength="120"
           title={name}
@@ -362,6 +367,7 @@
       <label class="wide">
         {t('measure')}
         <select
+          bind:this={counting}
           aria-label={t('measure')}
           value={value.textAlgorithm}
           onchange={(e) =>
