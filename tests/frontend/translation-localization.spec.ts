@@ -127,12 +127,14 @@ for (const language of layoutLocales) {
           await page
             .getByLabel(ui.t('editor:cueStart'), { exact: true })
             .evaluate((el) => {
-              (el as HTMLInputElement).value = '00:00:01,111';
+              // Keep the draft pending even if capturing takes longer than auto-commit.
+              (el as HTMLInputElement).value = '00:00:';
               el.dispatchEvent(new Event('input', { bubbles: true }));
             });
           await expect(status).toHaveText(t('draft'));
         });
         await capture('draft' + key, status);
+        await expect(status).toHaveText(t('draft'));
         await panel
           .getByRole('combobox', { name: t('view') })
           .selectOption({ label: t('browse') });

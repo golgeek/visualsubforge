@@ -83,14 +83,14 @@ for (const language of layoutLocales) {
         exact: true,
       });
       await cueStart.evaluate((el) => {
-        (el as HTMLInputElement).value = '00:00:01,111';
+        (el as HTMLInputElement).value = '00:00:';
         el.dispatchEvent(new Event('input', { bubbles: true }));
       });
       await source.press('Enter');
       await expect(apply).toBeFocused();
       await expect(direction).toContainText('zh-Hant-TW');
       await expect(offset).toHaveValue('-255');
-      await expect(cueStart).toHaveValue('00:00:01,111');
+      await expect(cueStart).toHaveValue('00:00:');
       await expect(
         panel.getByText(t('offset', { value: '-1500' })),
       ).toBeVisible();
