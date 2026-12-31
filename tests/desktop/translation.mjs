@@ -133,6 +133,25 @@ export async function translationWorkflow({
       browser.$('[aria-label="Translation reference"]').isExisting(),
     );
   };
+  const direction = { source: 'zh-Hant-TW', target: 'fr-CA' };
+  const applyLanguages = async ({ source, target }) => {
+    await panel();
+    await click('Options');
+    await until('subtitle languages', () =>
+      browser.$('[aria-label="Source language"]').isExisting(),
+    );
+    await input('Source language', source);
+    await input('Target language', target);
+    await click('Apply languages');
+    await documentIs(
+      'accepted translation languages',
+      (d) =>
+        d.translation?.languages.source === source &&
+        d.translation.languages.target === target,
+    );
+    await ready();
+    await click('Options');
+  };
   const offset = async (value) => {
     await panel();
     if (
@@ -302,6 +321,7 @@ export async function translationWorkflow({
       const translatedText = `Translated ${firstText}`;
       await input('Subtitle text', translatedText);
       const beforeOffset = await status();
+      if (special) await applyLanguages(direction);
       await offset(-1500);
       assert.equal(await editorText(), translatedText);
       assert.deepEqual((await status()).cues, beforeOffset.cues);
@@ -352,7 +372,11 @@ export async function translationWorkflow({
       );
       await ready();
       const data = JSON.parse(await readFile(project, 'utf8'));
-      assert.equal(data.version, 2);
+      assert.equal(data.version, special ? 10 : 2);
+      assert.deepEqual(
+        data.translation.languages,
+        special ? direction : undefined,
+      );
       assert.equal(data.translation.reference.sha256, hash(original));
       assert.equal(data.translation.reference.offsetMs, -1500);
       assert.equal(
@@ -371,6 +395,8 @@ export async function translationWorkflow({
       await ready();
       assert.equal((await status()).cues[0].text, translatedText);
       assert.equal((await status()).translation.reference.offsetMs, -1500);
+      if (special)
+        assert.deepEqual((await status()).translation.languages, direction);
       const observed = await preview();
       await browse();
       await capture(`translation-${format}-restored`);
@@ -414,6 +440,11 @@ export async function translationWorkflow({
         );
         await ready();
         assert.equal((await status()).translation.dirty, true);
+        assert.deepEqual((await status()).translation.languages, {
+          ...direction,
+          source: null,
+        });
+        await applyLanguages(direction);
         await menu('saveProject');
         await documentIs(
           'reloaded identity persisted',
@@ -435,6 +466,7 @@ export async function translationWorkflow({
         );
         await ready();
         assert.equal((await status()).translation.dirty, true);
+        assert.deepEqual((await status()).translation.languages, direction);
         await menu('saveProject');
         await documentIs('relocation persisted', (d) => !d.translation.dirty);
         await ready();
@@ -482,6 +514,10 @@ export async function translationWorkflow({
               stored.revision === recovery.revision &&
               stored.accepted_srt ===
                 original.replace(firstText, recoveryText) &&
+              (!special ||
+                (stored.version === 11 &&
+                  stored.translation?.languages?.source === direction.source &&
+                  stored.translation.languages.target === direction.target)) &&
               stored.translation?.reference?.offset_ms === -3000 &&
               stored.translation.reference.text === capturedReference
             )
@@ -515,6 +551,7 @@ export async function translationWorkflow({
       assert.equal(restored.canUndo, false);
       assert.deepEqual(restored.cues, recovery.cues);
       assert.equal(restored.translation.reference.offsetMs, -3000);
+      if (special) assert.deepEqual(restored.translation.languages, direction);
       assert.equal(await absent(referencePath), true);
       await browse();
       assert.ok((await panelText()).includes('Reading text'));
@@ -598,6 +635,11 @@ export async function translationWorkflow({
       (d) => d.translation?.reference?.format === 'vtt',
     );
     await ready();
+    await applyLanguages({
+      source: direction.target,
+      target: direction.source,
+    });
+    await offset(125);
     assert.equal(await editorText(), 'Unapplied mixed-format translation');
     assert.deepEqual((await status()).cues, before.cues);
     assert.deepEqual((await status()).format, before.format);
@@ -619,6 +661,11 @@ export async function translationWorkflow({
       preservedDraftAndFormat: true,
       project: JSON.parse(await readFile(mixedProject, 'utf8')),
     };
+    assert.deepEqual(report.mixed.project.translation.languages, {
+      source: direction.target,
+      target: direction.source,
+    });
+    assert.equal(report.mixed.project.translation.reference.offsetMs, 125);
     report.status = 'passed';
     await save();
     await record({

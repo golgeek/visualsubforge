@@ -142,8 +142,10 @@ impl Record {
         &mut self,
         translation: Option<crate::document::translation::Stored>,
     ) {
-        if translation.is_some() {
-            self.version = self.version.max(5);
+        if let Some(context) = &translation {
+            self.version = self
+                .version
+                .max(if context.has_languages() { 11 } else { 5 });
         }
         self.translation = translation;
     }
@@ -183,7 +185,7 @@ impl Record {
         if let Some(choice) = choice
             && choice.codec != Codec::Utf8
         {
-            self.version = 10;
+            self.version = self.version.max(10);
             self.decoding = Some(choice);
         }
     }
@@ -218,8 +220,10 @@ impl Record {
         crate::document::translation::Context,
         crate::document::review::Context,
     )> {
-        if !matches!(self.version, 1..=10)
-            || (self.version == 10) != self.decoding.is_some()
+        let languages = self.translation.as_ref().is_some_and(|t| t.has_languages());
+        if !matches!(self.version, 1..=11)
+            || (self.version == 11) != languages
+            || (self.version < 11 && (self.version == 10) != self.decoding.is_some())
             || (self.version < 9 && self.groups.is_some())
             || (self.version < 3 && self.resynced)
             || (self.version < 4 && self.format.is_some())
@@ -676,6 +680,51 @@ mod tests {
         std::fs::write(file, b"corrupt since listing").unwrap();
         assert!(recover(dir.path(), &id).is_err());
     }
+    #[test]
+    fn language_recovery_preserves_legacy_bytes_and_rejects_misplaced_direction() {
+        let context = crate::document::translation::Context {
+            languages: vsf_application::translation::TranslationLanguages {
+                source: None,
+                target: Some("fr-CA".parse().unwrap()),
+            },
+            ..Default::default()
+        };
+        let bytes = Codec::Western
+            .encode("1\n00:00:00,000 --> 00:00:01,000\nÉté\n\n")
+            .unwrap();
+        let decoding = Some(Decoding::confirmed(Codec::Western));
+        let baseline = Record::encode_baseline(bytes.clone(), decoding).unwrap();
+        let mut record = Record::new(None, baseline, SRT.into(), 1, 1).unwrap();
+        record.set_translation(context.stored().unwrap());
+        record.set_decoding(decoding);
+        assert_eq!(record.version, 11);
+        assert_eq!(record.original_bytes().unwrap(), bytes);
+        assert_eq!(record.validate().unwrap().1.languages, context.languages);
+        let mut wrong = serde_json::to_value(&record).unwrap();
+        wrong["translation"]["languages"]["source"] = "es".into();
+        assert!(
+            serde_json::from_value::<Record>(wrong)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+        let mut wrong = serde_json::to_value(&record).unwrap();
+        wrong["review"] = serde_json::json!({
+            "reference": wrong["translation"],
+            "options": vsf_application::comparison::Options::default(),
+        });
+        assert!(
+            serde_json::from_value::<Record>(wrong)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+        record.version = 10;
+        assert!(record.validate().is_err());
+        record.set_translation(None);
+        assert!(record.validate().unwrap().1.languages.is_empty());
+    }
+
     #[test]
     fn recovery_with_review_and_extraction_requires_version_seven() {
         let dir = tempfile::tempdir().unwrap();

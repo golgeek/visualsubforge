@@ -9,7 +9,9 @@ use subtitle_core::{Cue, Milliseconds};
 use subtitle_formats::{Format, Parsed};
 
 mod evidence;
+mod languages;
 pub use evidence::{Speaker, SpeakerEvidence, SpeakerOrigin, speakers};
+pub use languages::{LanguageTag, TranslationLanguages};
 
 pub const MAX_READING_BYTES: usize = crate::subtitle_markup::MAX_CUE_BYTES;
 pub const MAX_PAGE_ROWS: usize = 200;
@@ -250,13 +252,27 @@ impl Reference {
             .with_codec(self.legacy_codec())
     }
     pub fn from_embedded(subtitle: &crate::review_package::Subtitle) -> Result<Self> {
+        Self::recover_embedded(subtitle, None)
+    }
+    /// Recovery can retain the original detection evidence alongside a captured
+    /// legacy codec. Never rerun detection on that reading or infer confirmation.
+    pub fn recover_embedded(
+        subtitle: &crate::review_package::Subtitle,
+        legacy_evidence: Option<crate::encoding::Evidence>,
+    ) -> Result<Self> {
+        use crate::encoding::{Decoding, Evidence};
         let bytes = subtitle.decode()?;
         let format = Format::from_extension(&subtitle.format).ok_or("Unsupported review format")?;
         let text = subtitle.text(&bytes)?;
         let parsed = crate::subtitle_file::parse_document(&text, Some(format.extension()))?;
-        let decoding = match subtitle.codec {
-            Some(codec) => crate::encoding::Decoding::confirmed(codec),
-            None => crate::encoding::detect(&bytes, None, format == Format::WebVtt)?.0,
+        let decoding = match (subtitle.codec, legacy_evidence) {
+            (
+                Some(codec),
+                Some(evidence @ (Evidence::Likely | Evidence::Ambiguous | Evidence::Confirmed)),
+            ) => Decoding { codec, evidence },
+            (Some(codec), None) => Decoding::confirmed(codec),
+            (None, None) => crate::encoding::detect(&bytes, None, format == Format::WebVtt)?.0,
+            _ => return Err("Invalid reference encoding evidence".into()),
         };
         Self::indexed(bytes, parsed, decoding, || Ok(()))
     }

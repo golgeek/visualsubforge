@@ -119,6 +119,9 @@ export type TranslationReply = Awaited<
   ReturnType<typeof commands.translationAction>
 >;
 export type TranslationKey = TranslationReply['key'];
+export type TranslationLanguages = NonNullable<
+  TranslationReply['context']
+>['languages'];
 export const translationAction = (action: TranslationAction) =>
   commands.translationAction(action);
 export type TimingPreset = IPC.visualsubforge_timing_preset_Preset;

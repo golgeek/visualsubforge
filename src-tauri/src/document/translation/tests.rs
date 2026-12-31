@@ -84,6 +84,108 @@ fn text(docs: &Documents, text: &str) {
     );
 }
 
+fn languages(source: Option<&str>, target: Option<&str>) -> engine::TranslationLanguages {
+    engine::TranslationLanguages {
+        source: source.map(|tag| tag.parse().unwrap()),
+        target: target.map(|tag| tag.parse().unwrap()),
+    }
+}
+
+#[test]
+fn explicit_direction_invalidates_captures_but_preserves_history_and_target_language() {
+    let (root, docs, reference) = fixture();
+    let set = |key, source, target| {
+        docs.translation_action(Action::SetLanguages {
+            key,
+            languages: languages(source, target),
+        })
+    };
+    let pair = languages(Some("en-US"), Some("fr-CA"));
+    let target = languages(None, Some("fr-CA"));
+    let current = || snapshot(&docs).translation.unwrap().languages;
+    let initial = key(&docs);
+    assert!(set(initial, Some("en"), None).is_err());
+    assert_eq!(key(&docs), initial);
+    let accepted = set(initial, None, Some("FR-ca")).unwrap();
+    assert_eq!(current(), target);
+    assert!(accepted.context.unwrap().dirty);
+    assert_eq!(
+        set(accepted.key, None, Some("fr-CA")).unwrap().key,
+        accepted.key
+    );
+    assert!(set(initial, None, None).is_err());
+    let project = docs
+        .0
+        .lock()
+        .unwrap()
+        .loaded
+        .as_ref()
+        .unwrap()
+        .translation
+        .project_description(root.path())
+        .unwrap()
+        .unwrap();
+    let reopened = project
+        .load(root.path(), &ReferenceOverride::default())
+        .map_err(|e| e.message)
+        .unwrap();
+    assert_eq!(reopened.languages, target);
+    assert!(!reopened.is_empty() && !reopened.dirty);
+
+    attach(&docs, &reference);
+    assert_eq!(current(), target);
+    text(&docs, "Accepted translation");
+    let before = doc_action(&docs, DocumentAction::Undo);
+    let pending = load(&docs, &reference, false);
+    let previous = key(&docs);
+    let result = set(previous, Some("en-US"), Some("fr-CA")).unwrap();
+    assert_eq!(result.key.epoch.get(), previous.epoch.get() + 1);
+    assert!(matches!(result.job.unwrap().phase, Phase::Stale));
+    assert!(docs.accept_reference(pending, false).is_err());
+    let after = snapshot(&docs);
+    assert_eq!(after.revision, before.revision);
+    assert!(after.can_redo && !after.dirty);
+    assert_eq!(current(), pair);
+    doc_action(&docs, DocumentAction::Redo);
+    assert!(set(result.key, None, None).is_err());
+    assert_eq!(current(), pair);
+    docs.translation_action(Action::SetOffset {
+        key: key(&docs),
+        offset_ms: 125.try_into().unwrap(),
+    })
+    .unwrap();
+    assert_eq!(current(), pair);
+    let other = root.path().join("other.srt");
+    fs::copy(&reference, &other).unwrap();
+    attach(&docs, &other);
+    assert_eq!(current(), target);
+    set(key(&docs), Some("fr-CA"), Some("en-US")).unwrap();
+    assert_eq!(current(), languages(Some("fr-CA"), Some("en-US")));
+    docs.translation_action(Action::Detach { key: key(&docs) })
+        .unwrap();
+    assert_eq!(current(), languages(None, Some("en-US")));
+    set(key(&docs), None, None).unwrap();
+    assert!(current().is_empty());
+    assert!(
+        docs.0
+            .lock()
+            .unwrap()
+            .loaded
+            .as_ref()
+            .unwrap()
+            .translation
+            .project_description(root.path())
+            .unwrap()
+            .is_none()
+    );
+    set(key(&docs), None, Some("fr")).unwrap();
+    let id = load(&docs, &reference, true);
+    docs.accept_reference(id, true).unwrap();
+    assert!(current().is_empty());
+    assert_eq!(fs::read_to_string(&reference).unwrap(), SRT);
+    docs.shutdown_quality().unwrap();
+}
+
 #[test]
 fn attach_offset_query_and_detach_preserve_target_history_and_reference_bytes() {
     let (_root, docs, reference) = fixture();
@@ -511,6 +613,12 @@ fn recovery_keeps_exact_missing_reference_and_rejects_corrupt_context_before_rep
         fs::write(&reference, original).unwrap();
         let id = load(&docs, &reference, true);
         docs.accept_reference(id, true).unwrap();
+        let direction = languages(Some("zh-Hant-TW"), Some("fr-CA"));
+        docs.translation_action(Action::SetLanguages {
+            key: key(&docs),
+            languages: direction.clone(),
+        })
+        .unwrap();
         docs.translation_action(Action::SetOffset {
             key: key(&docs),
             offset_ms: (-1500).try_into().unwrap(),
@@ -586,6 +694,7 @@ fn recovery_keeps_exact_missing_reference_and_rejects_corrupt_context_before_rep
             .unwrap()
             .translation
             .clone();
+        assert_eq!(stored.languages, direction);
         let file = stored.reference.unwrap();
         assert_eq!(file.reference.original_bytes(), original.as_bytes());
         assert_eq!(file.offset.get(), -1500);
@@ -788,6 +897,90 @@ fn choose_reading(docs: &Documents, id: u64, codec: Codec) -> u64 {
 }
 
 #[test]
+fn a_changed_encoding_guess_requires_source_reconfirmation() {
+    let (dir, docs, path) = fixture();
+    let bytes = Codec::Central
+        .encode(&SRT.replace("Été 世界", "Příští vlak"))
+        .unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let file = ReferenceFile::load(&path, || Ok(())).unwrap();
+    let codec = file.reference.decoding().codec;
+    let context = Context {
+        languages: languages(Some("cs"), Some("en")),
+        reference: Some(file),
+        ..Default::default()
+    };
+    let project = context.project_description(dir.path()).unwrap().unwrap();
+    let stored = serde_json::to_value(context.stored().unwrap().unwrap()).unwrap();
+    let recovered = serde_json::from_value::<Stored>(stored.clone())
+        .unwrap()
+        .restore()
+        .unwrap();
+    assert_eq!(
+        recovered.reference.as_ref().unwrap().reference.decoding(),
+        context.reference.as_ref().unwrap().reference.decoding()
+    );
+    assert_eq!(
+        serde_json::to_value(recovered.project_description(dir.path()).unwrap()).unwrap(),
+        serde_json::to_value(&project).unwrap()
+    );
+    for invalid in [serde_json::Value::Null, serde_json::json!("ascii")] {
+        let mut wrong = stored.clone();
+        wrong["reference"]["legacy_evidence"] = invalid;
+        assert!(
+            serde_json::from_value::<Stored>(wrong)
+                .unwrap()
+                .restore()
+                .is_err()
+        );
+    }
+    let mut json = serde_json::to_value(&project).unwrap();
+    assert_eq!(json["reference"]["guessedCodec"], serde_json::json!(codec));
+    assert!(json["reference"].get("codec").is_none());
+    let reopen = |project: ProjectContext| {
+        project
+            .load(dir.path(), &ReferenceOverride::default())
+            .map_err(|issue| issue.message)
+            .unwrap()
+    };
+    assert_eq!(reopen(project).languages, context.languages);
+    json["reference"]["guessedCodec"] = serde_json::json!(if codec == Codec::Western {
+        Codec::Central
+    } else {
+        Codec::Western
+    });
+    let changed = reopen(serde_json::from_value(json).unwrap());
+    assert!(changed.dirty);
+    assert_eq!(changed.languages, languages(None, Some("en")));
+    // Confirming the very same reading in the encoding dialog retains
+    // direction. Loading the same file through Replace still clears it.
+    docs.0.lock().unwrap().loaded_mut().unwrap().translation = recovered;
+    let options = docs
+        .translation_action(Action::Encodings { key: key(&docs) })
+        .unwrap()
+        .job
+        .unwrap()
+        .id
+        .get();
+    ready(&docs, options);
+    let confirmed = choose_reading(&docs, options, codec);
+    docs.accept_reference(confirmed, false).unwrap();
+    assert_eq!(
+        snapshot(&docs).translation.unwrap().languages,
+        context.languages
+    );
+    let replacement = load(&docs, &path, false);
+    let selected = choose_reading(&docs, replacement, codec);
+    docs.accept_reference(selected, false).unwrap();
+    assert_eq!(
+        snapshot(&docs).translation.unwrap().languages,
+        languages(None, Some("en"))
+    );
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    docs.shutdown_quality().unwrap();
+}
+
+#[test]
 fn hungarian_reference_confirmation_survives_project_and_offset_and_rejects_late_disk_changes() {
     let (dir, docs, path) = fixture();
     let text: String = (0..400)
@@ -822,6 +1015,11 @@ fn hungarian_reference_confirmation_survives_project_and_offset_and_rejects_late
     assert!(docs.accept_reference(id, false).is_err());
     let selected = choose_reading(&docs, id, Codec::Western);
     docs.accept_reference(selected, false).unwrap();
+    docs.translation_action(Action::SetLanguages {
+        key: key(&docs),
+        languages: languages(Some("hu"), Some("en")),
+    })
+    .unwrap();
     docs.translation_action(Action::SetOffset {
         key: key(&docs),
         offset_ms: 425.try_into().unwrap(),
@@ -837,6 +1035,10 @@ fn hungarian_reference_confirmation_survives_project_and_offset_and_rejects_late
     ready(&docs, options);
     let corrected = choose_reading(&docs, options, Codec::Central);
     docs.accept_reference(corrected, false).unwrap();
+    assert_eq!(
+        snapshot(&docs).translation.unwrap().languages,
+        languages(None, Some("en"))
+    );
     let after = snapshot(&docs);
     assert_eq!(
         (after.generation, after.revision, after.dirty),

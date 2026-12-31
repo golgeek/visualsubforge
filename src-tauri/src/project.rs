@@ -141,7 +141,13 @@ impl Project {
     // Layout is the only v3 feature. Ordinary view saves (including quit) must
     // retain the oldest format that represents the actual project contents.
     fn version_for_save(&self) -> u32 {
-        if self.options.release.is_some() {
+        if self
+            .translation
+            .as_ref()
+            .is_some_and(ProjectContext::has_languages)
+        {
+            10
+        } else if self.options.release.is_some() {
             9
         } else if self.subtitle_encoding.is_some() {
             8
@@ -173,7 +179,7 @@ impl Project {
         if let Some(profile) = &self.options.quality {
             crate::quality_profile::Policy::new(profile.clone(), self.options.timing.clone())?;
         }
-        if !matches!(self.version, 1..=9) {
+        if !matches!(self.version, 1..=10) {
             return Err("Unsupported VSF project version".into());
         }
         if let Some(layout) = &self.options.layout {
@@ -214,6 +220,9 @@ impl Project {
         if let Some(translation) = &self.translation {
             if self.subtitle_path.is_none() {
                 return Err("Translation projects require a saved target subtitle file".into());
+            }
+            if self.version < 10 && translation.has_languages() {
+                return Err("Translation languages require project version 10".into());
             }
             translation.validate()?;
         }
@@ -1564,12 +1573,13 @@ pub(crate) fn ipc_sample() -> serde_json::Value {
 pub(crate) fn translation_ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Value)> {
     let mut value = ipc_sample();
     value.as_object_mut().unwrap().remove("token");
-    value["version"] = 2.into();
+    value["version"] = 10.into();
     value["mediaPath"] = serde_json::Value::Null;
     value["mediaIdentity"] = serde_json::Value::Null;
     value["subtitlePath"] = "target.srt".into();
     value["positionSeconds"] = 0.into();
     value["translation"] = serde_json::json!({
+        "languages": {"source": "en-US", "target": "fr-CA"},
         "reference": {"path": "reference.srt", "format": "srt", "sha256": "a".repeat(64), "offsetMs": -1500},
         "copiedFrom": {"path": "reference.srt", "selected": "reference.srt"}
     });

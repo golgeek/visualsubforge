@@ -22,6 +22,19 @@ check the current cues and confirm the new assignments before replacing
 the old ones. Reopen the original matching pair of files to retain the old
 assignments.
 
+## Subtitle languages
+
+Saving either [subtitle language](manual-translation.md#set-the-subtitle-languages)
+uses project version 10 and recovery version 11. The choices belong to the
+translation context. They stay out of subtitle files and review packages.
+Earlier projects open with both fields unset. Clearing both and saving uses
+the earliest version that supports the remaining project settings.
+
+Missing references still require a decision before the project opens.
+Locating the same file preserves its language. If its content, format or
+detected encoding changes, check the source language again. Recovery uses
+the captured reference, even if the file on disk has since changed.
+
 ## Encoding and release settings
 
 Development projects can remember a [confirmed encoding](episode-release.md#check-the-encoding)

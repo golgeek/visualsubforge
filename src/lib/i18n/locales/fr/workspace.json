@@ -65,7 +65,7 @@
   "discardSubtitleWarning": "Si vous abandonnez, vous perdrez les modifications non enregistrées des sous-titres ou du brouillon en cours.",
   "discardMarkersWarning": "Si vous abandonnez, vous perdrez les ajouts et suppressions de changements de plan.",
   "discardRulesWarning": "Si vous abandonnez, vous perdrez les modifications des règles du projet.",
-  "discardTranslationWarning": "Si vous abandonnez, vous perdrez les modifications non enregistrées de la référence de traduction et de son décalage.",
+  "discardTranslationWarning": "Si vous abandonnez, vous perdrez les modifications non enregistrées de la référence de traduction, du décalage et des langues des sous-titres.",
   "removeReview": "Si vous continuez, vous supprimerez la référence de révision actuelle et les options de comparaison.",
   "removeDiscussion": "Si vous continuez, vous supprimerez la référence de révision actuelle, les options de comparaison, la discussion et l’historique des exportations.",
   "sceneSaveUnavailable": "La lecture a échoué. Impossible d’enregistrer les changements de plan tant que le média est indisponible.",
@@ -116,5 +116,6 @@
   "confirmEncoding": "Sélectionnez l’encodage marqué « ? » sous le sous-titre. Confirmez-le ou enregistrez une copie en UTF-8, puis réessayez.",
   "unrepresentable": "Certains caractères sont incompatibles avec cet encodage. Sélectionnez l’encodage sous le sous-titre et enregistrez en UTF-8.",
   "openTimestamp": "Code temporel SRT incorrect dans le sous-titre commençant à la ligne {{line}}. Utilisez HH:MM:SS,mmm.",
-  "saveTooLarge": "Les sous-titres dépassent 16 Mio. Raccourcissez le document avant de l’enregistrer."
+  "saveTooLarge": "Les sous-titres dépassent 16 Mio. Raccourcissez le document avant de l’enregistrer.",
+  "translation": "traduction"
 }

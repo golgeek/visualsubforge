@@ -1725,6 +1725,7 @@ if (safety) {
   if (reviewDrafts) {
     if (new URLSearchParams(location.search).has('context'))
       doc.translation = {
+        languages: { source: null, target: null },
         epoch: 42,
         dirty: false,
         reference: {

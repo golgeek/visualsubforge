@@ -46,6 +46,7 @@ struct Snapshot {
 }
 #[derive(Deserialize)]
 struct Summary {
+    languages: vsf_application::translation::TranslationLanguages,
     epoch: u64,
     dirty: bool,
     reference: Option<Reference>,
@@ -126,6 +127,7 @@ fn subtitle_only_translation_projects_roundtrip_all_formats_and_keep_target_hist
         );
         let summary = after.translation.unwrap();
         assert!(!summary.dirty);
+        assert!(summary.languages.is_empty());
         let info = summary.reference.unwrap();
         assert_eq!(info.format, extension);
         assert_eq!(info.offset_ms, -1500);
@@ -146,10 +148,54 @@ fn subtitle_only_translation_projects_roundtrip_all_formats_and_keep_target_hist
 }
 
 #[test]
+fn language_metadata_is_versioned_and_only_valid_for_translation() {
+    let dir = tempfile::tempdir().unwrap();
+    let (original, _, _) = fixture(dir.path(), "srt", SRT);
+    let mut value = serde_json::to_value(&original).unwrap();
+    let direction = json!({"source": "en-US", "target": "fr-CA"});
+    value["translation"]["languages"] = direction.clone();
+    let mut project: Project = serde_json::from_value(value.clone()).unwrap();
+    assert!(project.validate().is_err());
+    project.version = project.version_for_save();
+    assert_eq!(project.version, 10);
+    project.validate().unwrap();
+    project.translation = original.translation;
+    assert_eq!(project.version_for_save(), 2);
+    value["version"] = 10.into();
+    let mut invalid = value.clone();
+    invalid["translation"]["languages"]["target"] = json!("en_UK");
+    assert!(serde_json::from_value::<Project>(invalid).is_err());
+    let mut invalid = value.clone();
+    invalid["translation"]["reference"] = json!(null);
+    assert!(
+        serde_json::from_value::<Project>(invalid)
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    value["review"] = json!({
+        "reference": value["translation"],
+        "options": {"tolerance_ms": 42, "ignore_tags": true,
+            "ignore_line_breaks": true, "ignore_whitespace": false}
+    });
+    assert!(
+        serde_json::from_value::<Project>(value)
+            .unwrap()
+            .validate()
+            .unwrap_err()
+            .contains("Review originals")
+    );
+}
+
+#[test]
 fn missing_changed_and_relocated_references_require_explicit_choices_before_attachment() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().canonicalize().unwrap();
-    let (project, target, reference) = fixture(&root, "srt", SRT);
+    let (mut project, target, reference) = fixture(&root, "srt", SRT);
+    let mut translation = serde_json::to_value(&project.translation).unwrap();
+    translation["languages"] = json!({"source":"es-419", "target":"fr-CA"});
+    project.translation = Some(serde_json::from_value(translation).unwrap());
+    project.version = project.version_for_save();
     let path = root.join("translation.vsfproject");
     write(&path, &project).unwrap();
     let projects = Projects::default();
@@ -182,6 +228,8 @@ fn missing_changed_and_relocated_references_require_explicit_choices_before_atta
     attach(&projects, &docs, opened.token).unwrap();
     let summary = snapshot(&docs).translation.unwrap();
     assert!(summary.dirty);
+    assert_eq!(summary.languages.source.unwrap().as_str(), "es-419");
+    assert_eq!(summary.languages.target.unwrap().as_str(), "fr-CA");
     assert_eq!(
         summary.reference.unwrap().path,
         replacement.to_string_lossy()
@@ -200,7 +248,10 @@ fn missing_changed_and_relocated_references_require_explicit_choices_before_atta
     .unwrap();
     let opened = projects.open_with(&path, &reload).unwrap();
     attach(&projects, &docs, opened.token).unwrap();
-    assert!(snapshot(&docs).translation.unwrap().dirty);
+    let changed = snapshot(&docs).translation.unwrap();
+    assert!(changed.dirty);
+    assert!(changed.languages.source.is_none());
+    assert_eq!(changed.languages.target.unwrap().as_str(), "fr-CA");
     docs.shutdown_quality().unwrap();
 }
 

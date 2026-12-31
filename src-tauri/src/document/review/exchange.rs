@@ -347,6 +347,7 @@ impl Documents {
                     scenes: Default::default(),
                     baseline: None,
                     reference: translation::Context {
+                        languages: Default::default(),
                         reference: Some(original),
                         dirty: true,
                         copied_from: None,

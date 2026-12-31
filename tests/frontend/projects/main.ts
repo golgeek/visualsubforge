@@ -62,6 +62,7 @@ let testMediaRelink = referenceTrial?.startsWith('skip') ?? false;
 const mediaRequests: ProjectMediaChoice[] = [];
 const referenceRequests: (ProjectReferenceOverride | null)[] = [];
 const referenceSummary = {
+  languages: { source: null, target: null },
   epoch: 1,
   dirty: false,
   reference: {
@@ -698,6 +699,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               epoch: key().epoch + 1,
               dirty: true,
               reference: translationJob.reference,
+              languages: {
+                source: null,
+                target: translationJob.copy
+                  ? null
+                  : (doc.translation?.languages.target ?? null),
+              },
             };
             if (translationJob.copy) {
               replacement = true;
@@ -722,6 +729,24 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               };
             }
             translationJob.phase = 'accepted';
+          } else if (action.kind === 'setLanguages') {
+            if (document.body.dataset.rejectLanguages)
+              throw new Error('Rejected language update');
+            if (action.languages.source && !doc.translation?.reference)
+              throw new Error('Attach a reference first');
+            const before = doc.translation?.languages;
+            if (
+              action.languages.source?.toLowerCase() !==
+                before?.source?.toLowerCase() ||
+              action.languages.target?.toLowerCase() !==
+                before?.target?.toLowerCase()
+            )
+              doc.translation = {
+                reference: doc.translation?.reference ?? null,
+                epoch: key().epoch + 1,
+                dirty: true,
+                languages: action.languages,
+              };
           } else if (action.kind === 'setOffset' && doc.translation?.reference)
             doc.translation = {
               ...doc.translation,
@@ -734,6 +759,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             };
           else if (action.kind === 'detach')
             doc.translation = {
+              languages: {
+                source: null,
+                target: doc.translation?.languages.target ?? null,
+              },
               epoch: key().epoch + 1,
               dirty: true,
               reference: null,
