@@ -176,7 +176,7 @@ async function install(browser) {
       ],
     };
     b.click = async (label) => (await b.wait(() => b.button(label))).click();
-    b.page = async (first, count) =>
+    b.page = async (first, count, summary) =>
       b.wait(() => {
         const panel = b.panel(),
           rows = b.rows();
@@ -184,6 +184,10 @@ async function install(browser) {
         if (error) throw new Error(error.textContent);
         return (
           rows.length === count &&
+          (!summary ||
+            [...panel.querySelectorAll('[role="status"]')].some(
+              (s) => s.textContent.trim() === summary,
+            )) &&
           rows[0]
             ?.querySelector('strong')
             ?.textContent.trim()
@@ -191,6 +195,24 @@ async function install(browser) {
           b.ready()
         );
       });
+    b.view = () => b.panel().querySelector('[aria-label="Reference view"]');
+    b.matchingPage = async (dense) => {
+      await b.page(1, dense ? 100 : 1);
+      if (b.view().selectedOptions[0]?.label !== 'Matching cues')
+        throw new Error('Expected Matching cues for a new reference');
+    };
+    b.browseAll = async () => {
+      const select = await b.wait(() => {
+        const view = b.view();
+        return view && !view.disabled && view;
+      });
+      const browse = [...select.options].find((o) => o.label === 'Browse all');
+      if (!browse) throw new Error('Browse all unavailable');
+      select.selectedIndex = browse.index;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      // Both views have 100 rows on the dense fixture. Wait for the browse result.
+      await b.page(1, 100, '10000 reference cues');
+    };
     b.history = async (label, revision) => {
       const at = performance.now();
       await b.click(label);
@@ -336,17 +358,11 @@ export async function translationPerformance({
                 b.ready()
               );
             });
-            await b.page(1, dense ? 100 : 1);
+            await b.matchingPage(dense);
             await b.frame();
             const copyPreparationMs = performance.now() - at;
-            if (!dense) {
-              const select = document.querySelector(
-                '[aria-label="Reference view"]',
-              );
-              select.selectedIndex = 1;
-              select.dispatchEvent(new Event('change', { bubbles: true }));
-            }
-            await b.page(1, 100);
+            if (dense) await b.page(1, 100);
+            else await b.browseAll();
             const before = await b.state();
             await b.menu('saveAs');
             await b.wait(
@@ -425,10 +441,7 @@ export async function translationPerformance({
         await b.wait(() => !b.panel());
         await b.menu('translationReference');
         await b.wait(b.panel);
-        const select = document.querySelector('[aria-label="Reference view"]');
-        select.selectedIndex = 1;
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-        await b.page(1, 100);
+        await b.browseAll();
       });
       const newline =
         kind === 'styled' ? '\r\n' : kind === 'timed' ? '\r' : '\n';
@@ -658,10 +671,7 @@ export async function translationPerformance({
         const b = window.__translationBench;
         await b.menu('translationReference');
         await b.wait(b.panel);
-        const select = document.querySelector('[aria-label="Reference view"]');
-        select.selectedIndex = 1;
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-        await b.page(1, 100);
+        await b.browseAll();
         await b.offset(-3000);
       });
       const accepted = await status();
@@ -747,12 +757,7 @@ export async function translationPerformance({
           const at = performance.now();
           await b.menu('translationReference');
           await b.wait(b.panel);
-          const select = document.querySelector(
-            '[aria-label="Reference view"]',
-          );
-          select.selectedIndex = 1;
-          select.dispatchEvent(new Event('change', { bubbles: true }));
-          await b.page(1, 100);
+          await b.browseAll();
           await b.frame();
           const recoveryBrowseMs = performance.now() - at;
           await b.menu('saveAs');
@@ -806,7 +811,7 @@ export async function translationPerformance({
             !(await b.state()).translation.dirty &&
             b.ready() &&
             document.querySelector('footer [role="status"]')?.textContent ===
-              'Project created',
+              `Project created · ${path}`,
         );
         await b.frame();
         return performance.now() - at;
@@ -816,9 +821,10 @@ export async function translationPerformance({
       );
       assert.equal(recoveredData.translation.reference.sha256, digest);
       assert.equal(recoveredData.translation.reference.offsetMs, -3000);
+      const attachment = { digest, dense: kind === 'dense' };
       Object.assign(
         result.timings,
-        await browser.execute(async (digest) => {
+        await browser.execute(async ({ digest, dense }) => {
           const b = window.__translationBench,
             before = await b.state();
           const draft = `Unapplied detach draft ${before.cues[0].text}`;
@@ -861,17 +867,26 @@ export async function translationPerformance({
               (await b.state()).translation?.reference?.sha256 === digest &&
               b.ready(),
           );
-          await b.page(1, 100);
+          await b.matchingPage(dense);
           await b.frame();
           const attachPreparationMs = performance.now() - at;
+          at = performance.now();
+          await b.browseAll();
+          await b.frame();
+          const attachBrowseMs = performance.now() - at;
           if ((await b.state()).revision !== before.revision)
             throw new Error('Reattachment changed target revision');
           await b.menu('saveProject');
           await b.wait(
             async () => !(await b.state()).translation.dirty && b.ready(),
           );
-          return { detachMs, attachStartMs, attachPreparationMs };
-        }, digest),
+          return {
+            detachMs,
+            attachStartMs,
+            attachPreparationMs,
+            attachBrowseMs,
+          };
+        }, attachment),
       );
       assert.deepEqual(await readFile(source), bytes);
       assert.equal(await readFile(recovered, 'utf8'), expectedRecovery);

@@ -373,6 +373,20 @@ measurements do not replace release engine benchmarks or physical presentation
 latency measurements. Diagnostic subsets and instrumented profiles cannot replace
 a complete uninstrumented acceptance run.
 
+For an optimized Linux translation run, generate the ASS and WebVTT fixtures
+above and configure the [native dependencies](#native-feature-build). The test
+uses English labels. The command below requests English for this run only.
+The lane checks the recovered project path, then detaches and reattaches the reference.
+Reattachment has ten seconds to display **Matching cues**. Switching to
+**Browse all** then has its own one-second limit, even when both views show
+100 rows on the first page.
+
+```sh
+npm run tauri -- build --no-bundle --features desktop-e2e,media-prototype --config tests/desktop/tauri.test.json -- --locked
+cargo build --locked --release -p vsf-cli
+LANGUAGE=en LC_ALL=C.UTF-8 node tests/desktop/run.mjs --translation-performance --binary "$PWD/target/release/visualsubforge" --cli "$PWD/target/release/vsf"
+```
+
 ## Independent native observations
 
 Where supported, a capture flag writes `capture-request.json` and waits up to
