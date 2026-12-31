@@ -82,7 +82,8 @@ Version 2 `.vsfpreset` with kind `quality` is a strict, data-only bounded format
 It declares identity/revision, publisher/source/language, named metric policies,
 all rule switches/thresholds, gap and scene timing values, and unsupported
 semantics. Unknown versions, fields or algorithms fail before application.
-Version 1 remains timing-only and must not replace quality state.
+Version 1 carries timing only. Changing a shared gap or cut threshold
+customizes the current profile while preserving its other rules.
 
 `vsf-default` supplies VSF's general authoring rules. The twelve SW2, SW3 and SW4
 presets originated at [Subfactory](https://www.subfactory.fr/). VSF uses the
@@ -107,6 +108,14 @@ milliseconds. FR and EN select the language variant. Optional VSF language
 tools start switched off. A customized copy can enable them with the bundled
 French or US English dictionary.
 
+The [Spirit and Baguette SW2_UK_FR examples](timing-presets.md#compare-editions)
+use 37 / 40 characters. The archived SW2 UK FR subset uses 36 / 38.
+With [these sample captions](../tests/fixtures/subtitles/preset-boundaries.srt),
+the archived profile reports an advisory for the first 37-character line
+and a violation for the second cue's 39-character line. Customize a copy to 37 / 40 and both
+line findings disappear. The 119 ms gap and RS of 35 still trigger findings.
+Importing the INI alone leaves the current line limits unchanged.
+
 All twelve report **partial coverage**. Historical duration exemptions, scene
 filters, sticky blanks, linguistic splitting and language plugins have only
 partial or no equivalents in VSF. SW3 and SW4 also specify consecutive-fast-cue
@@ -127,8 +136,8 @@ draft, including provenance and limitations, independently of instant preference
 bound disables that bound; the rule switches are separate.
 
 Profile selection also changes the three shared cue/scene timing thresholds.
-Changing those thresholds or importing a version-1 timing preset makes a custom
-profile while preserving every quality rule and coverage limitation. Interaction
+A version-1 preset or INI import creates a custom profile only if a threshold
+changes. Other quality rules and coverage limitations stay intact. Interaction
 options such as snapping stay in Timing and snapping. Valid edits apply after a
 short pause. Settings edits the global defaults. Rust validates the profile and
 timing together and atomically saves them. An attached project keeps its own
