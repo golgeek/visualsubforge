@@ -56,7 +56,7 @@
     reference && ['ambiguous', 'likely'].includes(reference.decoding.evidence),
   );
   // Both forms advance the same translation epoch. Only reset the submitted
-  // fields during our serialized action. Replacement resets the whole panel.
+  // fields during our serialized action. A new target resets the whole panel.
   let applying: 'offset' | 'languages' | null = null;
   let slowQuery = $state(false);
   $effect(() => {
@@ -78,11 +78,22 @@
     if (replaced || epoch !== previousEpoch) {
       previousGeneration = doc.generation;
       previousEpoch = epoch;
-      if (replaced || applying !== 'offset') languageDraft = null;
+      if (replaced || applying === 'languages') languageDraft = null;
+      else if (applying !== 'offset' && languageDraft) {
+        // The reference changed within the same target. Keep the target edit
+        // verbatim (even an empty input), never the previous source draft.
+        languageDraft =
+          languageDraft.target !== (languages?.target ?? null)
+            ? {
+                source: languages?.source ?? null,
+                target: languageDraft.target,
+              }
+            : null;
+      }
       if (replaced || applying !== 'languages') {
         offsetText = String(reference?.offsetMs ?? 0);
         offsetError = '';
-        options = !!languageDraft;
+        options = applying === 'offset' && !!languageDraft;
       }
     }
     session.show(doc, subtitles.cue, !disabled);

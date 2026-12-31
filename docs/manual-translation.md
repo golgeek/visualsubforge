@@ -38,8 +38,10 @@ spelling dictionary and editorial rules remain independent.
 Changing the offset or locating the same reference file keeps both languages.
 Confirming the same reading also keeps them. Replacing, detaching, changing the
 reading or explicitly reloading a changed reference clears its source language.
-Check the reading and set it again. The target keeps
-its language. A new target copy starts with both fields unset. Applying languages
+Check the reading and set it again. The target keeps its language. If you
+attach, replace or detach a reference while editing the target language,
+your entry stays in the panel until you apply it or close the panel. A new
+target copy starts with both fields unset. Applying languages
 leaves pending subtitle edits, cue timing, Undo and Redo intact.
 
 ### Find the original dialogue

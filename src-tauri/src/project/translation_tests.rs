@@ -204,7 +204,9 @@ fn missing_changed_and_relocated_references_require_explicit_choices_before_atta
     fs::write(&reference, SRT.replace("Été", "Hiver")).unwrap();
     let changed = projects.open(&path).unwrap();
     assert_eq!(changed.token, 0);
-    let issue = &serde_json::to_value(changed).unwrap()["referenceIssue"];
+    let changed = serde_json::to_value(changed).unwrap();
+    assert_eq!(changed["translation"]["languages"]["source"], "es-419");
+    let issue = &changed["referenceIssue"];
     assert_eq!(issue["reason"], "referenceChanged");
     assert_eq!(issue["canReload"], true);
     assert!(projects.attach(0).is_err());

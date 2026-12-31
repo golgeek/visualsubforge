@@ -223,3 +223,49 @@ test('estimated encoding and unsaved language stay distinct in a narrow panel', 
     panel.getByRole('combobox', { name: 'Check reference encoding' }),
   ).toHaveAccessibleDescription(localeText('en').t('translation:sourceReset'));
 });
+
+test('only target language drafts follow the target across reference changes', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/projects/?referenceTrial=translation');
+  const panel = page.getByRole('region', { name: 'Translation reference' });
+  const button = (name: string) =>
+    panel.getByRole('button', { name, exact: true });
+  const source = panel.getByRole('textbox', { name: 'Source language' });
+  const target = panel.getByRole('textbox', { name: 'Target language' });
+  const direction = panel.locator('.direction');
+
+  await target.fill(' fr-CA ');
+  await button('Attach reference…').click();
+  await button('Options').click();
+  await expect(target).toHaveValue(' fr-CA ');
+  await expect(direction).not.toContainText('fr-CA');
+  await source.fill('es');
+  await source.press('Enter');
+  await expect(direction).toContainText(/es.*fr-CA/);
+
+  await target.fill('');
+  await source.fill('de');
+  await button('Replace reference…').click();
+  await button('Options').click();
+  await expect(source).toHaveValue('');
+  await expect(target).toHaveValue('');
+  await expect(direction).toContainText(/Unset.*fr-CA/);
+
+  await source.fill('fr');
+  await target.fill('en_US');
+  await button('Detach reference').click();
+  await expect(source).toBeDisabled();
+  await expect(source).toHaveValue('');
+  await expect(target).toHaveValue('en_US');
+  await target.press('Enter');
+  await expect(target).toHaveAttribute('aria-invalid', 'true');
+  await expect(direction).toContainText(/Unset.*fr-CA/);
+
+  await button('Start target copy…').click();
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await button('Options').click();
+  await expect(source).toHaveValue('');
+  await expect(target).toHaveValue('');
+  await expect(direction).toHaveClass(/sr-only/);
+});

@@ -1093,13 +1093,22 @@ async function run() {
       project.scenes = null;
       project.positionSeconds = 0;
     }
-    if (referenceTrial === 'changedReference')
+    if (referenceTrial === 'changedReference') {
+      project.version = query.has('tagged') ? 10 : 2;
+      project.translation = {
+        reference: referenceSummary.reference,
+        copiedFrom: null,
+        ...(query.has('tagged') && {
+          languages: { source: 'es', target: 'fr-CA' },
+        }),
+      };
       referenceIssue = {
         path: '/Révisions/東京/' + 'tournage-'.repeat(12) + 'final.srt',
         reason: 'referenceChanged',
         message: 'Reference content changed',
         canReload: true,
       };
+    }
     await until(workspaceReady);
     // The file issue trial cancels before attachment, so it cannot wait for
     // restoreProject's successful attachment signal.
