@@ -175,6 +175,24 @@ async function install(browser) {
         ...document.querySelectorAll('[aria-label="Reference cues"] button'),
       ],
     };
+    // A status reply copies all 10k cues. Check the UI before and after IPC.
+    b.statusFetches = [];
+    b.waitForState = async (action, matches, footer) => {
+      const ready = () =>
+        b.ready() &&
+        (footer === undefined ||
+          document.querySelector('footer [role="status"]')?.textContent ===
+            footer);
+      let count = 0;
+      const state = await b.wait(async () => {
+        if (!ready()) return false;
+        count++;
+        const d = await b.state();
+        return matches(d) && ready() && d;
+      });
+      b.statusFetches.push({ action, count });
+      return state;
+    };
     b.click = async (label) => (await b.wait(() => b.button(label))).click();
     b.page = async (first, count, summary) =>
       b.wait(() => {
@@ -216,9 +234,7 @@ async function install(browser) {
     b.history = async (label, revision) => {
       const at = performance.now();
       await b.click(label);
-      await b.wait(
-        async () => (await b.state()).revision === revision + 1 && b.ready(),
-      );
+      await b.waitForState(label, (d) => d.revision === revision + 1);
       await b.frame();
       return performance.now() - at;
     };
@@ -231,10 +247,9 @@ async function install(browser) {
       b.input('Reference offset in milliseconds', String(offset));
       const at = performance.now();
       await b.click('Apply offset');
-      await b.wait(
-        async () =>
-          (await b.state()).translation?.reference?.offsetMs === offset &&
-          b.ready(),
+      await b.waitForState(
+        'offset',
+        (d) => d.translation?.reference?.offsetMs === offset,
       );
       await b.page(1, 100);
       await b.frame();
@@ -349,15 +364,13 @@ export async function translationPerformance({
             await b.click('Start target copy…');
             await b.frame();
             const copyStartMs = performance.now() - at;
-            await b.wait(async () => {
-              const d = await b.state();
-              return (
+            await b.waitForState(
+              'copyPreparation',
+              (d) =>
                 d.requiresSaveAs &&
                 d.cues.length === 10000 &&
-                d.translation?.reference?.path === source &&
-                b.ready()
-              );
-            });
+                d.translation?.reference?.path === source,
+            );
             await b.matchingPage(dense);
             await b.frame();
             const copyPreparationMs = performance.now() - at;
@@ -390,12 +403,10 @@ export async function translationPerformance({
         const b = window.__translationBench,
           at = performance.now();
         await b.menu('saveAs');
-        await b.wait(async () => {
-          const d = await b.state();
-          return (
-            d.path === target && !d.dirty && !d.requiresSaveAs && b.ready()
-          );
-        });
+        await b.waitForState(
+          'initialSave',
+          (d) => d.path === target && !d.dirty && !d.requiresSaveAs,
+        );
         await b.frame();
         return performance.now() - at;
       }, target);
@@ -478,10 +489,10 @@ export async function translationPerformance({
             const selectedReferenceMs = performance.now() - at;
             const editAt = performance.now();
             await window.__vsfEditorInput.commit();
-            const accepted = await b.wait(async () => {
-              const d = await b.state();
-              return d.revision === before.revision + 1 && b.ready() && d;
-            });
+            const accepted = await b.waitForState(
+              'edit',
+              (d) => d.revision === before.revision + 1,
+            );
             await b.page(1, 100);
             await b.frame();
             const editMs = performance.now() - editAt;
@@ -502,17 +513,15 @@ export async function translationPerformance({
             const saveAt = performance.now();
             await b.menu('save');
             if (firstProject) await window.__submitCreateProject(firstProject);
-            await b.wait(async () => !(await b.state()).dirty && b.ready());
+            await b.waitForState('save', (d) => !d.dirty);
             await b.frame();
             const saveMs = performance.now() - saveAt;
             const projectAt = performance.now();
             await b.menu('save');
-            await b.wait(
-              async () =>
-                !(await b.state()).translation.dirty &&
-                b.ready() &&
-                document.querySelector('footer [role="status"]')
-                  ?.textContent === 'Project saved',
+            await b.waitForState(
+              'projectSave',
+              (d) => !d.translation.dirty,
+              'Project saved',
             );
             await b.frame();
             const projectSaveMs = performance.now() - projectAt;
@@ -556,17 +565,13 @@ export async function translationPerformance({
           before = await b.state(),
           at = performance.now();
         await b.menu('openProject');
-        await b.wait(async () => {
-          // Status copies every cue. Skip busy polls and recheck after IPC.
-          if (!b.ready()) return false;
-          const d = await b.state();
-          return (
+        await b.waitForState(
+          'projectReopen',
+          (d) =>
             d.path === target &&
             d.generation > before.generation &&
-            d.cues.length === 10000 &&
-            b.ready()
-          );
-        });
+            d.cues.length === 10000,
+        );
         await b.frame();
         return performance.now() - at;
       }, target);
@@ -625,9 +630,9 @@ export async function translationPerformance({
           throw new Error('Reference preparation failed');
         b.input('Subtitle text', `Stale guard ${before.cues[0].text}`);
         await window.__vsfEditorInput.commit();
-        await b.wait(
-          async () =>
-            (await b.state()).revision === before.revision + 1 && b.ready(),
+        await b.waitForState(
+          'staleEdit',
+          (d) => d.revision === before.revision + 1,
         );
         const staleAt = performance.now();
         refused = false;
@@ -662,9 +667,9 @@ export async function translationPerformance({
         await b.frame();
         const at = performance.now();
         await window.__vsfEditorInput.commit();
-        await b.wait(
-          async () =>
-            (await b.state()).revision === before.revision + 1 && b.ready(),
+        await b.waitForState(
+          'recoveryEdit',
+          (d) => d.revision === before.revision + 1,
         );
         await b.frame();
         return performance.now() - at;
@@ -710,6 +715,9 @@ export async function translationPerformance({
         memory.report.draws = await browser.execute(
           () => window.__translationDraws,
         );
+      result.statusFetches = await browser.execute(
+        () => window.__translationBench.statusFetches,
+      );
       await memory.stop();
       memory = null;
       await save();
@@ -735,17 +743,13 @@ export async function translationPerformance({
         const recover = await b.wait(() => window.__vsfRecoveryButton(paths));
         const at = performance.now();
         recover.click();
-        await b.wait(async () => {
-          // Status copies every cue. Skip busy polls and recheck after IPC.
-          if (!b.ready()) return false;
-          const d = await b.state();
-          return (
+        await b.waitForState(
+          'recoveryOpen',
+          (d) =>
             d.requiresSaveAs &&
             d.cues.length === 10000 &&
-            d.translation?.reference?.cues === 10000 &&
-            b.ready()
-          );
-        });
+            d.translation?.reference?.cues === 10000,
+        );
         await b.frame();
         return performance.now() - at;
       }, recoveryPaths(target));
@@ -792,12 +796,10 @@ export async function translationPerformance({
           const b = window.__translationBench,
             at = performance.now();
           await b.menu('saveAs');
-          await b.wait(async () => {
-            const d = await b.state();
-            return (
-              d.path === recovered && !d.requiresSaveAs && !d.dirty && b.ready()
-            );
-          });
+          await b.waitForState(
+            'recoverySave',
+            (d) => d.path === recovered && !d.requiresSaveAs && !d.dirty,
+          );
           await b.frame();
           return performance.now() - at;
         },
@@ -810,12 +812,10 @@ export async function translationPerformance({
           at = performance.now();
         await b.menu('saveProject');
         await window.__submitCreateProject(path);
-        await b.wait(
-          async () =>
-            !(await b.state()).translation.dirty &&
-            b.ready() &&
-            document.querySelector('footer [role="status"]')?.textContent ===
-              `Project created · ${path}`,
+        await b.waitForState(
+          'recoveryProject',
+          (d) => !d.translation.dirty,
+          `Project created · ${path}`,
         );
         await b.frame();
         return performance.now() - at;
@@ -837,9 +837,7 @@ export async function translationPerformance({
           await b.options();
           let at = performance.now();
           await b.click('Detach reference');
-          await b.wait(
-            async () => !(await b.state()).translation?.reference && b.ready(),
-          );
+          await b.waitForState('detach', (d) => !d.translation?.reference);
           await b.frame();
           const detachMs = performance.now() - at;
           const detached = await b.state();
@@ -866,10 +864,9 @@ export async function translationPerformance({
           await b.click('Attach reference…');
           await b.frame();
           const attachStartMs = performance.now() - at;
-          await b.wait(
-            async () =>
-              (await b.state()).translation?.reference?.sha256 === digest &&
-              b.ready(),
+          await b.waitForState(
+            'attachPreparation',
+            (d) => d.translation?.reference?.sha256 === digest,
           );
           await b.matchingPage(dense);
           await b.frame();
@@ -881,8 +878,9 @@ export async function translationPerformance({
           if ((await b.state()).revision !== before.revision)
             throw new Error('Reattachment changed target revision');
           await b.menu('saveProject');
-          await b.wait(
-            async () => !(await b.state()).translation.dirty && b.ready(),
+          await b.waitForState(
+            'attachedProjectSave',
+            (d) => !d.translation.dirty,
           );
           return {
             detachMs,
@@ -910,6 +908,11 @@ export async function translationPerformance({
         memory.report.draws = await browser.execute(
           () => window.__translationDraws,
         );
+      result.statusFetches.push(
+        ...(await browser.execute(
+          () => window.__translationBench.statusFetches,
+        )),
+      );
       await memory.stop();
       memory = null;
       result.outputSha256 = hash(expectedRecovery);
