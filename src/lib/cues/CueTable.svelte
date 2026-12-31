@@ -844,7 +844,9 @@
                     </span>
                   {:else}<span
                       class={{ 'cue-text': column.id === 'text' }}
-                      lang={column.id === 'text' && item.text ? '' : undefined}
+                      lang={column.id === 'text' && item.text
+                        ? (doc.translation?.languages.target ?? '')
+                        : undefined}
                       data-cell={column.id}
                     >
                       {#if column.id === 'text' && !columns.some((c) => c.id === 'original')}{@render removalMarker(

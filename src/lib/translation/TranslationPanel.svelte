@@ -3,7 +3,7 @@
   import { interfaceText } from '../i18n/interface.svelte';
   import ReferenceEncoding from './ReferenceEncoding.svelte';
   import LanguageFields from './LanguageFields.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import type { TranslationLanguages } from '../client';
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { TranslationSession } from './translation-session.svelte';
@@ -50,6 +50,11 @@
   const languages = $derived(doc.translation?.languages);
   let languageDraft = $state<TranslationLanguages | null>(null);
   let options = $state(false);
+  let optionsButton = $state<HTMLButtonElement>();
+  let offsetSubmit = $state<HTMLButtonElement>();
+  const estimated = $derived(
+    reference && ['ambiguous', 'likely'].includes(reference.decoding.evidence),
+  );
   // Both forms advance the same translation epoch. Only reset the submitted
   // fields during our serialized action. Replacement resets the whole panel.
   let applying: 'offset' | 'languages' | null = null;
@@ -111,15 +116,24 @@
       return;
     }
     offsetError = '';
+    const before = document.activeElement;
+    const target = doc.generation;
     if (value === reference?.offsetMs) options = !!languageDraft;
     else {
       applying = 'offset';
       try {
-        await onoffset(value);
+        if (!(await onoffset(value))) return;
       } finally {
         applying = null;
       }
     }
+    await tick();
+    if (
+      target === doc.generation &&
+      (document.activeElement === document.body ||
+        document.activeElement === before)
+    )
+      (options ? offsetSubmit : optionsButton)?.focus();
   }
   const time = (ms: number) => (ms < 0 ? '−' : '') + formatTime(Math.abs(ms));
 </script>
@@ -158,20 +172,23 @@
           value: (reference.offsetMs > 0 ? '+' : '') + reference.offsetMs,
         })}
       </span>
-      {#if ['ambiguous', 'likely'].includes(reference.decoding.evidence)}
-        <button class="warning" {disabled} onclick={onencoding}>
-          {t('guessed', {
-            codec: reference.decoding.codec.toUpperCase(),
-          })}
-        </button>
-      {/if}
     {/if}
-    {#if doc.translation?.dirty}<span class="warning" title={t('unsavedHelp')}>
-        {t('unsaved')}
-      </span>{/if}
+    {#if estimated || doc.translation?.dirty}
+      <div class="warnings">
+        {#if estimated && reference}
+          <button class="warning" {disabled} onclick={onencoding}>
+            {t('guessed', { codec: reference.decoding.codec.toUpperCase() })}
+          </button>
+        {/if}
+        {#if doc.translation?.dirty}
+          <span class="warning" title={t('unsavedHelp')}>{t('unsaved')}</span>
+        {/if}
+      </div>
+    {/if}
     {#if reference}
       <button
         {disabled}
+        bind:this={optionsButton}
         aria-expanded={options}
         onclick={() => (options = !options)}
       >
@@ -190,16 +207,26 @@
     </button>
   </header>
 
-  {#if languages?.source || languages?.target}
-    <div class="direction" role="status">
+  {#if doc.loaded}
+    <div
+      class={[
+        'direction',
+        { 'sr-only': !languages?.source && !languages?.target },
+      ]}
+      role="status"
+      aria-atomic="true"
+    >
       <span class="sr-only">{t('sourceLanguage')}</span>
-      {languages.source ?? t('unset')} →
+      {languages?.source ?? t('unset')} →
       <span class="sr-only">{t('targetLanguage')}</span>
-      {languages.target ?? t('unset')}
+      {languages?.target ?? t('unset')}
     </div>
   {/if}
   {#if session.encoding}
-    <ReferenceEncoding choice={session.encoding} />
+    <ReferenceEncoding
+      choice={session.encoding}
+      hasSourceLanguage={!!languages?.source}
+    />
   {:else if !reference}
     {@render files()}
     <p>
@@ -228,7 +255,7 @@
             {disabled}
           />
         </label>
-        <button {disabled}>{t('apply')}</button>
+        <button {disabled} bind:this={offsetSubmit}>{t('apply')}</button>
       </form>
       {#if offsetError}<p role="alert">{offsetError}</p>{/if}
       <p class="hint">
@@ -457,6 +484,13 @@
   .offset {
     font-variant-numeric: tabular-nums;
   }
+  .warnings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+    min-width: 0;
+  }
   .warning {
     color: var(--warn);
   }
@@ -488,7 +522,7 @@
       display: flex;
       align-items: center;
     }
-    header .warning {
+    header .warnings {
       grid-area: warning;
     }
     header button[aria-expanded] {
@@ -503,8 +537,8 @@
       grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
       grid-template-areas: 'name close' 'file warning' 'offset options';
     }
-    header .warning {
-      text-align: right;
+    header .warnings {
+      justify-content: flex-end;
     }
   }
   .sr-only {

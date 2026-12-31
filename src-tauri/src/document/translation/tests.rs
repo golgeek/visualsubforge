@@ -949,7 +949,20 @@ fn a_changed_encoding_guess_requires_source_reconfirmation() {
     } else {
         Codec::Western
     });
-    let changed = reopen(serde_json::from_value(json).unwrap());
+    let drifted: ProjectContext = serde_json::from_value(json).unwrap();
+    let issue = drifted
+        .load(dir.path(), &ReferenceOverride::default())
+        .unwrap_err();
+    assert_eq!(
+        issue.reason,
+        crate::project::FileIssueReason::ReferenceChanged
+    );
+    assert!(issue.can_reload);
+    let reload = serde_json::from_value(serde_json::json!({"reload": true})).unwrap();
+    let changed = drifted
+        .load(dir.path(), &reload)
+        .map_err(|issue| issue.message)
+        .unwrap();
     assert!(changed.dirty);
     assert_eq!(changed.languages, languages(None, Some("en")));
     // Confirming the very same reading in the encoding dialog retains

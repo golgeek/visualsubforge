@@ -1739,7 +1739,11 @@ separate review context rejects it. A replacement clears the source tag.
 Project relocation retains it only for the same digest, format and effective
 decoding. For a guessed legacy encoding the project records the guess as
 evidence separately from a confirmed codec, so detection can run again.
-Recovery restores the captured bytes and reading without consulting disk.
+If the reading changes, the existing reference preflight requires explicit
+reload before clearing the tag. Recovery restores the captured bytes and
+reading without consulting disk. Both translation and review use the same
+embedded reference format. Recovery v11 retains guess evidence alongside the
+embedded bytes even for untagged references, without altering review packages.
 
 The loaded document now has a separate `review` context alongside translation.
 It reuses immutable Reference and path/provenance validation through a distinct

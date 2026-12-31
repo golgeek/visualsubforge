@@ -156,7 +156,9 @@ impl Context {
                         legacy_evidence: file
                             .reference
                             .legacy_codec()
-                            .filter(|_| !self.languages.is_empty())
+                            .filter(|_| {
+                                !self.languages.is_empty() || file.reference.decoding().guessed()
+                            })
                             .map(|_| file.reference.decoding().evidence),
                         offset_ms: file.offset.get(),
                     })
@@ -192,8 +194,12 @@ struct StoredReference {
     offset_ms: i64,
 }
 impl Stored {
-    pub(crate) fn has_languages(&self) -> bool {
+    pub(crate) fn needs_v11(&self) -> bool {
         !self.languages.is_empty()
+            || self
+                .reference
+                .as_ref()
+                .is_some_and(|r| r.legacy_evidence.is_some())
     }
     pub(crate) fn restore(&self) -> Result<Context> {
         if let Some(origin) = &self.copied_from {
@@ -206,8 +212,8 @@ impl Stored {
                 stored.origin.validate()?;
                 let format = subtitle_formats::Format::from_extension(&stored.format)
                     .ok_or("Unknown recovery reference format")?;
-                let needs_evidence = self.has_languages()
-                    && stored.encoded.as_ref().is_some_and(|e| e.codec.is_some());
+                let needs_evidence =
+                    self.needs_v11() && stored.encoded.as_ref().is_some_and(|e| e.codec.is_some());
                 if needs_evidence != stored.legacy_evidence.is_some() {
                     return Err("Inconsistent recovery reference encoding evidence".into());
                 }

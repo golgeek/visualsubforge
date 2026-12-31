@@ -213,12 +213,9 @@ impl ProjectContext {
             (Some(expected), Some(path)) => {
                 let mut file =
                     loader(path).map_err(|e| issue(e, FileIssueReason::ReferenceUnavailable))?;
-                let changed = file.reference.fingerprint() != expected.sha256
-                    || file.reference.format().extension() != expected.format;
-                if changed && !overrides.reload {
-                    return Err(issue("The reference content changed. Explicitly reload it or choose the expected reference file.".into(), FileIssueReason::ReferenceChanged));
-                }
-                if !changed
+                let same_file = file.reference.fingerprint() == expected.sha256
+                    && file.reference.format().extension() == expected.format;
+                if same_file
                     && expected.codec.is_some()
                     && (expected.codec != file.reference.legacy_codec()
                         || file.reference.decoding().guessed())
@@ -233,14 +230,21 @@ impl ProjectContext {
                 }
                 file.offset = engine::Offset::new(expected.offset_ms.get())
                     .map_err(|e| issue(e, FileIssueReason::ReferenceUnavailable))?;
-                dirty = changed || overrides.path.is_some();
-                if languages.source.is_some()
-                    && (changed
-                        || file.reference.legacy_codec()
-                            != expected.codec.or(expected.guessed_codec))
-                {
+                // A different reading can change the original dialogue even
+                // with identical bytes. Ask before dropping its language.
+                let reading_changed = languages.source.is_some()
+                    && file.reference.legacy_codec() != expected.codec.or(expected.guessed_codec);
+                if !same_file || reading_changed {
+                    if !overrides.reload {
+                        return Err(issue(
+                            "Reference contents or decoding changed. Reload explicitly or choose the expected reference.".into(),
+                            FileIssueReason::ReferenceChanged,
+                        ));
+                    }
                     languages.source = None;
                     dirty = true;
+                } else {
+                    dirty = overrides.path.is_some();
                 }
                 Some(file)
             }

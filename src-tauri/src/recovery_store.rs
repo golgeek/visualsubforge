@@ -143,9 +143,7 @@ impl Record {
         translation: Option<crate::document::translation::Stored>,
     ) {
         if let Some(context) = &translation {
-            self.version = self
-                .version
-                .max(if context.has_languages() { 11 } else { 5 });
+            self.version = self.version.max(if context.needs_v11() { 11 } else { 5 });
         }
         self.translation = translation;
     }
@@ -200,14 +198,14 @@ impl Record {
     }
 
     pub(crate) fn set_review(&mut self, review: Option<crate::document::review::Stored>) {
-        if review.is_some() {
-            self.version =
-                self.version
-                    .max(if review.as_ref().is_some_and(|r| r.has_discussion()) {
-                        8
-                    } else {
-                        7
-                    });
+        if let Some(context) = &review {
+            self.version = self.version.max(if context.needs_v11() {
+                11
+            } else if context.has_discussion() {
+                8
+            } else {
+                7
+            });
         }
         self.review = review;
     }
@@ -220,9 +218,10 @@ impl Record {
         crate::document::translation::Context,
         crate::document::review::Context,
     )> {
-        let languages = self.translation.as_ref().is_some_and(|t| t.has_languages());
+        let needs_v11 = self.translation.as_ref().is_some_and(|t| t.needs_v11())
+            || self.review.as_ref().is_some_and(|r| r.needs_v11());
         if !matches!(self.version, 1..=11)
-            || (self.version == 11) != languages
+            || (self.version == 11) != needs_v11
             || (self.version < 11 && (self.version == 10) != self.decoding.is_some())
             || (self.version < 9 && self.groups.is_some())
             || (self.version < 3 && self.resynced)
@@ -680,6 +679,55 @@ mod tests {
         std::fs::write(file, b"corrupt since listing").unwrap();
         assert!(recover(dir.path(), &id).is_err());
     }
+    #[test]
+    fn recovery_keeps_reference_guesses_even_before_a_language_is_selected() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("original.srt");
+        let bytes = Codec::Western
+            .encode("1\n00:00:00,000 --> 00:00:01,000\nÉté\n\n")
+            .unwrap();
+        fs::write(&input, &bytes).unwrap();
+        let original =
+            vsf_application::translation::Reference::parse(bytes, Some("srt"), || Ok(())).unwrap();
+        let reading = original.decoding();
+        assert!(reading.guessed());
+        let project: crate::document::translation::ProjectContext =
+            serde_json::from_value(serde_json::json!({
+                "reference": { "path": "original.srt", "format": "srt",
+                    "sha256": original.fingerprint(), "offsetMs": 0 },
+                "copiedFrom": null
+            }))
+            .unwrap();
+        let context = project
+            .load(dir.path(), &Default::default())
+            .map_err(|e| e.message)
+            .unwrap();
+        fs::remove_file(input).unwrap();
+        for review in [false, true] {
+            let mut record = record(&dir.path().join("working.srt"));
+            if review {
+                record.set_review(Some(
+                    serde_json::from_value(serde_json::json!({
+                        "reference": context.stored().unwrap(),
+                        "options": vsf_application::comparison::Options::default(),
+                    }))
+                    .unwrap(),
+                ));
+            } else {
+                record.set_translation(context.stored().unwrap());
+            }
+            assert_eq!(record.version, 11);
+            let (_, translation, comparison) = record.validate().unwrap();
+            let restored = if review {
+                comparison.reference
+            } else {
+                translation
+            };
+            assert!(restored.languages.is_empty());
+            assert_eq!(restored.reference.unwrap().reference.decoding(), reading);
+        }
+    }
+
     #[test]
     fn language_recovery_preserves_legacy_bytes_and_rejects_misplaced_direction() {
         let context = crate::document::translation::Context {

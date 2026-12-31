@@ -116,7 +116,7 @@
   "createExists": "Un fichier existe déjà à cet emplacement : {{path}}. Choisissez un autre nom ou dossier.",
   "createSubtitleChanged": "Les sous-titres ont changé sur le disque. Choisissez « {{cancel}} », puis « {{action}} » pour conserver les deux versions.",
   "createDetail": "Impossible de créer le projet. {{detail}}",
-  "issue_referenceChanged": "Choisissez le fichier attendu. Le rechargement efface la langue source.",
+  "issue_referenceChanged": "Le fichier de référence ou son encodage a changé. Choisissez le fichier attendu ou rechargez la référence et indiquez à nouveau la langue source.",
   "issue_referenceUnavailable": "Vérifiez l’accès à la référence ou indiquez son nouvel emplacement.",
   "issue_originalChanged": "L’original a changé. Choisissez le fichier attendu ou terminez la révision.",
   "issue_originalUnavailable": "Choisissez le fichier original ou terminez la révision.",

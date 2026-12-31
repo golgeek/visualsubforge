@@ -32,18 +32,37 @@ for (const language of layoutLocales) {
       const direction = panel.locator('.direction');
       const options = button(t('options'));
       const offset = panel.getByRole('textbox', { name: t('offsetField') });
+      const text = page.getByRole('textbox', {
+        name: ui.t('editor:text'),
+        exact: true,
+      });
+      const cell = page.locator(
+        '.cue-table [data-cue-id="1"] [data-cell="text"]',
+      );
       await expect(source).toBeDisabled();
       await expect(target).toHaveValue('');
+      await expect(text).toHaveAttribute('lang', '');
+      await expect(cell).toHaveAttribute('lang', '');
+      const unset = async () => {
+        await expect(direction).toHaveRole('status');
+        await expect(direction).toHaveClass(/sr-only/);
+        await expect(direction).toContainText(t('sourceLanguage'));
+        await expect(direction).toContainText(t('targetLanguage'));
+        await expect(direction).toContainText(t('unset'));
+      };
       await target.fill('fr_CA');
       await apply.press('Enter');
       await expect(target).toBeFocused();
       await expect(target).toHaveAccessibleDescription(t('invalidLanguage'));
-      await expect(direction).toHaveCount(0);
+      await unset();
       await target.fill(' fr-CA ');
       await target.press('Enter');
       await expect(apply).toBeFocused();
       await expect(direction).toContainText(t('unset'));
       await expect(direction).toContainText('fr-CA');
+      await expect(text).toHaveAttribute('lang', 'fr-CA');
+      await expect(cell).toHaveAttribute('lang', 'fr-CA');
+      await expect(direction).not.toHaveClass(/sr-only/);
       await target.fill(' FR-ca ');
       await target.press('Enter');
       await expect(target).toHaveValue('fr-CA');
@@ -89,11 +108,21 @@ for (const language of layoutLocales) {
       await expect(
         panel.getByText(t('offset', { value: '-255' })),
       ).toBeVisible();
+      await expect(button(t('apply'))).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(source).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(target).toBeFocused();
       await expect(target).toHaveValue('es-419');
       await expect(direction).toContainText('fr-CA');
       await apply.press('Enter');
       await expect(direction).toContainText('es-419');
-      await options.click();
+      await expect(text).toHaveAttribute('lang', 'es-419');
+      await expect(cell).toHaveAttribute('lang', 'es-419');
+      await offset.fill('+15');
+      await offset.press('Enter');
+      await expect(options).toBeFocused();
+      await expect(options).toHaveAttribute('aria-expanded', 'false');
       await expect(
         panel.getByText('Été 世界', { exact: true }),
       ).toHaveAttribute('lang', 'zh-Hant-TW');
@@ -104,7 +133,9 @@ for (const language of layoutLocales) {
       await expect(target).toHaveValue('es-419');
       await target.fill('  ');
       await apply.press('Enter');
-      await expect(direction).toHaveCount(0);
+      await unset();
+      await expect(text).toHaveAttribute('lang', '');
+      await expect(cell).toHaveAttribute('lang', '');
       await expect(target).toHaveValue('');
     });
   }
@@ -144,4 +175,48 @@ test('a failed language change keeps the previous direction and new draft', asyn
   await expect(direction).toContainText(/fr.*en-US/);
   await panel.getByRole('button', { name: 'Replace reference…' }).click();
   await expect(direction).toContainText(/Unset.*en-US/);
+  const text = page.getByRole('textbox', { name: 'Subtitle text' });
+  await expect(text).toHaveAttribute('lang', 'en-US');
+  await text.fill('');
+  await expect(text).not.toHaveAttribute('lang');
+  await expect(text).toHaveAttribute(
+    'placeholder',
+    localeText('en').t('editor:placeholder'),
+  );
+});
+
+test('estimated encoding and unsaved language stay distinct in a narrow panel', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 400, height: 300 });
+  await page.goto(
+    '/tests/frontend/projects/?referenceTrial=translation&legacyReference&restoreEstimated',
+  );
+  const panel = page.getByRole('region', { name: 'Translation reference' });
+  const options = panel.getByRole('button', { name: 'Options' });
+  await options.click();
+  const source = panel.getByRole('textbox', { name: 'Source language' });
+  await source.fill('hu');
+  await source.press('Enter');
+  await expect(panel.locator('.direction')).toContainText('hu');
+  await options.click();
+  const warnings = panel.locator('header .warning');
+  await expect(warnings).toHaveCount(2);
+  expect(
+    await warnings.evaluateAll((nodes) => {
+      const [a, b] = nodes.map((node) => node.getBoundingClientRect());
+      return (
+        a &&
+        b &&
+        (a.right <= b.left ||
+          a.left >= b.right ||
+          a.bottom <= b.top ||
+          a.top >= b.bottom)
+      );
+    }),
+  ).toBeTruthy();
+  await panel.getByRole('button', { name: /Estimated/ }).click();
+  await expect(
+    panel.getByRole('combobox', { name: 'Check reference encoding' }),
+  ).toHaveAccessibleDescription(localeText('en').t('translation:sourceReset'));
 });

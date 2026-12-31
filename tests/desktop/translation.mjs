@@ -319,6 +319,10 @@ export async function translationWorkflow({
       await ready();
       assert.equal(await readFile(target, 'utf8'), original);
       const translatedText = `Translated ${firstText}`;
+      // Keep a real incomplete timing draft through both context changes.
+      // A complete edit can commit automatically after a 700 ms pause.
+      const start = await browser.$('[aria-label="Cue start"]').getValue();
+      await input('Cue start', '00:00:');
       await input('Subtitle text', translatedText);
       const beforeOffset = await status();
       if (special) await applyLanguages(direction);
@@ -339,6 +343,11 @@ export async function translationWorkflow({
         ).includes(firstText),
       );
       assert.equal(await editorText(), translatedText);
+      assert.equal(
+        await browser.$('[aria-label="Cue start"]').getValue(),
+        '00:00:',
+      );
+      await input('Cue start', start);
       await commitCue(browser);
       const edited = await documentIs(
         'translation edit accepted',
@@ -408,6 +417,7 @@ export async function translationWorkflow({
           `Changed reference ${firstText}`,
         );
         await writeFile(source, changed);
+        await input('Cue start', '00:00:');
         await input(
           'Subtitle text',
           'Protect draft across reference preflight',
@@ -423,6 +433,10 @@ export async function translationWorkflow({
         await click('Cancel Open');
         await ready();
         assert.deepEqual(await status(), before);
+        assert.equal(
+          await browser.$('[aria-label="Cue start"]').getValue(),
+          '00:00:',
+        );
         assert.equal(
           await editorText(),
           'Protect draft across reference preflight',
@@ -628,6 +642,7 @@ export async function translationWorkflow({
     );
     await ready();
     await panel();
+    await input('Cue start', '00:00:');
     await input('Subtitle text', 'Unapplied mixed-format translation');
     await click('Attach reference…');
     await documentIs(
@@ -640,6 +655,10 @@ export async function translationWorkflow({
       target: direction.source,
     });
     await offset(125);
+    assert.equal(
+      await browser.$('[aria-label="Cue start"]').getValue(),
+      '00:00:',
+    );
     assert.equal(await editorText(), 'Unapplied mixed-format translation');
     assert.deepEqual((await status()).cues, before.cues);
     assert.deepEqual((await status()).format, before.format);

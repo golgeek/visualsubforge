@@ -132,6 +132,11 @@ impl Context {
     }
 }
 impl Stored {
+    pub(crate) fn needs_v11(&self) -> bool {
+        self.reference
+            .as_ref()
+            .is_some_and(translation::Stored::needs_v11)
+    }
     pub(crate) fn has_discussion(&self) -> bool {
         !self.discussion.empty() || self.package.is_some()
     }

@@ -459,9 +459,11 @@
   </div>
 
   <div class="text-area">
-    <!-- Subtitle language is unknown. The empty field's placeholder belongs to the UI. -->
+    <!-- An unset language must not inherit the UI language. The empty field's placeholder belongs to the UI. -->
     <textarea
-      lang={subtitles.text ? '' : undefined}
+      lang={subtitles.text
+        ? (doc.translation?.languages.target ?? '')
+        : undefined}
       onkeydown={editorKeydown}
       aria-label={t('text')}
       bind:this={textEditor}

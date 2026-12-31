@@ -479,6 +479,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           savedSubtitle = project.subtitlePath;
           if (attachReference)
             doc.translation = structuredClone(referenceSummary);
+          if (query.has('legacyReference') && query.has('restoreEstimated'))
+            doc.translation = {
+              ...referenceSummary,
+              reference: {
+                ...referenceSummary.reference,
+                decoding: { codec: 'windows-1252', evidence: 'likely' },
+              },
+            };
           currentAttachment = { path: '/work.vsfproject', token: 41 };
           return currentAttachment;
         case 'project_subtitle_reference':
