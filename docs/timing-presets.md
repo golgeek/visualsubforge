@@ -109,16 +109,23 @@ will do. Times are milliseconds. The counts apply to the linked revisions.
 | Input | Snap | Gap | Before / after | Imported / skipped |
 | --- | --- | ---: | ---: | ---: |
 | [Spirit plugin pack, SW2_UK_FR](https://github.com/hiddenspirit/vss-plugins/blob/4a1a08de95dc3580844dadd7d5fbcc26db8ffdbf/presets/SW2_UK_FR.ini) | Off | 120 | 80 / 80 | 3 / 59 |
-| [Enhanced 1.2.33.0 portable](https://github.com/Red5goahead/VisualSubSync-Enhanced/releases/tag/1.2.33.0), `deploy/VisualSubSync.ini` | On | 30 | 0 / 0 | 4 / 489 |
+| [Enhanced 1.2.33.0 portable](https://github.com/Red5goahead/VisualSubSync-Enhanced/releases/tag/1.2.33.0) | On | 30 | 0 / 0 | 4 / 489 |
 | [Baguette SW2_UK_FR](https://github.com/ChippedW/VisualSubSync_Baguette/blob/b05cd33afeec8bc89d41ad3d02c615c70665ef0b/presets/SW2_UK_FR.ini) | Off | 120 | 80 / 80 | 3 / 54 |
 | [Baguette ITASA_IT](https://github.com/ChippedW/VisualSubSync_Baguette/blob/b05cd33afeec8bc89d41ad3d02c615c70665ef0b/presets/ITASA_IT.ini) | Off | 30 | 0 / 0 | 3 / 65 |
 | [Baguette VSS2_EL](https://github.com/ChippedW/VisualSubSync_Baguette/blob/b05cd33afeec8bc89d41ad3d02c615c70665ef0b/presets/VSS2_EL.ini) | Off | 120 | 130 / 130 | 3 / 69 |
 
-ITASA_IT and VSS2_EL are adaptations. In particular, the
-[archived VSS 2 source](https://github.com/ChippedW/VisualSubSync_Baguette/blob/8779df15d7ec70b31d01c1a3bedd35712080a591/PreferencesFormUnit.pas#L935-L940)
-starts with snapping enabled. VSS2_EL omits the switch. No original VSS 2
-INI was available for that comparison. [Spirit](https://github.com/hiddenspirit/visualsubsync/blob/8a04347e42606c5e2c709308e22b1dceeda8f833/PreferencesFormUnit.pas#L726)
-can retain the current switch when the key is missing.
+[Spirit](https://github.com/hiddenspirit/visualsubsync/blob/8a04347e42606c5e2c709308e22b1dceeda8f833/PreferencesFormUnit.pas#L509),
+[Baguette](https://github.com/ChippedW/VisualSubSync_Baguette/blob/b05cd33afeec8bc89d41ad3d02c615c70665ef0b/PreferencesFormUnit.pas#L1355)
+and [VSS 2](https://github.com/ChippedW/VisualSubSync_Baguette/blob/8779df15d7ec70b31d01c1a3bedd35712080a591/PreferencesFormUnit.pas#L935)
+default to snapping on. The four standalone presets omit `EnableMouseSnapping`,
+so importing any of them in VSF turns Snap off.
+[Spirit can retain the current setting](https://github.com/hiddenspirit/visualsubsync/blob/8a04347e42606c5e2c709308e22b1dceeda8f833/PreferencesFormUnit.pas#L726)
+when the key is missing. ITASA_IT and VSS2_EL are adaptations.
+No original VSS 2 INI was available for comparison.
+
+For the Enhanced row, use `deploy/VisualSubSync.ini` from
+`VisualSubSyncEnh-portable-1.2.33.0.zip`. The extracted INI's SHA-256 is
+`ed5fd78c5d4ed08e096cdd75967bfe37419bab892e37c06148d9a3aef0579b84`.
 
 ### What to check by hand
 
