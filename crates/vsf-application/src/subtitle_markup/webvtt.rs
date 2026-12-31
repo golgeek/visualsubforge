@@ -180,3 +180,14 @@ pub(crate) fn walk<E>(
     }
     Ok(summary)
 }
+
+/// Inspect a protected token using the same grammar as the reading projection.
+/// Keep the original annotation spelling (including character references).
+pub(crate) fn voice(token: &str) -> Option<&str> {
+    let body = token.strip_prefix('<')?.strip_suffix('>')?;
+    if token.len() > 4096 || tag(body)? != ("v", false) {
+        return None;
+    }
+    let (_, name) = body.split_once([' ', '\t'])?;
+    Some(name.trim_matches([' ', '\t']))
+}

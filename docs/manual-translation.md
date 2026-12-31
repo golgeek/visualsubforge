@@ -78,6 +78,20 @@ indexed interval queries, exact original bytes and format-aware text projection.
 They have no filesystem, Tauri, frontend or native media dependencies. Format
 validation continues through the existing bounded subtitle reader/parser.
 
+For reverse queries, build a `TargetIndex` once for the captured target document
+and pass a row from `browse` or `matches`. Its source index belongs to that
+reference snapshot. Each returned target position and cue ID belongs to the
+borrowed target revision. Use the page total to distinguish no match from a
+later page. A timing match alone never confirms a translation.
+
+`translation::speakers` reads ASS/SSA Name and Actor separately, skipping leading
+spaces and tabs and omitting empty fields. It reads WebVTT voice annotations
+in source order, preserving their markup spelling.
+These are cue-level hints. They can disagree or apply to only part of a line.
+An empty list means no explicit evidence. Ambiguous WebVTT markup or a cue over
+the 64 KiB inspection limit returns an error instead of partial voice evidence.
+SRT dialogue labels are not treated as metadata.
+
 The desktop owner now keeps accepted reference context with Rust's loaded target,
 separate from its existing Editor history. Context consists of the immutable
 reference, signed offset, copied-source provenance and a project-dirty flag.

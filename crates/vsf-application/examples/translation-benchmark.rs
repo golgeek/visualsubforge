@@ -10,7 +10,7 @@ use std::{
 use subtitle_core::{Edit, Editor, Milliseconds};
 use vsf_application::{
     subtitle_file,
-    translation::{Offset, PageRequest, Reference},
+    translation::{Offset, PageRequest, Reference, TargetIndex, speakers},
 };
 
 fn page(offset: usize) -> PageRequest {
@@ -88,6 +88,27 @@ fn exercise(original: &[u8], extension: &str, dense: bool) -> Result<(), String>
         }
     }
     let target = reference.copy_target();
+    {
+        let index = TargetIndex::new(&target.document, || Ok(()))?;
+        for offset in (0..10_000).step_by(200) {
+            let rows = reference.browse(Offset::default(), page(offset), || Ok(()))?;
+            for row in rows.rows {
+                std::hint::black_box(speakers(row.cue, reference.format())?);
+                // One full page per offset for identical dense intervals.
+                if dense && row.source_index != offset {
+                    continue;
+                }
+                let start = if dense { offset } else { 0 };
+                let matches = index.matches(&row, page(start), || Ok(()))?;
+                assert_eq!(matches.total, if dense { 10_000 } else { 1 });
+                assert_eq!(matches.rows.len(), if dense { 200 } else { 1 });
+                for (i, link) in matches.rows.iter().enumerate() {
+                    assert_eq!(link.target_index, row.source_index + i);
+                    assert_eq!(link.overlap_ms, row.cue.end().get() - row.cue.start().get());
+                }
+            }
+        }
+    }
     let mut editor = Editor::with_properties(target.document, target.source);
     let last = editor.document().cues().last().ok_or("missing last cue")?;
     let edit = Edit::Text {
@@ -192,7 +213,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "{}",
         serde_json::json!({
             "cpu_budget_ms": 500, "workloads": workloads, "passed": passed,
-            "scope": "Application reference preparation, all-cue reading/matching or dense paging/cancel, independent target edit/reopen/Undo/Redo; excludes desktop and project/recovery IO"
+            "scope": "Application reference preparation, all-cue reading, speaker evidence, bidirectional matching or dense paging/cancel, independent target edit/reopen/Undo/Redo; excludes desktop and project/recovery IO"
         })
     );
     if !passed {

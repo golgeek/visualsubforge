@@ -8,6 +8,9 @@ use std::sync::Arc;
 use subtitle_core::{Cue, Milliseconds};
 use subtitle_formats::{Format, Parsed};
 
+mod evidence;
+pub use evidence::{Speaker, SpeakerOrigin, speakers};
+
 pub const MAX_READING_BYTES: usize = crate::subtitle_markup::MAX_CUE_BYTES;
 pub const MAX_PAGE_ROWS: usize = 200;
 
@@ -75,15 +78,148 @@ struct Data {
     fingerprint: String,
     decoding: crate::encoding::Decoding,
     parsed: Parsed,
+    timeline: Timeline,
+}
+#[derive(Debug)]
+struct Timeline {
     // Chronological order with original order breaking ties. Prefix maxima allow
     // skipping early cues without dropping a long cue spanning later short ones.
-    timeline: Vec<IndexedCue>,
+    entries: Vec<IndexedCue>,
 }
 #[derive(Debug)]
 struct IndexedCue {
     source_index: usize,
     prefix_end_ms: u64,
 }
+impl Timeline {
+    fn new(cues: &[Cue], mut checkpoint: impl FnMut() -> Result<()>) -> Result<Self> {
+        checkpoint()?;
+        let mut entries = Vec::with_capacity(cues.len());
+        for source_index in 0..cues.len() {
+            if source_index % 128 == 0 {
+                checkpoint()?;
+            }
+            entries.push(IndexedCue {
+                source_index,
+                prefix_end_ms: 0,
+            });
+        }
+        entries
+            .sort_unstable_by_key(|entry| (cues[entry.source_index].start(), entry.source_index));
+        checkpoint()?;
+        let mut end = 0;
+        for (index, entry) in entries.iter_mut().enumerate() {
+            if index % 128 == 0 {
+                checkpoint()?;
+            }
+            end = end.max(cues[entry.source_index].end().get());
+            entry.prefix_end_ms = end;
+        }
+        checkpoint()?;
+        Ok(Self { entries })
+    }
+
+    fn candidates(&self, cues: &[Cue], lower: i64, upper: i64) -> &[IndexedCue] {
+        let from = self
+            .entries
+            .partition_point(|entry| entry.prefix_end_ms as i64 <= lower);
+        let to = self
+            .entries
+            .partition_point(|entry| (cues[entry.source_index].start().get() as i64) < upper);
+        &self.entries[from.min(to)..to]
+    }
+
+    // Shift the query into the indexed document's clock. Signed endpoints
+    // preserve intervals before zero and beyond the last representable cue.
+    fn overlaps<T>(
+        &self,
+        cues: &[Cue],
+        query: std::ops::Range<i64>,
+        page: PageRequest,
+        mut checkpoint: impl FnMut() -> Result<()>,
+        mut row: impl FnMut(usize, u64) -> T,
+    ) -> Result<(usize, Vec<T>)> {
+        page.validate()?;
+        if query.end <= query.start {
+            return Err("Target interval must have a positive duration".into());
+        }
+        checkpoint()?;
+        let mut total = 0;
+        let candidates = self.candidates(cues, query.start, query.end);
+        let mut rows = Vec::with_capacity(page.limit.min(candidates.len()));
+        for (index, entry) in candidates.iter().enumerate() {
+            if index % 128 == 0 {
+                checkpoint()?;
+            }
+            let cue = &cues[entry.source_index];
+            let overlap = (cue.end().get() as i64).min(query.end)
+                - (cue.start().get() as i64).max(query.start);
+            if overlap > 0 {
+                if total >= page.offset && rows.len() < page.limit {
+                    rows.push(row(entry.source_index, overlap as u64));
+                }
+                total += 1;
+            }
+        }
+        checkpoint()?;
+        Ok((total, rows))
+    }
+}
+
+/// Reverse lookup over one accepted target snapshot. Borrowing its cues keeps
+/// the index tied to that revision without cloning document text or history.
+pub struct TargetIndex<'a> {
+    cues: &'a [Cue],
+    timeline: Timeline,
+}
+
+#[derive(Debug)]
+pub struct TargetRow<'a> {
+    pub target_index: usize,
+    pub cue: &'a Cue,
+    pub overlap_ms: u64,
+}
+
+#[derive(Debug)]
+pub struct TargetPage<'a> {
+    pub total: usize,
+    pub rows: Vec<TargetRow<'a>>,
+}
+
+impl<'a> TargetIndex<'a> {
+    pub fn new(
+        document: &'a subtitle_core::Document,
+        checkpoint: impl FnMut() -> Result<()>,
+    ) -> Result<Self> {
+        let cues = document.cues();
+        Ok(Self {
+            cues,
+            timeline: Timeline::new(cues, checkpoint)?,
+        })
+    }
+
+    /// Use the already-mapped interval from browse or matches exactly once.
+    pub fn matches(
+        &self,
+        source: &Row<'_>,
+        page: PageRequest,
+        checkpoint: impl FnMut() -> Result<()>,
+    ) -> Result<TargetPage<'a>> {
+        let (total, rows) = self.timeline.overlaps(
+            self.cues,
+            source.mapped_start_ms..source.mapped_end_ms,
+            page,
+            checkpoint,
+            |target_index, overlap_ms| TargetRow {
+                target_index,
+                cue: &self.cues[target_index],
+                overlap_ms,
+            },
+        )?;
+        Ok(TargetPage { total, rows })
+    }
+}
+
 impl Reference {
     pub fn parse(
         bytes: Vec<u8>,
@@ -130,29 +266,8 @@ impl Reference {
         decoding: crate::encoding::Decoding,
         mut checkpoint: impl FnMut() -> Result<()>,
     ) -> Result<Self> {
-        checkpoint()?;
         let cues = parsed.document.cues();
-        let mut timeline = Vec::with_capacity(cues.len());
-        for source_index in 0..cues.len() {
-            if source_index % 128 == 0 {
-                checkpoint()?;
-            }
-            timeline.push(IndexedCue {
-                source_index,
-                prefix_end_ms: 0,
-            });
-        }
-        timeline
-            .sort_unstable_by_key(|entry| (cues[entry.source_index].start(), entry.source_index));
-        checkpoint()?;
-        let mut end = 0;
-        for (index, entry) in timeline.iter_mut().enumerate() {
-            if index % 128 == 0 {
-                checkpoint()?;
-            }
-            end = end.max(cues[entry.source_index].end().get());
-            entry.prefix_end_ms = end;
-        }
+        let timeline = Timeline::new(cues, &mut checkpoint)?;
         let fingerprint = format!("{:x}", Sha256::digest(&bytes));
         checkpoint()?;
         Ok(Self(Arc::new(Data {
@@ -219,14 +334,11 @@ impl Reference {
         })
     }
     fn candidates(&self, start: Milliseconds, end: Milliseconds, offset: Offset) -> &[IndexedCue] {
-        let lower = start.get() as i64 - offset.get();
-        let upper = end.get() as i64 - offset.get();
-        let timeline = &self.0.timeline;
-        let from = timeline.partition_point(|entry| entry.prefix_end_ms as i64 <= lower);
-        let to = timeline.partition_point(|entry| {
-            (self.cues()[entry.source_index].start().get() as i64) < upper
-        });
-        &timeline[from.min(to)..to]
+        self.0.timeline.candidates(
+            self.cues(),
+            start.get() as i64 - offset.get(),
+            end.get() as i64 - offset.get(),
+        )
     }
 
     /// The union of the actual target intervals, without filling gaps between
@@ -271,31 +383,15 @@ impl Reference {
         end: Milliseconds,
         offset: Offset,
         page: PageRequest,
-        mut checkpoint: impl FnMut() -> Result<()>,
+        checkpoint: impl FnMut() -> Result<()>,
     ) -> Result<Page<'_>> {
-        page.validate()?;
-        if end <= start {
-            return Err("Target interval must have a positive duration".into());
-        }
-        checkpoint()?;
-        let mut total = 0;
-        let candidates = self.candidates(start, end, offset);
-        let mut rows = Vec::with_capacity(page.limit.min(candidates.len()));
-        for (index, entry) in candidates.iter().enumerate() {
-            if index % 128 == 0 {
-                checkpoint()?;
-            }
-            let cue = &self.cues()[entry.source_index];
-            let overlap = offset.map(cue.end()).min(end.get() as i64)
-                - offset.map(cue.start()).max(start.get() as i64);
-            if overlap > 0 {
-                if total >= page.offset && rows.len() < page.limit {
-                    rows.push(self.row(entry.source_index, offset, Some(overlap as u64)));
-                }
-                total += 1;
-            }
-        }
-        checkpoint()?;
+        let (total, rows) = self.0.timeline.overlaps(
+            self.cues(),
+            start.get() as i64 - offset.get()..end.get() as i64 - offset.get(),
+            page,
+            checkpoint,
+            |index, overlap| self.row(index, offset, Some(overlap)),
+        )?;
         Ok(Page { total, rows })
     }
     /// A reading aid, not subtitle rendering or an HTML fragment. The caller must
