@@ -164,7 +164,7 @@ fn run_pipe<T: Send>(
         let start = Instant::now();
         let status = loop {
             if cancellation.is_cancelled() {
-                return Err(Error::Cancelled);
+                break Err(Error::Cancelled);
             }
             if reader_failed.load(Ordering::Relaxed) {
                 // Reap drops before the scope joins the other pipe. A successful
@@ -172,14 +172,20 @@ fn run_pipe<T: Send>(
                 return join_output()?;
             }
             if start.elapsed() >= timeout {
-                return Err(Error::Timeout);
+                break Err(Error::Timeout);
             }
-            if let Some(status) = child.0.try_wait()? {
-                break status;
+            match child.0.try_wait() {
+                Ok(Some(status)) => break Ok(status),
+                Ok(None) => thread::sleep(Duration::from_millis(10)),
+                Err(error) => break Err(error.into()),
             }
-            thread::sleep(Duration::from_millis(10));
         };
-        let output = join_output()?;
+        // Close the pipes before joining a blocked reader. Join explicitly even
+        // on abort so a reader panic cannot replace the supervisor's error.
+        drop(child);
+        let output = join_output();
+        let status = status?;
+        let output = output?;
         let diagnostic = diagnostic
             .join()
             .map_err(|_| Error::Message("Diagnostic reader panicked".into()))??;
@@ -323,6 +329,31 @@ mod tests {
             matches!(result, Err(Error::Message(ref message)) if message == "Output reader panicked"),
             "{result:?}"
         );
+    }
+
+    #[test]
+    fn reader_panic_during_cleanup_preserves_cancellation_or_timeout() {
+        for cancel in [true, false] {
+            let token = Cancellation::default();
+            let result = run_stderr(
+                child_command("sleep"),
+                &token,
+                Duration::from_secs(if cancel { 10 } else { 0 }),
+                |reader| -> Result<()> {
+                    if cancel {
+                        token.cancel();
+                    }
+                    // EOF follows the supervisor killing the child.
+                    limited(reader, 1024)?;
+                    panic!("Simulated parser bug during cleanup");
+                },
+            );
+            if cancel {
+                assert!(matches!(result, Err(Error::Cancelled)));
+            } else {
+                assert!(matches!(result, Err(Error::Timeout)));
+            }
+        }
     }
 
     #[test]
