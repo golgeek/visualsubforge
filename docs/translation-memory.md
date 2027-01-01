@@ -17,8 +17,10 @@ bytes. The reader requires a byte-for-byte round trip through the v1 encoder,
 including field order, string escaping and explicit nulls. Do not reformat
 the file. The [wire tests](../crates/vsf-application/src/translation_memory/tests.rs)
 pin example bytes. A change to those conventions needs a compatibility reader
-or a new version. Reject unsupported versions and migrate through a separately
-verified copy, keeping the original.
+or a new version. The reader checks the format and version before applying
+v1 rules, so a future header can change other fields. If the version is
+unsupported, keep the original and use a compatible reader to migrate a
+separately verified copy.
 
 The first line gives the format, version, publication and exact record count.
 For example, an empty snapshot consists of this line alone.
@@ -42,12 +44,19 @@ Keep regional variants and reverse directions separate.
   Preserve each zero-based position, cue ID, unshifted millisecond interval
   and raw text including markup. Add the offset to source times only when
   mapping to the target timeline. Mapped times can be negative. A cue ID or
-  revision alone cannot identify a live document.
+  revision alone cannot identify a live document. ASS and SSA require 10 ms
+  increments and literal `\N` hard breaks instead of physical newlines.
+  SRT disallows blank lines inside a cue. WebVTT requires nondecreasing
+  cue starts, no empty lines or literal `-->` in text, and strictly
+  increasing internal timestamps inside the original interval.
 - `speakers` is null when unavailable, an empty list when checked and absent,
   or ordered raw values with their origin. ASS and SSA keep `name` and
   `actor` separately. WebVTT can carry multiple `voice` values. SRT has no
-  speaker fields. Supplied WebVTT evidence must agree with the voice tags
-  in order. Use null when markup makes identification unreliable.
+  speaker fields. ASS and SSA names follow Translation Reference. Omit
+  leading ASCII spaces and tabs, preserve trailing and Unicode whitespace,
+  and reject commas and line breaks. Supplied WebVTT evidence must agree with
+  the voice tags in order. Use null when markup makes identification
+  unreliable.
 - A `term` carries a source term, preferred translation and optional usage
   note. It never counts as a dialogue approval.
 

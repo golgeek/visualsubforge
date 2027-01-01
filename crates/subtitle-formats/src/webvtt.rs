@@ -241,9 +241,11 @@ pub fn validate_payload(text: &str) -> Result<()> {
     }
     Ok(())
 }
-fn validate_timestamps(cue: &Cue) -> Result<()> {
-    let mut rest = cue.text();
-    let mut previous = cue.start();
+/// Check cue text and embedded timestamps against the original, unshifted interval.
+pub fn validate_timed_payload(text: &str, start: Milliseconds, end: Milliseconds) -> Result<()> {
+    validate_payload(text)?;
+    let mut rest = text;
+    let mut previous = start;
     while let Some(open) = rest.find('<') {
         rest = &rest[open + 1..];
         let Some(close) = rest.find('>') else {
@@ -252,7 +254,7 @@ fn validate_timestamps(cue: &Cue) -> Result<()> {
         let token = &rest[..close];
         if token.as_bytes().first().is_some_and(u8::is_ascii_digit) {
             let time = parse_time(token)?;
-            if time <= previous || time >= cue.end() {
+            if time <= previous || time >= end {
                 return Err("WebVTT internal timestamps must increase strictly inside the cue interval; edit the markers together with its timing".into());
             }
             previous = time;
@@ -417,8 +419,7 @@ pub(super) fn parse_with_ids(input: &str, id_at: impl Fn(usize) -> CueId) -> Res
                 identifier_text.into(),
                 input[t.settings.clone()].into(),
             )?);
-            validate_payload(cue.text())?;
-            validate_timestamps(&cue)?;
+            validate_timed_payload(cue.text(), cue.start(), cue.end())?;
             cues.push(cue);
             originals.insert(id, blocks.len());
             Ok(Content::Cue(Original {
@@ -578,8 +579,7 @@ fn write_document(document: &Document, source: &Source, sink: impl FnMut(&str)) 
     let mut previous_original = None;
     for cue in document.cues() {
         let m = metadata(cue)?;
-        validate_payload(cue.text())?;
-        validate_timestamps(cue)?;
+        validate_timed_payload(cue.text(), cue.start(), cue.end())?;
         if !m.identifier.is_empty() && !identifiers.insert(m.identifier) {
             return Err(
                 "WebVTT cue identifiers must remain unique; the edit was not accepted".into(),

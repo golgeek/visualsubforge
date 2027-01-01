@@ -37,13 +37,31 @@ struct Header {
 }
 
 impl Header {
-    fn validate(&self) -> Result<()> {
-        if self.format != FORMAT {
+    fn read(line: &[u8]) -> Result<Self> {
+        // Future versions may change every field except the format discriminator.
+        // Inspect it before requiring the exact v1 fields and canonical bytes.
+        #[derive(Deserialize)]
+        struct Version {
+            format: String,
+            version: u32,
+        }
+        const MALFORMED: &str = "Malformed translation memory line";
+        let text = std::str::from_utf8(line).map_err(|_| MALFORMED)?;
+        // Serde also accepts positional arrays for structs. Require a JSON object.
+        if !text.trim_ascii_start().starts_with('{') {
+            return Err(MALFORMED.into());
+        }
+        let version: Version = serde_json::from_str(text).map_err(|_| MALFORMED)?;
+        if version.format != FORMAT {
             return Err("Expected a VSF translation memory".into());
         }
-        if self.version != VERSION {
+        if version.version != VERSION {
             return Err("Unsupported translation memory version".into());
         }
+        decode(line)
+    }
+
+    fn validate(&self) -> Result<()> {
         let Publication {
             memory_id,
             publication_id,
@@ -86,7 +104,7 @@ impl<R: Read + Seek> Snapshot<R> {
         let mut line = Vec::new();
         let mut offset = 0;
         read_line(&mut input, &mut line, &mut offset)?;
-        let header: Header = decode(&line)?;
+        let header = Header::read(&line)?;
         header.validate()?;
         let mut hash = Sha256::new();
         hash.update(&line);
@@ -107,12 +125,13 @@ impl<R: Read + Seek> Snapshot<R> {
                 digest: Sha256::digest(&line).into(),
             });
         }
-        if !input
-            .fill_buf()
-            .map_err(|_| "Cannot check end of translation memory")?
-            .is_empty()
-        {
-            return Err("Unexpected data after translation memory records".into());
+        loop {
+            match input.fill_buf() {
+                Ok([]) => break,
+                Ok(_) => return Err("Unexpected data after translation memory records".into()),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => checkpoint()?,
+                Err(_) => return Err("Cannot check end of translation memory".into()),
+            }
         }
         checkpoint()?;
         Ok(Self {

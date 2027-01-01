@@ -8,7 +8,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use subtitle_core::{Cue, Milliseconds};
-use subtitle_formats::Format;
+use subtitle_formats::{Format, srt, webvtt};
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -146,7 +146,10 @@ impl Record {
 impl Group {
     fn validate(&self) -> Result<()> {
         if !(1..=64).contains(&self.cues.len())
-            || self.cues.windows(2).any(|w| w[0].index >= w[1].index)
+            || self.cues.windows(2).any(|w| {
+                w[0].index >= w[1].index
+                    || (self.format == Format::WebVtt && w[0].start_ms > w[1].start_ms)
+            })
         {
             return Err("Expected 1–64 approved cues in file order".into());
         }
@@ -161,8 +164,21 @@ impl Group {
                 .checked_sub(cue.text.len())
                 .ok_or("Approved text exceeds 64 KiB")?;
             let time = |ms| Milliseconds::new(ms).map_err(|_| "Invalid approved cue time");
-            Cue::validate(time(cue.start_ms)?, time(cue.end_ms)?, &cue.text)
-                .map_err(|_| "Invalid approved cue")?;
+            let (start, end) = (time(cue.start_ms)?, time(cue.end_ms)?);
+            Cue::validate(start, end, &cue.text).map_err(|_| "Invalid approved cue")?;
+            let representable = match self.format {
+                Format::Srt => srt::validate_text(&cue.text).is_ok(),
+                Format::WebVtt => webvtt::validate_timed_payload(&cue.text, start, end).is_ok(),
+                Format::Ass | Format::Ssa => {
+                    let step = self.format.time_step_ms();
+                    cue.start_ms.is_multiple_of(step)
+                        && cue.end_ms.is_multiple_of(step)
+                        && !cue.text.contains('\n')
+                }
+            };
+            if !representable {
+                return Err("Approved cue cannot be represented in its subtitle format".into());
+            }
             has_text |= !cue.text.trim().is_empty();
             if let Some(speakers) = &cue.speakers {
                 validate_speakers(self.format, &cue.text, speakers)?;
@@ -184,13 +200,19 @@ fn validate_speakers(format: Format, text: &str, speakers: &[Speaker]) -> Result
     use SpeakerOrigin::{Actor, Name};
     let valid = match format {
         Format::Srt => false,
-        Format::Ass | Format::Ssa => matches!(
-            speakers,
-            [] | [Speaker {
-                origin: Name | Actor,
-                ..
-            }] | [Speaker { origin: Name, .. }, Speaker { origin: Actor, .. }]
-        ),
+        Format::Ass | Format::Ssa => {
+            matches!(
+                speakers,
+                [] | [Speaker {
+                    origin: Name | Actor,
+                    ..
+                }] | [Speaker { origin: Name, .. }, Speaker { origin: Actor, .. }]
+            ) && speakers.iter().all(|s| {
+                !s.value.is_empty()
+                    && !s.value.starts_with([' ', '\t'])
+                    && !s.value.contains([',', '\r', '\n', '\0'])
+            })
+        }
         Format::WebVtt => {
             speakers.len() <= 64
                 && crate::translation::webvtt_speakers(text)?
@@ -199,7 +221,7 @@ fn validate_speakers(format: Format, text: &str, speakers: &[Speaker]) -> Result
                     .eq(speakers.iter().map(|s| (s.origin, s.value.as_str())))
         }
     };
-    if !valid || speakers.iter().any(|s| !label(&s.value, 4096)) {
+    if !valid || speakers.iter().any(|s| s.value.len() > 4096) {
         return Err("Invalid speaker evidence for subtitle format".into());
     }
     Ok(())

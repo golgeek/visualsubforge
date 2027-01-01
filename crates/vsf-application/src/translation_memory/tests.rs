@@ -184,10 +184,16 @@ fn rejects_truncation_appends_invalid_utf8_and_unsupported_or_lossy_rewrites() {
     assert!(open(&bytes).is_err());
 }
 
-#[test]
-fn validates_evidence_on_both_read_and_write() {
+fn assert_invalid_pair(pair: Pair) {
+    let row = Record::Pair(pair);
     let header = stage(vec![term()]).unwrap();
     let header = &header[..=header.iter().position(|b| *b == b'\n').unwrap()];
+    assert!(open(&[header, &encode(&row).unwrap()].concat()).is_err());
+    assert!(stage(vec![row]).is_err());
+}
+
+#[test]
+fn validates_evidence_on_both_read_and_write() {
     for corrupt in [
         |p: &mut Pair| p.episode.clear(),
         |p: &mut Pair| p.offset_ms = i64::MIN,
@@ -211,9 +217,7 @@ fn validates_evidence_on_both_read_and_write() {
     ] {
         let mut p = pair(1);
         corrupt(&mut p);
-        let row = Record::Pair(p);
-        assert!(open(&[header, &encode(&row).unwrap()].concat()).is_err());
-        assert!(stage(vec![row]).is_err());
+        assert_invalid_pair(p);
     }
     let mut p = pair(1);
     p.id = "d".repeat(32);
@@ -336,4 +340,192 @@ fn season_snapshot() {
         assert_eq!(snapshot.get(i).unwrap(), Record::Pair(pair(i + 1)));
     }
     eprintln!("24,000 grouped pairs, {bytes} bytes. Stage {staged:?}, open {opened:?}");
+}
+
+#[test]
+fn recognizes_future_versions_before_enforcing_the_v1_wire_format() {
+    let v1 = String::from_utf8(stage(vec![]).unwrap()).unwrap();
+    for header in [
+        v1.replace("\"records\"", "\"extra\":true,\"records\""),
+        v1.replace("\"publication\"", "\"generation\""),
+        v1.replace("\"version\":1", "\"version\" : 1"),
+    ] {
+        let future = header.replace("1,", "2,");
+        assert_eq!(
+            open(future.as_bytes()).err().unwrap(),
+            "Unsupported translation memory version"
+        );
+        assert!(open(header.as_bytes()).is_err());
+    }
+    let invalid_utf8 = b"{\"format\":\"vsfTranslationMemory\",\"version\":2,\"more\":\"\xff\"}\n";
+    assert_eq!(
+        open(invalid_utf8).err().unwrap(),
+        "Malformed translation memory line"
+    );
+    for header in [
+        r#"{"format":"other","version":2}"#,
+        r#"["vsfTranslationMemory",2]"#,
+        r#"{"format":"vsfTranslationMemory","version":2,"version":1}"#,
+    ] {
+        assert_ne!(
+            open(format!("{header}\n").as_bytes()).err().unwrap(),
+            "Unsupported translation memory version"
+        );
+    }
+}
+
+#[test]
+fn retries_an_interrupted_eof_check_without_ignoring_trailing_bytes() {
+    struct InterruptedEnd {
+        input: Cursor<Vec<u8>>,
+        interrupted: bool,
+        suffix: &'static [u8],
+    }
+    impl Seek for InterruptedEnd {
+        fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+            self.input.seek(pos)
+        }
+    }
+    impl Read for InterruptedEnd {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = self.input.read(buf)?;
+            if n > 0 {
+                return Ok(n);
+            }
+            if !self.interrupted {
+                self.interrupted = true;
+                return Err(std::io::ErrorKind::Interrupted.into());
+            }
+            self.suffix.read(buf)
+        }
+    }
+    for suffix in [b"".as_slice(), b"x"] {
+        let reader = InterruptedEnd {
+            input: Cursor::new(stage(vec![term()]).unwrap()),
+            interrupted: false,
+            suffix,
+        };
+        let result = Snapshot::open(reader, || Ok(()));
+        if suffix.is_empty() {
+            assert_eq!(result.unwrap().get(0).unwrap(), term());
+        } else {
+            assert_eq!(
+                result.err().unwrap(),
+                "Unexpected data after translation memory records"
+            );
+        }
+    }
+}
+
+#[test]
+fn round_trips_live_speaker_evidence_without_normalizing_unicode_spaces() {
+    use crate::translation::{SpeakerEvidence, speakers};
+    for (format, input, expected) in [
+        (Srt, "1\n00:00:00,101 --> 00:00:00,353\nHello\n", None),
+        (
+            WebVtt,
+            "WEBVTT\n\n00:00.101 --> 00:00.353\n<v \u{a0}>Hello</v><v \u{3000}>!</v>\n",
+            Some(vec!["\u{a0}", "\u{3000}"]),
+        ),
+        (
+            Ass,
+            "[Script Info]\nScriptType: v4.00+\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.10,0:00:00.35,Default, \t\u{a0},0,0,0,,Hello\\Nworld\n",
+            Some(vec!["\u{a0}"]),
+        ),
+        (
+            Ssa,
+            "[Script Info]\nScriptType: v4.00\n[Events]\nFormat: Marked, Start, End, Style, Actor, MarginL, MarginR, MarginV, Effect, Text\nDialogue: Marked=0,0:00:00.10,0:00:00.35,Default,\t\u{3000} \t,0,0,0,,Hello\n",
+            Some(vec!["\u{3000} \t"]),
+        ),
+    ] {
+        let parsed = subtitle_formats::parse(input, Some(format)).unwrap();
+        let live = &parsed.document.cues()[0];
+        let values = match speakers(&parsed, 0).unwrap() {
+            SpeakerEvidence::Unavailable => None,
+            SpeakerEvidence::Absent => Some(vec![]),
+            SpeakerEvidence::Present(items) => Some(
+                items
+                    .into_iter()
+                    .map(|s| Speaker {
+                        origin: s.origin,
+                        value: s.value.into(),
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+        };
+        assert_eq!(
+            values
+                .as_ref()
+                .map(|v| v.iter().map(|s| s.value.as_str()).collect::<Vec<_>>()),
+            expected
+        );
+        let mut row = pair(1);
+        row.source = Group {
+            format,
+            cues: vec![ApprovedCue {
+                index: 0,
+                cue_id: live.id().0,
+                start_ms: live.start().get(),
+                end_ms: live.end().get(),
+                text: live.text().into(),
+                speakers: values,
+            }],
+        };
+        let row = Record::Pair(row);
+        let expected = encode(&row).unwrap();
+        let bytes = stage(vec![row]).unwrap();
+        assert_eq!(
+            encode(&open(&bytes).unwrap().get(0).unwrap()).unwrap(),
+            expected
+        );
+    }
+}
+
+#[test]
+fn rejects_unrepresentable_ass_and_ssa_evidence_on_read_and_write() {
+    for format in [Ass, Ssa] {
+        for corrupt in [
+            |c: &mut ApprovedCue| c.speakers.as_mut().unwrap()[0].value = " Zoë".into(),
+            |c: &mut ApprovedCue| c.speakers.as_mut().unwrap()[0].value = "\tZoë".into(),
+            |c: &mut ApprovedCue| c.speakers.as_mut().unwrap()[0].value = "A,B".into(),
+            |c: &mut ApprovedCue| c.speakers.as_mut().unwrap()[0].value = "A\nB".into(),
+            |c: &mut ApprovedCue| c.speakers.as_mut().unwrap()[0].value.clear(),
+            |c: &mut ApprovedCue| c.text.push('\n'),
+            |c: &mut ApprovedCue| c.start_ms = 101,
+            |c: &mut ApprovedCue| c.end_ms = 351,
+        ] {
+            let mut p = pair(1);
+            p.target.format = format;
+            corrupt(&mut p.target.cues[0]);
+            assert_invalid_pair(p);
+        }
+    }
+}
+
+#[test]
+fn enforces_source_format_boundaries_even_without_speaker_claims() {
+    for (format, text) in [
+        (Srt, "A\n\nB"),
+        (Srt, "A\n \nB"),
+        (WebVtt, "A\n\nB"),
+        (WebVtt, "A --> B"),
+        (WebVtt, "<00:00.100>at start"),
+        (WebVtt, "at end<00:00.350>"),
+        (WebVtt, "A<00:00.200>B<00:00.150>C"),
+    ] {
+        let mut p = pair(1);
+        p.source = Group {
+            format,
+            cues: vec![cue(0, text, None)],
+        };
+        assert_invalid_pair(p);
+    }
+    let mut p = pair(1);
+    p.source.cues[1].start_ms = 90;
+    assert_invalid_pair(p);
+
+    let mut p = pair(1);
+    p.source.cues[0] = cue(0, "A<00:00.101>B<00:00.349>C", None);
+    let bytes = stage(vec![Record::Pair(p)]).unwrap();
+    assert!(open(&bytes).is_ok());
 }
