@@ -638,8 +638,9 @@ export async function translationWorkflow({
     const memoryControls = async () => {
       await panel();
       await browser.execute(() => {
-        const details = document.querySelector('.translation .memory');
-        if (details && !details.open) details.querySelector('summary').click();
+        document
+          .querySelector('.translation .memory > button[aria-expanded="false"]')
+          ?.click();
       });
     };
     const mixed = join(root, 'mixed-target.ass'),

@@ -63,7 +63,7 @@
   // Both forms advance the same translation epoch. Only reset the submitted
   // fields during our serialized action. A new target resets the whole panel.
   let applying: 'offset' | 'languages' | 'memory' | null = $state(null);
-  let memoryTitle: HTMLElement;
+  let memoryTitle: HTMLButtonElement;
   async function changeMemory(operation: MemoryOperation) {
     const before = document.activeElement;
     const generation = doc.generation;
@@ -180,12 +180,18 @@
 
 {#snippet memoryControls()}
   {const path = $derived(doc.translation?.memoryPath)}
-  <details class="memory">
-    <summary bind:this={memoryTitle}>
+  {let expanded = $state(false)}
+  <div class="memory">
+    <button
+      type="button"
+      bind:this={memoryTitle}
+      aria-expanded={expanded}
+      onclick={() => (expanded = !expanded)}
+    >
       {t('memory')}{#if path}
         · <bdi>{path.split(/[\\/]/).pop()}</bdi>{/if}
-    </summary>
-    {#if path}
+    </button>
+    {#if expanded && path}
       <p><bdi>{path}</bdi></p>
       <p class="hint">{t('memoryLinked')}</p>
       <div class="actions">
@@ -196,7 +202,7 @@
           {t('detachMemory')}
         </button>
       </div>
-    {:else}
+    {:else if expanded}
       <p class="hint">{t('memoryHelp')}</p>
       <div class="actions">
         <button {disabled} onclick={() => changeMemory('create')}>
@@ -207,7 +213,7 @@
         </button>
       </div>
     {/if}
-  </details>
+  </div>
 {/snippet}
 
 {#snippet languageFields()}
@@ -578,9 +584,20 @@
     padding-block: 6px;
     border-top: 1px solid var(--line-strong);
   }
-  .memory summary {
-    cursor: pointer;
+  .memory > button {
+    text-align: start;
     font-weight: 600;
+  }
+  .memory > button::before {
+    content: '';
+    display: inline-block;
+    margin-inline-end: 0.4em;
+    border: 0.35em solid transparent;
+    border-inline-start: 0.5em solid currentColor;
+    border-inline-end: 0;
+  }
+  .memory > button[aria-expanded='true']::before {
+    transform: rotate(90deg);
   }
   .direction {
     font-weight: 600;

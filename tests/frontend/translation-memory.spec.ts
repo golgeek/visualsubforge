@@ -18,11 +18,22 @@ for (const language of layoutLocales) {
           query,
       );
       const panel = page.getByRole('region', { name: t('title') });
-      const summary = panel.locator('summary');
+      const summary = panel.locator('.memory > button');
       const button = (name: string) =>
         panel.getByRole('button', { name, exact: true });
       const target = panel.getByRole('textbox', { name: t('targetLanguage') });
       await target.fill(' fr-CA ');
+      await expect(summary).toHaveAccessibleName(t('memory'));
+      await expect(summary).toHaveAttribute('aria-expanded', 'false');
+      await summary.press('Enter');
+      await expect(summary).toHaveAttribute('aria-expanded', 'true');
+      await button(t('createMemory')).focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect(summary).toBeFocused();
+      await page.keyboard.press('Space');
+      await expect(summary).toHaveAttribute('aria-expanded', 'false');
+      await expect(summary).toBeInViewport();
+      await expect(button(t('createMemory'))).toHaveCount(0);
       await summary.press('Enter');
       await button(t('createMemory')).press('Enter');
       await expect(summary).toContainText('Série.vsftm');
@@ -38,6 +49,7 @@ for (const language of layoutLocales) {
       const offset = panel.getByRole('textbox', { name: t('offsetField') });
       await source.fill('es-MX');
       await offset.fill('-');
+      await expect(summary).toHaveAttribute('aria-expanded', 'false');
       await summary.press('Enter');
       const locate = button(t('locateMemory'));
       await locate.press('Enter');
@@ -77,7 +89,7 @@ test('cancel memory picker and worker, then retry after a refused file', async (
 }) => {
   await page.goto('/tests/frontend/projects/?referenceTrial=translation');
   const panel = page.getByRole('region', { name: 'Translation reference' });
-  const summary = panel.locator('summary');
+  const summary = panel.locator('.memory > button');
   const attach = panel.getByRole('button', { name: 'Attach memory…' });
   await summary.click();
   await page.evaluate(() => {
@@ -142,7 +154,7 @@ test('cancel memory acceptance without hiding an unconfirmed creation', async ({
 }) => {
   await page.goto('/tests/frontend/projects/?referenceTrial=translation');
   const panel = page.getByRole('region', { name: 'Translation reference' });
-  const summary = panel.locator('summary');
+  const summary = panel.locator('.memory > button');
   const alert = panel.getByRole('alert');
   const cancel = panel.getByRole('button', { name: 'Cancel memory operation' });
   await summary.click();
