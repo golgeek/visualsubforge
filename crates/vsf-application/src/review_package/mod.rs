@@ -2,6 +2,7 @@
 mod anchors;
 mod report;
 mod threads;
+mod upload;
 use crate::{Result, comparison::Options, srt_limits, subtitle_file};
 pub use anchors::reanchor;
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -233,8 +234,12 @@ pub fn read_upload(bytes: &[u8]) -> Result<(Package, Parsed, Parsed)> {
 fn read_envelope(bytes: &[u8], json_only: bool) -> Result<Package> {
     check_size(bytes.len())?;
     let input = std::str::from_utf8(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes))
-        .map_err(|_| "Review package must be UTF-8")?
-        .trim_start();
+        .map_err(|_| "Review package must be UTF-8")?;
+    let input = if json_only {
+        input.trim_start_matches([' ', '\t', '\n', '\r'])
+    } else {
+        input.trim_start()
+    };
     if json_only && !input.starts_with('{') {
         return Err("Upload a standalone review package".into());
     }
@@ -255,6 +260,9 @@ fn read_envelope(bytes: &[u8], json_only: bool) -> Result<Package> {
     let mut package: Package =
         serde_json::from_str(json).map_err(|e| format!("Invalid review package: {e}"))?;
     package.validate_header()?;
+    if json_only {
+        upload::check_shape(json)?;
+    }
     for s in [&mut package.original, &mut package.revised] {
         s.name = safe_name(&s.name, &s.format)
     }

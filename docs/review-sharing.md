@@ -20,8 +20,9 @@ as UTF-8 JSON. Both modes send **both subtitle files and the discussion**.
   declared length. Each decoded subtitle has a 16 MiB limit. The package
   reader validates both subtitle formats, fingerprints, comparison settings
   and discussion identities. WebVTT requires UTF-8. A leading UTF-8 BOM
-  on the JSON is accepted. A saved HTML report is never an upload, even
-  when the offline importer can extract a valid package from it.
+  on the JSON is accepted. Use standard JSON whitespace, named objects and
+  string enum values. Omit absent optional fields. A saved HTML report is
+  never an upload, even when the offline importer can extract a valid package from it.
 - Optionally supply one `VSF-Review-Display` header with up to 512 bytes
   of printable ASCII JSON. Omission uses the defaults below. Reject unknown
   or duplicate fields, null values and out-of-range or mistyped values.

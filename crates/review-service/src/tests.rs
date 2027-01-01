@@ -377,3 +377,38 @@ fn large_shared_reports() {
         }
     }
 }
+
+#[test]
+fn upload_requires_named_objects_and_json_whitespace_in_both_modes() {
+    let valid = include_str!("../../vsf-application/tests/fixtures/review-v1.vsfreview");
+    let mut cases = vec![format!("\u{b}{valid}"), format!("\u{a0}{valid}")];
+    for (path, bad) in [
+        ("/options", json!([1, false, false, true])),
+        ("/threads/0/anchor/revised/0", json!([0, 1000, "Hello"])),
+        ("/threads/0/messages/0/type", json!({"comment":null})),
+    ] {
+        let mut input: serde_json::Value = serde_json::from_str(valid).unwrap();
+        *input.pointer_mut(path).unwrap() = bad;
+        cases.push(input.to_string());
+    }
+    let mut codec: serde_json::Value = serde_json::from_str(valid).unwrap();
+    codec["original"]["codec"] = json!({"windows-1252":null});
+    cases.push(codec.to_string());
+    codec["original"]["codec"] = json!(null);
+    cases.push(codec.to_string());
+    for (case, input) in cases.iter().enumerate() {
+        assert!(
+            review_package::read(input.as_bytes()).is_ok(),
+            "offline {case}"
+        );
+        for route in [HTML, FULL] {
+            assert_eq!(
+                request(route)
+                    .render(input.as_bytes().to_vec(), || false)
+                    .err(),
+                Some(Error::InvalidPackage),
+                "{route} {case}"
+            );
+        }
+    }
+}
