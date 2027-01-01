@@ -956,6 +956,12 @@ document locks. Pending polls skip that read. Acceptance verifies both the
 files and saved trust again.
 Projects never supply plugin choices.
 
+The Rust plugin capture keeps the accepted target and source format together
+as a parsed snapshot. Its optional [translation evidence builder](docs/plugin-api.md#rust-translation-evidence)
+borrows that target and a Translation Reference, reuses the existing speaker
+and interval queries and bounds the work across the batch. It cannot authorize
+a package or change its worker input. No checker receives these data yet.
+
 **Automatic checkers.** `PluginList` publishes a new planning key after saving
 explicit grants in `automatic-plugins-v1.json`. The separate private file keeps
 older readers of the strict VSS preferences schema compatible. Imported grants

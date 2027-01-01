@@ -217,6 +217,48 @@ integer milliseconds, no greater than 35,999,999,999. Temporary intermediate
 endpoint combinations are allowed inside a fix; Rust validates the final pair.
 Promises, queued asynchronous jobs and promise-returning fixes are unsupported.
 
+## Rust translation evidence
+
+The application library can prepare reference evidence for inspection in Rust.
+There is no script grant, new JavaScript member, CLI option or desktop permission
+for this data yet. Preparing it leaves the normal execution input unchanged.
+
+`Capture::translation_evidence` borrows the captured target, optional reference
+and its signed offset, and the subtitle language tags. The caller must capture
+these together and reject stale work. It accepts no paths, glossary, memory,
+profile language or interface language. The result excludes header metadata,
+file hashes and original file bytes. A staged VSS split cannot supply accepted
+target evidence.
+
+- The source array retains file order, raw text with LF, reading projection,
+  warnings, timing and layout flags. Original and offset-adjusted times use
+  integer milliseconds. Mapped times can be negative. VSS preparation rejects
+  offsets and original or mapped endpoints outside the signed 32-bit range.
+- Zero-based source positions identify the original rows. A separate list of
+  positions orders them by start time with file position breaking ties.
+  All targets, including neighbors outside the callback scope, receive the
+  same chronological positive overlaps as Translation Reference. Touching
+  endpoints do not match. Each link carries its overlap duration in milliseconds.
+- Missing references give null matches. An attached reference with no overlap
+  gives an empty list. Language tags are optional. Only an attached reference
+  may have a source tag. No language is inferred. Speaker fields distinguish
+  unavailable, unreliable, checked and absent, and ordered explicit names,
+  actors or voices. A malformed voice tag affects only its cue.
+
+The builder refuses incomplete evidence. Both tracks together can contain
+100,000 cues. Reference reading and WebVTT target speaker inspection allow
+64 KiB per cue. Limit matches to
+200 per target and 100,000 overall. A long cue can force an interval search
+to inspect many unrelated rows, so the batch also limits inspected candidates
+to 64 million. This accommodates one long cue spanning 10,000 short cues on
+a normally ordered episode. The extra evidence alone must fit 16 MiB of
+compact JSON. The host still enforces its 32 MiB limit for a complete request.
+
+Run `cargo test --locked -p vsf-application --test plugin_translation` for
+synthetic boundary cases. To compare 10,000 targets against 10,000 source
+cues use `cargo test --release --locked -p vsf-application --test plugin_translation prepare_two_episode_tracks -- --ignored --nocapture`.
+This measures Rust preparation only.
+
 ## Translate plugin text
 
 VSF resolves plugin labels offline in the active desktop interface language.
