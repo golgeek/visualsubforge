@@ -153,7 +153,9 @@ impl Version {
     fn check_file(&self, path: &Path) -> Result<()> {
         let meta = fs::symlink_metadata(path).map_err(|_| CHANGED)?;
         if !meta.is_file()
-            || Handle::from_path(path).map_err(|_| CHANGED)? != *self.file
+            || Handle::from_path(path)
+                .map_err(|_| "Cannot verify translation memory identity. Retry before saving.")?
+                != *self.file
             || stamp(self.file.as_file())? != self.stamp
         {
             return Err(CHANGED.into());
@@ -297,7 +299,11 @@ fn protect(path: &Path, identity: Option<&Handle>, protected: &[PathBuf]) -> Res
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(_) => return Err(PROTECTED.into()),
             Ok(_) => {
-                let resolved = source.canonicalize().map_err(|_| PROTECTED)?;
+                // A dangling source might point to this memory or its lease.
+                // Changing the destination cannot establish that it is safe.
+                let resolved = source.canonicalize().map_err(
+                    |_| "Cannot verify a protected source. Restore or relink it before saving.",
+                )?;
                 if new_output::equivalent_name(path, &resolved) {
                     return Err(PROTECTED.into());
                 }

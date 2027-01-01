@@ -88,6 +88,9 @@ on a worker in a trusted local directory. Include original and resolved
 paths for all protected inputs, even ones that have since moved. Keep the
 document and attachment current through commit. The adapter cannot check
 whether the user approved the records or the project still points here.
+If a protected source is a broken symlink, restore the target or relink
+the source before saving. The writer cannot rule out a link to the memory
+or its lock file.
 
 - `Memory::create` publishes an empty snapshot only if the name is free.
   Existing files and dangling links are refused.

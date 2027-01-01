@@ -394,3 +394,78 @@ fn a_redirected_source_cannot_be_recreated_by_a_first_save_lease() {
     assert!(!lock.exists());
     assert_eq!(fs::read(&path).unwrap(), bytes);
 }
+
+#[test]
+fn rechecks_destination_and_stage_after_the_last_checkpoint() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("memory");
+    let initial = save(&create(&path), 1).unwrap();
+    // Count a successful replacement of the same shape so this also exercises
+    // the final checkpoint if streaming gains more cancellation checks.
+    let mut last = 0;
+    let memory = initial
+        .version()
+        .replace([Ok(term(2))].into_iter(), &[], || {
+            last += 1;
+            Ok(())
+        })
+        .unwrap();
+    let bytes = fs::read(&path).unwrap();
+    let alias = root.path().join("late-link");
+    for link_stage in [false, true] {
+        let mut count = 0;
+        let result = memory
+            .version()
+            .replace([Ok(term(3))].into_iter(), &[], || {
+                count += 1;
+                if count == last {
+                    let file = if link_stage {
+                        fs::read_dir(root.path())
+                            .unwrap()
+                            .map(|entry| entry.unwrap().path())
+                            .find(|file| file != &path && fs::metadata(file).unwrap().len() > 0)
+                            .unwrap()
+                    } else {
+                        path.clone()
+                    };
+                    fs::hard_link(file, &alias).unwrap();
+                }
+                Ok(())
+            });
+        assert!(alias.exists());
+        assert!(result.is_err());
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        fs::remove_file(&alias).unwrap();
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 2);
+    }
+    assert_eq!(read(&path).get(0).unwrap(), term(2));
+}
+
+#[cfg(unix)]
+#[test]
+fn unresolved_protected_link_reports_the_source_for_create_and_replace() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("memory");
+    let source = root.path().join("source.srt");
+    std::os::unix::fs::symlink("missing.srt", &source).unwrap();
+    let protected = std::slice::from_ref(&source);
+    let message = "Cannot verify a protected source. Restore or relink it before saving.";
+    assert_eq!(
+        Memory::create(&path, protected, || Ok(())).err().unwrap(),
+        message
+    );
+    assert!(!path.exists());
+    let memory = create(&path);
+    let bytes = fs::read(&path).unwrap();
+    let result = memory
+        .version()
+        .replace([Ok(term(1))].into_iter(), protected, || Ok(()));
+    assert_eq!(result.err().unwrap(), message);
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    fs::write(root.path().join("missing.srt"), "original").unwrap();
+    memory
+        .version()
+        .replace([Ok(term(1))].into_iter(), protected, || Ok(()))
+        .unwrap();
+    assert_eq!(fs::read_to_string(&source).unwrap(), "original");
+}
