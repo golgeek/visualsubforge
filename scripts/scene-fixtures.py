@@ -128,3 +128,20 @@ subprocess.run([
     "-vf", "drawbox=color=0xe00000:t=fill:enable='gte(n,25)'", "-c:v", "ffv1",
     str(output / "scene-color-gain.mkv"),
 ], check=True)
+
+# Audio leads the first picture by one frame. The incoming cut is at 2.04 s.
+subprocess.run([
+    ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=96x64:r=25:d=4",
+    "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=4",
+    "-vf", "drawbox=w=48:h=64:color=white:t=fill,negate=enable='gte(n,50)',setpts=PTS+1",
+    "-fps_mode", "passthrough", "-c:v", "ffv1", "-c:a", "pcm_s16le",
+    str(output / "scene-audio-first.mkv"),
+], check=True)
+
+# A TS seek can land on the first picture of a 200 ms flash at a keyframe.
+subprocess.run([
+    ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=96x64:r=25:d=12",
+    "-vf", "drawbox=w=48:h=64:color=white:t=fill,negate=enable='between(n,200,204)'",
+    "-c:v", "libx264", "-threads", "1", "-g", "100", "-sc_threshold", "0",
+    str(output / "scene-flash.ts"),
+], check=True)

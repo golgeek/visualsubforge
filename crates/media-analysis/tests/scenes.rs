@@ -390,6 +390,16 @@ fn selected_search_uses_actual_pts_and_refuses_deep_preroll() {
             times
         })
     };
+    assert_eq!(
+        find("scene-audio-first.mkv", 0, 0..3_000_000).unwrap(),
+        [2_040_000]
+    );
+    // The demuxer may land before the flash (no hits) or inside it
+    // (insufficient context). Never propose its trailing edge.
+    match find("scene-flash.ts", 0, 8_200_000..9_100_000) {
+        Ok(times) => assert!(times.is_empty()),
+        Err(error) => assert!(error.to_string().contains("bounded seek"), "{error}"),
+    }
     let local = "scene-local.mkv";
     assert!(
         find("scene-color-gain.mkv", 0, 0..1_500_000)

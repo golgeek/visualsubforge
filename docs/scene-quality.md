@@ -17,13 +17,19 @@ The reader uses presentation timestamps and subtracts the container start
 once, including on variable-rate material.
 
 The decoder seeks one second before the selection, clamped to zero. It
-keeps keyframe preroll visible so the reader can reject a landing more than
-five seconds before that seek. Filtering stops one second past the end.
-The first three pictures cannot win. Away from media start the reader
-requires at least three pictures before the selection. It requires two
-pictures at or beyond the end, so ranges reaching the last frame can fail.
-Try moving the end earlier or using a separate full scan. There is no
-automatic fallback. An unsupported seek or insufficient context is an error.
+discards pictures before the first decoded keyframe because their reference
+pictures may be missing. The reader rejects a first keyframe more than five
+seconds before the seek. Filtering stops one second past the end.
+The first three pictures cannot win. At media start, audio can precede the
+first video picture. After a nonzero seek, the reader needs three pictures
+before the selection and the first must precede the start by **more than**
+200 ms. This gives a flash at the edge of that interval a predecessor.
+
+Two pictures must also fall in the second starting at the selection end.
+Try moving the end earlier if the video ends too soon. For very low frame
+rates, sparse keyframes or transport streams with unreliable seeks, use
+a separate full scan. There is no automatic fallback. An unsupported seek
+or insufficient context is an error.
 
 The search uses Full's Standard scale and 8×6 color grid. The central
 difference must reach 3.5 and be at least 2.5 times each of the two
@@ -36,8 +42,9 @@ one edge lies outside the selection or lacks a full scoring window. Sort by rema
 whole-picture score, then earlier time. Return up to eight candidates.
 A successful empty result means no strong isolated change was found.
 This conservative heuristic can miss short shots, gradual transitions and
-real cuts dominated by a brightness step. A sustained flash or rapid
-motion can still produce a suggestion.
+real cuts dominated by a brightness step. A sustained flash, rapid motion
+or a strong exposure change across differently colored areas can still
+produce a suggestion. Check the pictures on both sides before accepting.
 
 The probe and decoder share a deadline of at most 15 seconds. The decoder
 uses two threads, one filter thread, a bounded input duration and a streaming
@@ -48,8 +55,9 @@ no partial results.
 Run `python3 scripts/scene-fixtures.py` and
 `cargo test --locked -p media-analysis --test scenes selected_search -- --ignored`.
 The generated clips cover stream selection, irregular timestamps with a
-nonzero origin, selection edges, a short reversal, exposure, fade and a
-single long group of pictures that cannot support a late seek.
+nonzero origin, audio preceding video, a flash at the seek boundary,
+selection edges, a short reversal, exposure, fade and a single long group
+of pictures that cannot support a late seek.
 
 ## Endpoint policy
 

@@ -12,6 +12,7 @@ use std::{
 };
 
 const SECOND: i64 = 1_000_000;
+const PULSE_US: i64 = 200_000;
 const PREROLL: i64 = 5 * SECOND;
 const MAX_FRAMES: usize = 4096;
 const MAX_BYTES: u64 = 8 * 1024 * 1024;
@@ -93,8 +94,11 @@ pub fn candidates(
             "-i",
         ])
         .arg(&source.path);
+    // A transport stream can start decoding between keyframes with missing
+    // references. Keep the first keyframe and every picture after it.
     let filter = format!(
-        "{},settb=expr=1/1000000,trim=end_pts={},metadata=mode=delete,scdet=threshold=10,\
+        "{},settb=expr=1/1000000,trim=end_pts={},select='key+selected_n',\
+        metadata=mode=delete,scdet=threshold=10,\
         scale=8:6:flags=area,format=yuv444p,signalstats,metadata=mode=print:file=-:direct=1",
         Detail::Standard.scale(),
         window.origin + window.stop
@@ -136,7 +140,10 @@ impl Window {
             if pts < self.origin + self.seek - PREROLL
                 || pts >= self.origin + self.stop
                 || last.is_some_and(|prev| pts <= prev)
-                || (count == 1 && pts > self.origin + self.selected.start)
+                // At media start audio can precede video. After a seek, even
+                // a pulse exactly 200 ms before the selection needs a predecessor.
+                || (count == 1 && self.seek > 0
+                    && pts >= self.origin + self.selected.start - PULSE_US)
             {
                 return Err(Error::Message(UNSUPPORTED.into()));
             }
@@ -211,7 +218,7 @@ impl Window {
             // A reversal can occur outside the selection or too close to a
             // decode edge to score as its own peak. Inspect actual differences
             // on both sides, excluding the picture without a predecessor.
-            let nearby = |f: &&spatial::Measurement| f.pts.abs_diff(pts) <= 200_000;
+            let nearby = |f: &&spatial::Measurement| f.pts.abs_diff(pts) <= PULSE_US as u64;
             let pulse = frames[1..index]
                 .iter()
                 .rev()
@@ -315,6 +322,24 @@ mod tests {
             );
         }
         assert!(w.read(data.as_bytes()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_seek_needs_a_predecessor_before_the_entire_pulse_window() {
+        let w = window(8_200_000..8_600_000);
+        for pictures in [3, 4, 5, 6] {
+            let mut data = String::new();
+            for i in -pictures..=12 {
+                let pts = w.origin + w.selected.start + i * 40_000;
+                sample(&mut data, pts, if i == 0 { 30. } else { 0. }, 120, 0);
+            }
+            let result = w.read(data.as_bytes());
+            if pictures <= 5 {
+                assert_eq!(result.unwrap_err().to_string(), UNSUPPORTED);
+            } else {
+                assert_eq!(result.unwrap()[0].at_us, 8_200_000);
+            }
+        }
     }
 
     #[test]
