@@ -1,9 +1,9 @@
 # Translation memory snapshot format
 
-The Rust application library can create, validate, read and replace a local
-snapshot. The desktop backend can attach an existing file to a target,
-relocate it and detach it. Creation controls, the attachment interface,
-approval and search remain separate work.
+Use [Translation Reference](manual-translation.md#share-a-translation-memory-across-projects)
+to create an empty `.vsftm` file, attach an existing one, locate it after a
+move or detach it. The Rust application library can validate, read and
+replace snapshots. Approval and search remain separate work.
 Opening a project, matching cues and saving subtitles never add records.
 
 ## Project links

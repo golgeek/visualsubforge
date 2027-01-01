@@ -144,7 +144,12 @@ async fn request_file(
     );
     let filter = || {
         let named = FileFilter::new(&labels.filter);
-        if matches!(kind, FileChoice::ReviewScenes) {
+        if matches!(
+            kind,
+            FileChoice::TranslationMemory | FileChoice::CreateTranslationMemory
+        ) {
+            named.glob("*.vsftm")
+        } else if matches!(kind, FileChoice::ReviewScenes) {
             named.glob("*.scenechange")
         } else if matches!(kind, FileChoice::ReviewPackage) {
             named.glob("*.vsfreview").glob("*.html")
@@ -195,7 +200,8 @@ async fn request_file(
                 .send()
                 .await
         }
-        FileChoice::SaveReviewPackage
+        FileChoice::CreateTranslationMemory
+        | FileChoice::SaveReviewPackage
         | FileChoice::ComparisonReport
         | FileChoice::SaveSubtitles
         | FileChoice::ExportSrt
@@ -209,14 +215,16 @@ async fn request_file(
                 .title(labels.title.as_str())
                 .modal(true)
                 .filter(filter())
-                .current_name(
+                .current_name(if matches!(kind, FileChoice::CreateTranslationMemory) {
+                    Some("Series.vsftm")
+                } else {
                     path.and_then(Path::file_name)
                         .and_then(|name| name.to_str())
                         .or_else(|| {
                             (conversion || matches!(kind, FileChoice::SaveSubtitles))
                                 .then_some(default_subtitle_name.as_str())
-                        }),
-                )
+                        })
+                })
                 .current_folder::<&Path>(folder)
                 .map_err(portal_failure)?
                 .send()
@@ -228,6 +236,7 @@ async fn request_file(
         | FileChoice::Media
         | FileChoice::Font
         | FileChoice::Plugin
+        | FileChoice::TranslationMemory
         | FileChoice::ReviewPackage
         | FileChoice::ReviewScenes
         | FileChoice::ReviewOriginal
@@ -248,8 +257,12 @@ async fn request_file(
                 .multiple(false)
                 .current_folder::<&Path>(folder)
                 .map_err(portal_failure)?;
-            if matches!(kind, FileChoice::ReviewPackage | FileChoice::ReviewScenes)
-                || subtitles
+            if matches!(
+                kind,
+                FileChoice::TranslationMemory
+                    | FileChoice::ReviewPackage
+                    | FileChoice::ReviewScenes
+            ) || subtitles
                 || project
                 || legacy_project
                 || preset

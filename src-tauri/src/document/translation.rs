@@ -60,6 +60,10 @@ pub enum Action {
         path: String,
         copy: bool,
     },
+    CreateMemory {
+        key: Key,
+        path: String,
+    },
     LoadMemory {
         key: Key,
         path: String,
@@ -169,6 +173,7 @@ pub struct Reply {
 }
 
 enum Prepared {
+    CreateMemory(Box<memory::Creation>),
     Memory(memory::Link),
     Reference {
         file: ReferenceFile,
@@ -439,6 +444,17 @@ impl Documents {
                     })
                 })?;
             }
+            Action::CreateMemory { key, path } => {
+                store.check_translation_key(key)?;
+                let capture = store.checkpoint_key();
+                let protected = store.loaded_mut()?.memory_sources();
+                store.translation.launch(key, false, move |cancel| {
+                    let start = Instant::now();
+                    let creation = memory::Creation::prepare(path, capture, protected)?;
+                    checkpoint(&cancel, start)?;
+                    Ok(Prepared::CreateMemory(Box::new(creation)))
+                })?;
+            }
             Action::LoadMemory {
                 key,
                 path,
@@ -629,6 +645,7 @@ impl Documents {
         prepared_hook: impl FnOnce() -> Result<()>,
     ) -> Result<Reply> {
         enum Candidate {
+            CreateMemory(Box<memory::Creation>),
             Reference(ReferenceFile),
             Memory(memory::Link),
         }
@@ -661,6 +678,7 @@ impl Documents {
                     ..
                 }) => Candidate::Reference(file.clone()),
                 Some(Prepared::Memory(link)) => Candidate::Memory(link.clone()),
+                Some(Prepared::CreateMemory(request)) => Candidate::CreateMemory(request.clone()),
                 _ => return Err("This operation has no reference or memory to attach".into()),
             };
             let (completion, done) = std::sync::mpsc::channel::<()>();
@@ -669,6 +687,17 @@ impl Documents {
             job.acceptance_done = Some(done);
             capture
         };
+        if let Candidate::CreateMemory(request) = candidate {
+            let result = request.publish(self, id, key, &cancel, prepared_hook);
+            if result.is_err() {
+                let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
+                if let Some(job) = store.translation.job.as_mut().filter(|j| j.id == id) {
+                    job.accepting = false;
+                    job.cancel();
+                }
+            }
+            return result;
+        }
         // No document lock for IO, parsing or copying the independently editable target.
         let start = Instant::now();
         let prepared = (|| {
@@ -677,6 +706,7 @@ impl Documents {
                     reference.verify(|| checkpoint(&cancel, start))?;
                     copy.then(|| reference.reference.copy_target())
                 }
+                Candidate::CreateMemory(_) => unreachable!(),
                 Candidate::Memory(link) => {
                     link.verify(|| checkpoint(&cancel, start))?;
                     None
@@ -711,6 +741,7 @@ impl Documents {
         );
         let epoch = store.translation.next_epoch()?;
         match candidate {
+            Candidate::CreateMemory(_) => unreachable!(),
             Candidate::Memory(link) => {
                 let loaded = store.loaded_mut()?;
                 if let Some(path) = &loaded.path {
@@ -953,6 +984,7 @@ pub(crate) fn ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Valu
     };
     let actions = serde_json::json!([
         {"kind":"status"}, {"kind":"load","key":key,"path":"/example/reference.srt","copy":true},
+        {"kind":"createMemory","key":key,"path":"/example/new.vsftm"},
         {"kind":"loadMemory","key":key,"path":"/example/series.vsftm","relocate":true},
         {"kind":"detachMemory","key":key},
         {"kind":"encodings","key":key}, {"kind":"recode","key":key,"id":7,"codec":"windows-1250"},

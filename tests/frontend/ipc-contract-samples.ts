@@ -1660,6 +1660,15 @@ export const translationActions = [
       generation: 1,
       revision: 2,
     },
+    kind: 'createMemory',
+    path: '/example/new.vsftm',
+  },
+  {
+    key: {
+      epoch: 3,
+      generation: 1,
+      revision: 2,
+    },
     kind: 'loadMemory',
     path: '/example/series.vsftm',
     relocate: true,

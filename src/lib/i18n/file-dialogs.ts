@@ -20,6 +20,8 @@ export const fileFilters = {
   reviewScenes: 'filterScenes',
   reviewOriginal: 'filterSubtitles',
   reviewRevised: 'filterSubtitles',
+  translationMemory: 'filterMemory',
+  createTranslationMemory: 'filterMemory',
   reviewPackage: 'filterReview',
   saveReviewPackage: 'filterSaveReview',
   comparisonReport: 'filterReport',

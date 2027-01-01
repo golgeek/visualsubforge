@@ -44,6 +44,36 @@ your entry stays in the panel until you apply it or close the panel. A new
 target copy starts with both fields unset. Applying languages
 leaves pending subtitle edits, cue timing, Undo and Redo intact.
 
+### Share a translation memory across projects
+
+Open a target, then expand **Translation memory** in **View → Translation
+Reference**. If a reference is attached, open **Options** first. A memory is
+optional. You can use it without attaching a reference or choosing languages.
+
+1. Choose **Create memory…** and enter a new filename ending in `.vsftm`.
+   Use a private, writable folder. VSF creates an empty file and links it to
+   the target. It refuses to overwrite a file even if the picker allows it.
+2. Save the project. Open the next episode and use **Attach memory…** to
+   select that same file. Save this project too. Each retains its own
+   language direction, offset and reference.
+3. To stop using the memory, choose **Detach memory** and save the project.
+   The file stays intact. Detach first to switch to a different memory.
+
+The displayed path is the saved link. VSF can reopen the project and edit
+subtitles while the file is offline. If you move the file, use **Locate
+memory…** in each project and save again. VSF verifies the identity of
+the selected memory. A verified backup can have the same ID as a newer copy,
+so check its contents and date before restoring it.
+
+Cancel in the file picker to abandon creation. VSF creates the memory as
+soon as it accepts the chosen name, independently of saving the project.
+If confirmation is lost, check the selected folder and the link before
+retrying. Keep the original
+if a file is unreadable or comes from a newer version. Use a compatible
+version of VSF or attach a verified backup. Keep a separate
+[backup of the memory](translation-memory.md). Project recovery keeps only
+the link. These controls do not approve, search or add dialogue.
+
 ### Find the original dialogue
 
 **Matching cues** shows the lines that overlap the selected target cue. The
@@ -110,8 +140,8 @@ reference snapshot. Each returned target position and cue ID belongs to the
 borrowed target revision. Use the page total to distinguish no match from a
 later page. A timing match alone never confirms a translation.
 
-The [translation memory format](translation-memory.md) describes the Rust
-storage layer. The reference panel does not yet attach or write memories.
+The [translation memory format](translation-memory.md) describes how Rust
+validates and stores the optional file separately from the project.
 
 Use `Reference::speakers` for a source row or `translation::speakers` for a
 target position in a captured document. Both use the snapshot's format.

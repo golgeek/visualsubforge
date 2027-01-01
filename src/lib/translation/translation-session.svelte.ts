@@ -12,6 +12,7 @@ import {
 } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
 
+export type MemoryOperation = 'create' | 'attach' | 'relocate' | 'detach';
 type Job = NonNullable<TranslationReply['job']>;
 type Input = {
   key: TranslationKey;
@@ -55,10 +56,17 @@ export class TranslationSession {
   selected = $state<number | null>(null);
   scrollTop = 0;
   private viewKey = '';
+  private memoryAction = $state(false);
   private actionError = $state.raw<DiagnosticError | null>(null);
   private queryError = $state.raw<DiagnosticError | null>(null);
   get error() {
     return (this.actionError ?? this.queryError)?.message ?? '';
+  }
+  get memoryFailed() {
+    return this.memoryAction && this.actionError !== null;
+  }
+  dismissMemoryError() {
+    if (this.memoryFailed) this.actionError = null;
   }
   get detail() {
     return (this.actionError ?? this.queryError)?.detail || undefined;
@@ -273,8 +281,10 @@ export class TranslationSession {
       serial: number,
       expected: DocumentSnapshot,
     ) => Promise<boolean>,
+    memory?: MemoryOperation,
   ) {
     if (!this.alive || this.mutation) return false;
+    this.memoryAction = !!memory;
     this.mutation = this.loading = true;
     const serial = ++this.serial;
     this.page = null;
@@ -303,7 +313,15 @@ export class TranslationSession {
           error instanceof DiagnosticError
             ? error
             : new DiagnosticError(
-                interfaceText().t('translation:updateFailed'),
+                interfaceText().t(
+                  memory === 'create'
+                    ? 'translation:createError'
+                    : memory === 'relocate'
+                      ? 'translation:locateError'
+                      : memory === 'attach'
+                        ? 'translation:memoryError'
+                        : 'translation:updateFailed',
+                ),
                 error,
               );
       return false;
@@ -383,6 +401,40 @@ export class TranslationSession {
       this.id = null;
       return accepted;
     });
+  }
+  memory(operation: MemoryOperation, path: string | null) {
+    return this.change(async (key, serial, expected) => {
+      if (operation === 'detach')
+        return this.document.changeTranslation(
+          { kind: 'detachMemory', key },
+          expected,
+        );
+      if (!path) return false;
+      const { job } = await this.send(
+        operation === 'create'
+          ? { kind: 'createMemory', path, key }
+          : {
+              kind: 'loadMemory',
+              path,
+              key,
+              relocate: operation === 'relocate',
+            },
+      );
+      if (!job) throw new Error(interfaceText().t('translation:missingLoad'));
+      this.id = job.id;
+      const ready = await this.finish(job, serial);
+      if (!this.current(serial)) return false;
+      if (ready?.phase !== 'ready' || !same(ready.key, key))
+        throw new Error(
+          ready?.error ?? interfaceText().t('translation:missingLoad'),
+        );
+      const accepted = await this.document.changeTranslation(
+        { kind: 'accept', id: ready.id, discard: false },
+        expected,
+      );
+      this.id = null;
+      return accepted;
+    }, operation);
   }
   setLanguages(languages: TranslationLanguages) {
     return this.change((key, _serial, expected) =>

@@ -2074,6 +2074,7 @@
               onencoding={() => void reference.run('encoding')}
               onoffset={(offsetMs) => reference.run({ offsetMs })}
               onlanguages={(languages) => reference.run({ languages })}
+              onmemory={(memory) => reference.run({ memory })}
               ondetach={() => void reference.run('detach')}
               onclose={() => (view.translationOpen = false)}
             />

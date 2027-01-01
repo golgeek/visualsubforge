@@ -490,6 +490,8 @@ pub enum FileChoice {
     ReviewScenes,
     ReviewOriginal,
     ReviewRevised,
+    TranslationMemory,
+    CreateTranslationMemory,
     ReviewPackage,
     SaveReviewPackage,
     ComparisonReport,
@@ -701,6 +703,13 @@ pub async fn choose_file(
                 .add_filter(filter, &["ttf", "otf"])
                 .blocking_pick_file(),
             FileChoice::Plugin => dialog.add_filter(filter, &["json"]).blocking_pick_file(),
+            FileChoice::TranslationMemory => {
+                dialog.add_filter(filter, &["vsftm"]).blocking_pick_file()
+            }
+            FileChoice::CreateTranslationMemory => dialog
+                .add_filter(filter, &["vsftm"])
+                .set_file_name("Series.vsftm")
+                .blocking_save_file(),
             FileChoice::ReviewPackage => dialog
                 .add_filter(filter, &["vsfreview", "html"])
                 .blocking_pick_file(),
