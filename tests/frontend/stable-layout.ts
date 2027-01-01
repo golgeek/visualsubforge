@@ -1,5 +1,22 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
+// Enlarging the footer resizes the workspace before ResizeObserver
+// updates the pane heights. Measure only after that setup change.
+export async function waitForWorkspaceResize(page: Page) {
+  await page.waitForFunction(() => {
+    const main = document.querySelector('main');
+    const workspace = document.querySelector<HTMLElement>('.workspace');
+    const strip = document.querySelector('.transport .strip');
+    if (!main || !workspace || !strip) return false;
+    return (
+      main.style.getPropertyValue('--workspace-height') ===
+        `${workspace.clientHeight}px` &&
+      parseFloat(workspace.style.getPropertyValue('--transport-height')) >=
+        strip.getBoundingClientRect().height
+    );
+  });
+}
+
 // ResizeObserver reports the wrapped playback height one frame before the
 // workspace grid applies it to the transport and the panes below it.
 export async function expectTransportToFit(page: Page) {

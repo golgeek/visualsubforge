@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { MediaStatus } from '../../src/lib/client';
+import { waitForWorkspaceResize } from './stable-layout';
 import { layoutLocales, localeText } from './locale-cases';
 
 for (const language of layoutLocales) {
@@ -36,20 +37,7 @@ for (const language of layoutLocales) {
         );
       const wave = page.locator('.wavecanvas canvas').first();
       await wave.focus();
-      // Enlarging the footer resizes the workspace before ResizeObserver
-      // updates the pane heights. Measure only after that setup change.
-      await page.waitForFunction(() => {
-        const main = document.querySelector('main');
-        const workspace = document.querySelector<HTMLElement>('.workspace');
-        const strip = document.querySelector('.transport .strip');
-        if (!main || !workspace || !strip) return false;
-        return (
-          main.style.getPropertyValue('--workspace-height') ===
-            `${workspace.clientHeight}px` &&
-          parseFloat(workspace.style.getPropertyValue('--transport-height')) >=
-            strip.getBoundingClientRect().height
-        );
-      });
+      await waitForWorkspaceResize(page);
       const bounds = () =>
         page
           .locator(
