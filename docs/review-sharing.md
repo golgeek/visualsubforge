@@ -101,6 +101,6 @@ Never echo submitted bytes, parser details, filenames or links.
 | 503 | `cancelled` | Rendering stopped before publication. Retry explicitly if still needed. |
 
 Run `cargo test --locked -p vsf-review-service` for the in-memory contract,
-including comparisons against the readable offline report. For a larger
-synthetic input and the real report size limit, run
-`cargo test --release --locked -p vsf-review-service large_shared_reports -- --ignored --nocapture`.
+including comparisons against the readable offline report. For the real
+report size limit and cancellation latency on long literal cues, run
+`cargo test --release --locked -p vsf-review-service -- --ignored --nocapture`.

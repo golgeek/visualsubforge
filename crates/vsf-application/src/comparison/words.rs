@@ -50,13 +50,18 @@ pub(super) fn reading_tokens(text: &str) -> impl Iterator<Item = &str> {
 }
 fn tokens(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
+    // Each successful tag search consumes its whole match. Never search
+    // beyond the last closer, where repeated literal openers would otherwise
+    // rescan the remaining cue once per character.
+    let last_angle = text.rfind('>').unwrap_or(0);
+    let last_brace = text.rfind('}').unwrap_or(0);
     let mut pos = 0;
     while pos < text.len() {
         let tail = &text[pos..];
         let first = tail.chars().next().unwrap();
         let end = match first {
-            '<' => tail.find('>').map(|i| i + 1),
-            '{' => tail.find('}').map(|i| i + 1),
+            '<' if pos < last_angle => tail.find('>').map(|i| i + 1),
+            '{' if pos < last_brace => tail.find('}').map(|i| i + 1),
             _ => None,
         }
         .unwrap_or_else(|| {
@@ -170,4 +175,21 @@ fn coalesce(parts: Vec<(TokenKind, &str)>) -> Vec<TokenChange> {
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tokens;
+
+    #[test]
+    fn literal_openers_do_not_mask_complete_tags_of_either_kind() {
+        assert_eq!(
+            tokens(r"É<i><<{\i1}{{"),
+            ["É", "<i>", "<", "<", r"{\i1}", "{", "{"]
+        );
+        assert_eq!(
+            tokens(r"{\b0}{{</i><<"),
+            [r"{\b0}", "{", "{", "</i>", "<", "<"]
+        );
+    }
 }

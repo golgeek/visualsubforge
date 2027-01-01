@@ -412,3 +412,56 @@ fn upload_requires_named_objects_and_json_whitespace_in_both_modes() {
         }
     }
 }
+
+#[test]
+#[ignore = "optimized cancellation latency for a long literal cue"]
+fn unclosed_markup_does_not_starve_cancellation() {
+    use std::time::{Duration, Instant};
+    for opener in ["<", "{"] {
+        let mut p = episode();
+        p.threads.clear();
+        let file = |end| {
+            let srt = format!(
+                "1\n00:00:00,000 --> 00:00:02,000\n{}{end}\n",
+                opener.repeat(400_000)
+            );
+            Subtitle::capture("literal.srt", Format::Srt, srt.as_bytes())
+        };
+        p.original = file('a');
+        p.revised = file('b');
+        let bytes = p.write().unwrap();
+        let mut last = Instant::now();
+        let mut longest = Duration::ZERO;
+        let mut steps = 0;
+        let mut slowest = 0;
+        let page = request(HTML)
+            .render(bytes.clone(), || {
+                steps += 1;
+                let elapsed = last.elapsed();
+                if elapsed > longest {
+                    longest = elapsed;
+                    slowest = steps;
+                }
+                last = Instant::now();
+                false
+            })
+            .unwrap();
+        assert!(
+            page.html
+                .contains(&if opener == "<" { "&lt;" } else { "{" }.repeat(400_000))
+        );
+        eprintln!(
+            "{opener} {} bytes, longest interval {longest:?} at {slowest}/{steps}",
+            bytes.len()
+        );
+        assert!(longest < Duration::from_secs(2));
+        let mut step = 0;
+        let start = Instant::now();
+        let cancelled = request(HTML).render(bytes, || {
+            step += 1;
+            step == slowest
+        });
+        assert_eq!(cancelled.err(), Some(Error::Cancelled));
+        assert!(start.elapsed() < Duration::from_secs(2));
+    }
+}
