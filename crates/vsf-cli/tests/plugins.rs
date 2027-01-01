@@ -615,3 +615,77 @@ fn json_publication_refuses_non_utf8_resolved_parent_before_writing() {
     assert!(String::from_utf8_lossy(&extract.stderr).contains("JSON"));
     assert!(!output.exists());
 }
+
+fn spanish_example(extension: &str, source: &str) -> Fixture {
+    let mut f = Fixture::new(extension, false);
+    f.manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/spanish-question/manifest.json");
+    f.original = source.into();
+    fs::write(&f.source, &f.original).unwrap();
+    f
+}
+
+#[test]
+fn spanish_advisory_is_explicit_read_only_and_configurable_on_untagged_text() {
+    let f = spanish_example(
+        "srt",
+        include_str!("../../../tests/fixtures/plugins/spanish-question.srt"),
+    );
+    let finding = |n: u8| {
+        json!({
+            "cueId": n.to_string(), "message": format!("Check for a missing ¿ in cue {n}")
+        })
+    };
+    let check = expect(run(&mut f.command("check")), 1);
+    assert_eq!(check["findings"], json!([finding(1)]));
+    assert_eq!(check["changes"], json!([]));
+    assert_eq!(check["canFix"], false);
+    let all = expect(
+        run(f
+            .command("check")
+            .args(["--setting", "skipContinuations=false"])),
+        1,
+    );
+    assert_eq!(all["findings"], json!([finding(1), finding(3), finding(4)]));
+    let clean = expect(run(f.command("check").args(["--cue", "2,3,4,5,6,7,8"])), 0);
+    assert_eq!(clean["findings"], json!([]));
+    expect(run(&mut f.command("preview")), 4);
+    f.unchanged();
+
+    fs::write(&f.source, [0xff]).unwrap();
+    expect(run(&mut f.command("check")), 2);
+    assert_eq!(fs::read(&f.source).unwrap(), [0xff]);
+}
+
+#[test]
+fn spanish_advisory_skips_raw_tags_in_each_format() {
+    let events = "[Events]\nFormat: Start, End, Style, Text\n\
+                  Dialogue: 0:00:01.00,0:00:02.00,Default,{\\i1}Listo?\n\
+                  Dialogue: 0:00:03.00,0:00:04.00,Default,Salimos?\n";
+    for (extension, source) in [
+        (
+            "srt",
+            "1\n00:00:01,000 --> 00:00:02,000\n<i>Listo</i>?\n\n2\n00:00:03,000 --> 00:00:04,000\nSalimos?\n",
+        ),
+        (
+            "vtt",
+            "WEBVTT\n\n00:01.000 --> 00:02.000\n<v Ana>Listo?\n\n00:03.000 --> 00:04.000\nSalimos?\n",
+        ),
+        (
+            "ass",
+            &format!("[Script Info]\nScriptType: v4.00+\n{events}"),
+        ),
+        (
+            "ssa",
+            &format!("[Script Info]\nScriptType: v4.00\n{events}"),
+        ),
+    ] {
+        let f = spanish_example(extension, source);
+        let report = expect(run(&mut f.command("check")), 1);
+        assert_eq!(
+            report["findings"],
+            json!([{"cueId":"2", "message":"Check for a missing ¿ in cue 2"}])
+        );
+        f.unchanged();
+    }
+}

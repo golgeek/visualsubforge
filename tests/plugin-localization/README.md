@@ -17,7 +17,9 @@ The Node suite checks catalog diagnostics, fallback, helper detection and raw CL
 reports and edits. The browser test routes modeled IPC through the real client to check Automatic, focus, layout,
 shortcuts and column preferences. The desktop test uses the real worker and
 helper with separate English, French and Canadian French profiles. It verifies preview,
-acceptance and Undo and saves screenshots under `test-results/desktop-*`.
+acceptance and Undo. The [Spanish advisory](../../docs/spanish-checker.md)
+checks automatic opt-in and disable without edits. Screenshots go under
+`test-results/desktop-*`.
 The Plugin localization workflow runs on relevant changes or manual dispatch.
 
 For the historical host, use the self-contained ES3 fixture in
