@@ -865,7 +865,12 @@ The scene worker derives the candidate verifier count and full decoder thread co
 from available parallelism at scan start. The media-analysis command constructor starts Windows FFmpeg and ffprobe
 without console windows and combines that flag with below-normal priority for
 scene scans. Unix scans use `/usr/bin/nice` when available. The supervisor owns each child
-through exit, cancellation and reaping.
+through exit, cancellation and reaping. If the selected output reader reports a
+parse or size error, the supervisor returns that error and stops the child
+before joining the diagnostic reader. A reader unwinding after a panic signals
+the same cleanup so the supervisor can report the reader failure promptly.
+A successful early read still requires a successful process exit and the usual
+diagnostic checks.
 
 A visual scan owns one header index and one verification cursor for the probed
 stream. The index orders the bounded frame metadata by presentation time.
