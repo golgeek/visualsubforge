@@ -1,8 +1,33 @@
 # Translation memory snapshot format
 
 The Rust application library can create, validate, read and replace a local
-snapshot. Desktop attachment, approval and search remain separate work.
+snapshot. The desktop backend can attach an existing file to a target,
+relocate it and detach it. Creation controls, the attachment interface,
+approval and search remain separate work.
 Opening a project, matching cues and saving subtitles never add records.
+
+## Project links
+
+A [project](projects.md#subtitle-languages) with a memory uses version 11.
+Its translation context stores just the selected path and stable memory ID
+under `memory`. A path inside the project folder is relative to that folder.
+Each project keeps its own languages. A newer publication of the same memory
+can serve both episodes. Relocation checks the ID, so choosing an unrelated
+memory requires a separate attachment. Two backup copies with the same ID
+can diverge. Check which file is current before selecting one.
+
+A saved link can point to an offline file. Restoring the project keeps the
+link without reading records or creating a replacement. Restore the missing
+file or locate a verified copy. Recovery version 12 keeps absolute selected
+and resolved names and the same memory ID. It does not back up the memory.
+Keep a separate copy of the complete snapshot. Project and recovery files
+can reveal filenames. Review packages contain no memory link or records.
+
+Save As protects the memory’s selected and resolved filenames. If you
+redirect a symbolic link to a missing file, that name is protected too.
+Choose another name for the subtitle. Ordinary Save can still replace a
+working subtitle that has a separate hard-linked reference. The reference
+keeps its original bytes.
 
 ## Version 1
 

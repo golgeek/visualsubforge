@@ -144,6 +144,12 @@ impl Project {
         if self
             .translation
             .as_ref()
+            .is_some_and(ProjectContext::has_memory)
+        {
+            11
+        } else if self
+            .translation
+            .as_ref()
             .is_some_and(ProjectContext::has_languages)
         {
             10
@@ -179,7 +185,7 @@ impl Project {
         if let Some(profile) = &self.options.quality {
             crate::quality_profile::Policy::new(profile.clone(), self.options.timing.clone())?;
         }
-        if !matches!(self.version, 1..=10) {
+        if !matches!(self.version, 1..=11) {
             return Err("Unsupported VSF project version".into());
         }
         if let Some(layout) = &self.options.layout {
@@ -220,6 +226,9 @@ impl Project {
         if let Some(translation) = &self.translation {
             if self.subtitle_path.is_none() {
                 return Err("Translation projects require a saved target subtitle file".into());
+            }
+            if self.version < 11 && translation.has_memory() {
+                return Err("Translation memory requires project version 11".into());
             }
             if self.version < 10 && translation.has_languages() {
                 return Err("Translation languages require project version 10".into());
@@ -1573,12 +1582,13 @@ pub(crate) fn ipc_sample() -> serde_json::Value {
 pub(crate) fn translation_ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Value)> {
     let mut value = ipc_sample();
     value.as_object_mut().unwrap().remove("token");
-    value["version"] = 10.into();
+    value["version"] = 11.into();
     value["mediaPath"] = serde_json::Value::Null;
     value["mediaIdentity"] = serde_json::Value::Null;
     value["subtitlePath"] = "target.srt".into();
     value["positionSeconds"] = 0.into();
     value["translation"] = serde_json::json!({
+        "memory": {"path": "series.vsftm", "memoryId": "e".repeat(32)},
         "languages": {"source": "en-US", "target": "fr-CA"},
         "reference": {"path": "reference.srt", "format": "srt", "sha256": "a".repeat(64), "offsetMs": -1500},
         "copiedFrom": {"path": "reference.srt", "selected": "reference.srt"}

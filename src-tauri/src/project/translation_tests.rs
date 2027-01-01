@@ -841,3 +841,148 @@ fn patch_view_and_saved_codec_without_publishing_other_pending_changes() {
     assert_eq!(fs::read_to_string(path).unwrap(), "external changes");
     docs.shutdown_quality().unwrap();
 }
+
+#[test]
+fn memory_link_survives_two_episode_restart_folder_move_and_offline_save() {
+    use vsf_application::translation_memory_file::Memory;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let original = root.join("season");
+    let moved = root.join("déplacé");
+    fs::create_dir(&original).unwrap();
+    let file = "série.vsftm";
+    let memory = Memory::create(&original.join(file), &[], || Ok(())).unwrap();
+    let id = memory.publication().memory_id.clone();
+    let link = json!({"path":file, "memoryId":id});
+    let direction = json!({"source":"en-GB","target":"fr-CA"});
+    let (mut project, _, _) = fixture(&original, "srt", SRT);
+    let mut translation = serde_json::to_value(&project.translation).unwrap();
+    translation["memory"] = link.clone();
+    translation["languages"] = direction.clone();
+    project.translation = Some(serde_json::from_value(translation).unwrap());
+    assert!(project.validate().is_err());
+    project.version = project.version_for_save();
+    assert_eq!(project.version, 11);
+    for episode in ["one", "two"] {
+        let target = format!("{episode}.srt");
+        fs::write(original.join(&target), SRT.replace("Été", episode)).unwrap();
+        project.subtitle_path = Some(target);
+        write(&original.join(format!("{episode}.vsfproject")), &project).unwrap();
+    }
+    let newer = memory
+        .version()
+        .replace(std::iter::empty(), &[], || Ok(()))
+        .unwrap();
+    assert_ne!(memory.publication(), newer.publication());
+    assert_eq!(newer.publication().memory_id, id);
+    drop((memory, newer));
+    fs::rename(&original, &moved).unwrap();
+    let saved_memory = fs::read(moved.join(file)).unwrap();
+    for episode in ["one", "two"] {
+        let path = moved.join(format!("{episode}.vsfproject"));
+        let target = moved.join(format!("{episode}.srt"));
+        let original = fs::read(&path).unwrap();
+        let projects = Projects::default();
+        let docs = Documents::default();
+        if episode == "two" {
+            fs::rename(moved.join(file), moved.join("backup")).unwrap();
+        }
+        let opened = projects.open(&path).unwrap();
+        open_target(&docs, &target);
+        attach(&projects, &docs, opened.token).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), original);
+        docs.with_project_subtitle(Some(&target), |policy, format, context, review, _| {
+            assert!(context.protect(&moved.join(file)).is_err());
+            let saved = read(&path)?.with_document(&path, policy, format, context, review)?;
+            assert!(serialize(&moved.join(file), &saved).is_err());
+            let value = serde_json::to_value(&saved).unwrap();
+            assert_eq!(value["translation"]["memory"], link);
+            assert_eq!(value["translation"]["languages"], direction);
+            assert_eq!(value["translation"]["reference"]["offsetMs"], -1500);
+            projects.save(&path, Some(opened.token), &saved)
+        })
+        .unwrap();
+        assert_eq!(read(&path).unwrap().version, 11);
+        docs.shutdown_quality().unwrap();
+    }
+    assert!(!moved.join(file).exists());
+    assert_eq!(fs::read(moved.join("backup")).unwrap(), saved_memory);
+}
+
+#[test]
+fn only_translation_can_store_a_valid_versioned_memory_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let (project, _, _) = fixture(dir.path(), "srt", SRT);
+    let mut value = serde_json::to_value(&project).unwrap();
+    value["translation"] = json!({"memory":{"path":"series.vsftm","memoryId":"1".repeat(32)}});
+    value["version"] = 10.into();
+    assert!(
+        serde_json::from_value::<Project>(value.clone())
+            .unwrap()
+            .validate()
+            .is_err()
+    );
+    value["version"] = 11.into();
+    let mut linked = serde_json::from_value::<Project>(value.clone()).unwrap();
+    linked.validate().unwrap();
+    linked.translation = None;
+    assert_eq!(linked.version_for_save(), 2);
+    for (field, invalid) in [
+        ("path", ""),
+        ("path", "a\0b"),
+        ("memoryId", "00000000000000000000000000000000"),
+        ("memoryId", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
+        ("memoryId", "abc"),
+    ] {
+        let mut bad = value.clone();
+        bad["translation"]["memory"][field] = invalid.into();
+        assert!(
+            serde_json::from_value::<Project>(bad)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
+    }
+    value["review"] = json!({"reference":value["translation"],"options":vsf_application::comparison::Options::default()});
+    assert!(
+        serde_json::from_value::<Project>(value)
+            .unwrap()
+            .validate()
+            .unwrap_err()
+            .contains("Review originals")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn cyclic_offline_memory_does_not_prevent_reopen_or_subtitle_save() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let path = root.join("episode.vsfproject");
+    let (mut project, target, _) = fixture(&root, "srt", SRT);
+    project.version = 11;
+    project.translation = Some(
+        serde_json::from_value(json!({
+            "memory":{"path":"first.vsftm", "memoryId":"a".repeat(32)}
+        }))
+        .unwrap(),
+    );
+    write(&path, &project).unwrap();
+    symlink("second.vsftm", root.join("first.vsftm")).unwrap();
+    symlink("./first.vsftm", root.join("second.vsftm")).unwrap();
+    let projects = Projects::default();
+    let docs = Documents::default();
+    let opened = projects.open(&path).unwrap();
+    open_target(&docs, &target);
+    attach(&projects, &docs, opened.token).unwrap();
+    let s = snapshot(&docs);
+    docs.apply(Action::Save { path: None }, s.generation, s.revision)
+        .unwrap();
+    assert_eq!(fs::read_to_string(&target).unwrap(), SRT);
+    for name in ["first.vsftm", "second.vsftm"] {
+        assert!(serialize(&root.join(name), &project).is_err());
+        assert!(root.join(name).is_symlink());
+    }
+    docs.shutdown_quality().unwrap();
+}

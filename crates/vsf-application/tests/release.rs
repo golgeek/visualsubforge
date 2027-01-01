@@ -858,3 +858,28 @@ fn bulk_corrections_never_rewrite_protected_ass_text() {
     assert!(plan.summary.files[0].loss_count > 0);
     assert!(plan.stage(|| Ok(())).is_err());
 }
+
+#[cfg(unix)]
+#[path = "../../../tests/support/fifo.rs"]
+mod fifo;
+
+#[cfg(unix)]
+#[test]
+fn memory_path_that_became_a_fifo_never_blocks_overwrite_preview() {
+    fifo::read_without_writer(|source| {
+        let root = tempfile::tempdir().unwrap();
+        let output = root.path().join("E03.srt");
+        fs::write(&output, "keep").unwrap();
+        let input = subtitle_formats::parse(ASS, None).unwrap();
+        let plan = variants::prepare(
+            &input.document,
+            &input.source,
+            &request(root.path()),
+            &[source.to_owned()],
+            || Ok(()),
+        )
+        .unwrap();
+        assert_eq!(plan.summary.files[1].errors, ["protected"]);
+        assert_eq!(fs::read(&output).unwrap(), b"keep");
+    });
+}

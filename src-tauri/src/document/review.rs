@@ -161,6 +161,9 @@ impl Stored {
             discussion: self.discussion.clone(),
             package: self.package.clone(),
         };
+        if context.reference.memory.is_some() {
+            return Err("Review originals cannot store a translation memory".into());
+        }
         if !context.reference.languages.is_empty() {
             return Err("Review originals cannot store translation languages".into());
         }
@@ -1020,6 +1023,7 @@ impl Documents {
                 scenes: Default::default(),
                 baseline: Some(loaded.editor.document().cues().into()),
                 reference: translation::Context {
+                    memory: None,
                     languages: Default::default(),
                     reference: Some(original),
                     copied_from: loaded.review.reference.copied_from.clone(),
@@ -1348,6 +1352,9 @@ impl ReviewProjectContext {
             if !self.reference.identifies(&l.path, &l.sha256) {
                 return Err("Package link and review original disagree".into());
             }
+        }
+        if self.reference.has_memory() {
+            return Err("Review originals cannot store a translation memory".into());
         }
         if self.reference.has_languages() {
             return Err("Review originals cannot store translation languages".into());

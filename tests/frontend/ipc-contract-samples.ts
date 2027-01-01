@@ -1501,6 +1501,10 @@ export const translationProject = {
       source: 'en-US',
       target: 'fr-CA',
     },
+    memory: {
+      memoryId: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+      path: 'series.vsftm',
+    },
     reference: {
       format: 'srt',
       offsetMs: -1500,
@@ -1509,7 +1513,7 @@ export const translationProject = {
         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     },
   },
-  version: 10,
+  version: 11,
 } satisfies OpenedProject;
 export const changedReferenceProject = {
   mediaIdentity: null,
@@ -1550,6 +1554,10 @@ export const changedReferenceProject = {
       source: 'en-US',
       target: 'fr-CA',
     },
+    memory: {
+      memoryId: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+      path: 'series.vsftm',
+    },
     reference: {
       format: 'srt',
       offsetMs: -1500,
@@ -1558,7 +1566,7 @@ export const changedReferenceProject = {
         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     },
   },
-  version: 10,
+  version: 11,
 } satisfies OpenedProject;
 export const translationReply = {
   context: {
@@ -1568,6 +1576,7 @@ export const translationReply = {
       source: 'en-US',
       target: 'fr-CA',
     },
+    memoryPath: '/example/series.vsftm',
     reference: {
       cues: 1,
       decoding: {
@@ -1644,6 +1653,24 @@ export const translationActions = [
     },
     kind: 'load',
     path: '/example/reference.srt',
+  },
+  {
+    key: {
+      epoch: 3,
+      generation: 1,
+      revision: 2,
+    },
+    kind: 'loadMemory',
+    path: '/example/series.vsftm',
+    relocate: true,
+  },
+  {
+    key: {
+      epoch: 3,
+      generation: 1,
+      revision: 2,
+    },
+    kind: 'detachMemory',
   },
   {
     key: {

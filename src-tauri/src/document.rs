@@ -387,7 +387,7 @@ pub struct Snapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
     suggested_save_path: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    translation: Option<translation::Summary>,
+    translation: Option<translation::TranslationSummary>,
     #[serde(skip_serializing_if = "Option::is_none")]
     extracted_from: Option<extraction::ExtractedSource>,
     #[serde(skip_serializing_if = "Option::is_none")]

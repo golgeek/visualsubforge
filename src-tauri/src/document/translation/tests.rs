@@ -69,7 +69,7 @@ fn load(docs: &Documents, path: &Path, copy: bool) -> u64 {
 }
 fn attach(docs: &Documents, path: &Path) {
     let id = load(docs, path, false);
-    docs.accept_reference(id, false).unwrap();
+    docs.accept_load(id, false).unwrap();
 }
 fn text(docs: &Documents, text: &str) {
     let cue = &snapshot(docs).cues[0];
@@ -141,7 +141,7 @@ fn explicit_direction_invalidates_captures_but_preserves_history_and_target_lang
     let result = set(previous, Some("en-US"), Some("fr-CA")).unwrap();
     assert_eq!(result.key.epoch.get(), previous.epoch.get() + 1);
     assert!(matches!(result.job.unwrap().phase, Phase::Stale));
-    assert!(docs.accept_reference(pending, false).is_err());
+    assert!(docs.accept_load(pending, false).is_err());
     let after = snapshot(&docs);
     assert_eq!(after.revision, before.revision);
     assert!(after.can_redo && !after.dirty);
@@ -180,7 +180,7 @@ fn explicit_direction_invalidates_captures_but_preserves_history_and_target_lang
     );
     set(key(&docs), None, Some("fr")).unwrap();
     let id = load(&docs, &reference, true);
-    docs.accept_reference(id, true).unwrap();
+    docs.accept_load(id, true).unwrap();
     assert!(current().is_empty());
     assert_eq!(fs::read_to_string(&reference).unwrap(), SRT);
     docs.shutdown_quality().unwrap();
@@ -272,7 +272,7 @@ fn all_formats_copy_into_independent_target_and_protect_original_after_detach_an
         fs::write(&reference, original).unwrap();
         let docs = Documents::default();
         let id = load(&docs, &reference, true);
-        let accepted = docs.accept_reference(id, false).unwrap();
+        let accepted = docs.accept_load(id, false).unwrap();
         assert!(matches!(accepted.job.unwrap().phase, Phase::Accepted));
         let target = accepted.document.unwrap();
         assert!(target.dirty && target.requires_save_as && target.path.is_none());
@@ -334,17 +334,17 @@ fn failed_and_stale_loads_preserve_current_target_context_and_originals() {
         .unwrap();
     let id = start.job.unwrap().id.get();
     assert!(matches!(ready(&docs, id).job.unwrap().phase, Phase::Failed));
-    assert!(docs.accept_reference(id, true).is_err());
+    assert!(docs.accept_load(id, true).is_err());
     assert_eq!(serde_json::to_value(snapshot(&docs)).unwrap(), before);
     let id = load(&docs, &reference, false);
     fs::write(&reference, SRT.replace("Été", "Changed")).unwrap();
-    assert!(docs.accept_reference(id, false).is_err());
+    assert!(docs.accept_load(id, false).is_err());
     assert_eq!(serde_json::to_value(snapshot(&docs)).unwrap(), before);
     fs::write(&reference, SRT).unwrap();
     let id = load(&docs, &reference, true);
-    assert!(docs.accept_reference(id, false).is_err()); // context discard required
+    assert!(docs.accept_load(id, false).is_err()); // context discard required
     text(&docs, "New accepted edit");
-    assert!(docs.accept_reference(id, true).is_err());
+    assert!(docs.accept_load(id, true).is_err());
     assert_eq!(snapshot(&docs).cues[0].text, "New accepted edit");
     assert!(matches!(ready(&docs, id).job.unwrap().phase, Phase::Stale));
     docs.shutdown_quality().unwrap();
@@ -359,14 +359,14 @@ fn acceptance_rechecks_target_and_cancellation_after_off_lock_preparation() {
         let (reached, wait) = mpsc::channel();
         let (release, resume) = mpsc::channel();
         let worker = std::thread::spawn(move || {
-            copy.accept_reference_with(id, true, || {
+            copy.accept_load_with(id, true, || {
                 reached.send(()).unwrap();
                 resume.recv_timeout(Duration::from_secs(10)).unwrap();
                 Ok(())
             })
         });
         wait.recv_timeout(Duration::from_secs(10)).unwrap();
-        assert!(docs.accept_reference(id, true).is_err());
+        assert!(docs.accept_load(id, true).is_err());
         assert!(
             docs.translation_action(Action::Load {
                 key: key(&docs),
@@ -456,7 +456,7 @@ fn shutdown_also_waits_for_acceptance_io_without_holding_the_document_lock() {
     let (reached, wait) = mpsc::channel();
     let (release, resume) = mpsc::channel();
     let accept = std::thread::spawn(move || {
-        accepting.accept_reference_with(id, true, || {
+        accepting.accept_load_with(id, true, || {
             reached.send(()).unwrap();
             resume.recv_timeout(Duration::from_secs(10)).unwrap();
             Ok(())
@@ -580,7 +580,7 @@ fn reference_save_protection_survives_deleted_names_and_symlink_choices() {
         let id = load(&docs, &alias, true);
         fs::remove_file(&alias).unwrap();
         std::os::unix::fs::symlink(root.path().join("target.srt"), &alias).unwrap();
-        assert!(docs.accept_reference(id, true).is_err());
+        assert!(docs.accept_load(id, true).is_err());
     }
     fs::remove_file(&reference).unwrap();
     let alternate = root.path().join("REFERENCE.SRT");
@@ -612,7 +612,7 @@ fn recovery_keeps_exact_missing_reference_and_rejects_corrupt_context_before_rep
         let reference = root.path().join(format!("original.{extension}"));
         fs::write(&reference, original).unwrap();
         let id = load(&docs, &reference, true);
-        docs.accept_reference(id, true).unwrap();
+        docs.accept_load(id, true).unwrap();
         let direction = languages(Some("zh-Hant-TW"), Some("fr-CA"));
         docs.translation_action(Action::SetLanguages {
             key: key(&docs),
@@ -977,14 +977,14 @@ fn a_changed_encoding_guess_requires_source_reconfirmation() {
         .get();
     ready(&docs, options);
     let confirmed = choose_reading(&docs, options, codec);
-    docs.accept_reference(confirmed, false).unwrap();
+    docs.accept_load(confirmed, false).unwrap();
     assert_eq!(
         snapshot(&docs).translation.unwrap().languages,
         context.languages
     );
     let replacement = load(&docs, &path, false);
     let selected = choose_reading(&docs, replacement, codec);
-    docs.accept_reference(selected, false).unwrap();
+    docs.accept_load(selected, false).unwrap();
     assert_eq!(
         snapshot(&docs).translation.unwrap().languages,
         languages(None, Some("en"))
@@ -1025,9 +1025,9 @@ fn hungarian_reference_confirmation_survives_project_and_offset_and_rejects_late
             .iter()
             .any(|s| s.codec == Codec::Western && s.lines[0] == "Õrült õsz")
     );
-    assert!(docs.accept_reference(id, false).is_err());
+    assert!(docs.accept_load(id, false).is_err());
     let selected = choose_reading(&docs, id, Codec::Western);
-    docs.accept_reference(selected, false).unwrap();
+    docs.accept_load(selected, false).unwrap();
     docs.translation_action(Action::SetLanguages {
         key: key(&docs),
         languages: languages(Some("hu"), Some("en")),
@@ -1047,7 +1047,7 @@ fn hungarian_reference_confirmation_survives_project_and_offset_and_rejects_late
         .get();
     ready(&docs, options);
     let corrected = choose_reading(&docs, options, Codec::Central);
-    docs.accept_reference(corrected, false).unwrap();
+    docs.accept_load(corrected, false).unwrap();
     assert_eq!(
         snapshot(&docs).translation.unwrap().languages,
         languages(None, Some("en"))
@@ -1088,13 +1088,356 @@ fn hungarian_reference_confirmation_survives_project_and_offset_and_rejects_late
     let copy = load(&docs, &path, true);
     let copy = choose_reading(&docs, copy, Codec::Central);
     fs::write(&path, SRT).unwrap();
-    assert!(docs.accept_reference(copy, true).is_err());
+    assert!(docs.accept_load(copy, true).is_err());
     assert_eq!(snapshot(&docs).generation, before.generation);
     fs::write(&path, &bytes).unwrap();
     let copy = load(&docs, &path, true);
     let copy = choose_reading(&docs, copy, Codec::Central);
-    docs.accept_reference(copy, true).unwrap();
+    docs.accept_load(copy, true).unwrap();
     assert_eq!(snapshot(&docs).cues[0].text, "Őrült ősz");
     assert_eq!(fs::read(path).unwrap(), bytes);
     docs.shutdown_quality().unwrap();
+}
+
+fn memory_job(docs: &Documents, path: &Path, relocate: bool) -> JobView {
+    let reply = docs
+        .translation_action(Action::LoadMemory {
+            key: key(docs),
+            path: path.to_str().unwrap().into(),
+            relocate,
+        })
+        .unwrap();
+    ready(docs, reply.job.unwrap().id.get()).job.unwrap()
+}
+
+#[test]
+fn memory_attachment_relocation_and_detachment_preserve_edits_and_reference() {
+    use vsf_application::translation_memory_file::Memory;
+    let (root, docs, reference) = fixture();
+    let path = root.path().join("épisode.vsftm");
+    let moved = root.path().join("moved.vsftm");
+    let unrelated = root.path().join("other.vsftm");
+    Memory::create(&path, &[], || Ok(())).unwrap();
+    Memory::create(&unrelated, &[], || Ok(())).unwrap();
+    attach(&docs, &reference);
+    let direction = languages(Some("en-GB"), Some("fr-CA"));
+    docs.translation_action(Action::SetLanguages {
+        key: key(&docs),
+        languages: direction.clone(),
+    })
+    .unwrap();
+    text(&docs, "unsaved");
+    text(&docs, "later");
+    let before = doc_action(&docs, DocumentAction::Undo);
+    let initial = key(&docs);
+    let job = memory_job(&docs, &path, false);
+    assert!(matches!(job.phase, Phase::Ready));
+    assert_eq!(key(&docs), initial);
+    let accepted = docs.accept_load(job.id.get(), false).unwrap();
+    assert!(accepted.document.is_none());
+    assert_ne!(accepted.key.epoch, initial.epoch);
+    let summary = accepted.context.unwrap();
+    assert_eq!(summary.memory_path.as_deref(), path.to_str());
+    assert_eq!(summary.languages, direction);
+    assert!(summary.reference.is_some() && summary.dirty);
+    assert!(
+        docs.translation_action(Action::DetachMemory { key: initial })
+            .is_err()
+    );
+    fs::rename(&path, &moved).unwrap();
+    let wrong = memory_job(&docs, &unrelated, true);
+    assert!(
+        wrong
+            .error
+            .unwrap()
+            .contains("Different translation memory")
+    );
+    assert!(docs.accept_load(wrong.id.get(), false).is_err());
+    assert_eq!(key(&docs), accepted.key);
+    assert_eq!(
+        snapshot(&docs).translation.unwrap().memory_path.as_deref(),
+        path.to_str()
+    );
+    let job = memory_job(&docs, &moved, true);
+    docs.accept_load(job.id.get(), false).unwrap();
+    let after = snapshot(&docs);
+    assert_eq!(
+        after.translation.unwrap().memory_path.as_deref(),
+        moved.to_str()
+    );
+    assert_eq!(after.cues[0].text, "unsaved");
+    assert_eq!(
+        (
+            after.generation,
+            after.revision,
+            after.can_undo,
+            after.can_redo,
+            after.dirty
+        ),
+        (
+            before.generation,
+            before.revision,
+            before.can_undo,
+            before.can_redo,
+            before.dirty
+        )
+    );
+    docs.translation_action(Action::DetachMemory { key: key(&docs) })
+        .unwrap();
+    let summary = snapshot(&docs).translation.unwrap();
+    assert!(summary.memory_path.is_none() && summary.reference.is_some());
+    assert_eq!(summary.languages, direction);
+    assert_eq!(
+        doc_action(&docs, DocumentAction::Redo).cues[0].text,
+        "later"
+    );
+    docs.shutdown_translation().unwrap();
+}
+
+#[test]
+fn memory_load_rechecks_identity_cancellation_and_stale_target() {
+    use vsf_application::translation_memory_file::Memory;
+    let (root, docs, _) = fixture();
+    let path = root.path().join("series.vsftm");
+    Memory::create(&path, &[], || Ok(())).unwrap();
+    let initial = key(&docs);
+    let id = memory_job(&docs, &path, false).id;
+    fs::rename(&path, root.path().join("old")).unwrap();
+    Memory::create(&path, &[], || Ok(())).unwrap();
+    assert!(
+        docs.accept_load(id.get(), false)
+            .err()
+            .unwrap()
+            .contains("Different translation memory")
+    );
+    let id = memory_job(&docs, &path, false).id;
+    docs.translation_action(Action::Cancel { id }).unwrap();
+    assert!(docs.accept_load(id.get(), false).is_err());
+    assert_eq!(key(&docs), initial);
+    let id = memory_job(&docs, &path, false).id;
+    assert!(
+        docs.accept_load_with(id.get(), false, || {
+            text(&docs, "changed during verification");
+            Ok(())
+        })
+        .is_err()
+    );
+    assert_eq!(key(&docs).epoch, initial.epoch);
+    assert!(snapshot(&docs).translation.is_none());
+    let job = memory_job(&docs, &path, false);
+    fs::write(
+        &path,
+        r#"{"format":"vsfTranslationMemory","version":2,"future":true}
+"#,
+    )
+    .unwrap();
+    assert!(
+        docs.accept_load(job.id.get(), false)
+            .err()
+            .unwrap()
+            .contains("Unsupported translation memory version")
+    );
+    assert_eq!(snapshot(&docs).cues[0].text, "changed during verification");
+    docs.shutdown_translation().unwrap();
+}
+
+#[test]
+fn memory_path_stays_protected_after_disappearance_and_reference_detach() {
+    let (root, docs, reference) = fixture();
+    let path = root.path().join("memory.srt");
+    vsf_application::translation_memory_file::Memory::create(&path, &[], || Ok(())).unwrap();
+    attach(&docs, &reference);
+    let id = memory_job(&docs, &path, false).id;
+    docs.accept_load(id.get(), false).unwrap();
+    docs.translation_action(Action::Detach { key: key(&docs) })
+        .unwrap();
+    fs::remove_file(&path).unwrap();
+    text(&docs, "still editable");
+    let before = snapshot(&docs);
+    assert!(
+        docs.apply(
+            DocumentAction::Save {
+                path: Some(path.to_str().unwrap().into())
+            },
+            before.generation,
+            before.revision
+        )
+        .is_err()
+    );
+    assert!(!path.exists());
+    assert_eq!(
+        snapshot(&docs).translation.unwrap().memory_path.as_deref(),
+        path.to_str()
+    );
+    doc_action(&docs, DocumentAction::Save { path: None });
+    assert!(
+        fs::read_to_string(root.path().join("target.srt"))
+            .unwrap()
+            .contains("still editable")
+    );
+    docs.shutdown_translation().unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn memory_protects_both_the_original_and_redirected_symlink_targets() {
+    use std::os::unix::fs::symlink;
+    let (root, docs, _) = fixture();
+    let selected = root.path().join("series.srt");
+    let original = root.path().join("first.srt");
+    let moved = root.path().join("second.srt");
+    vsf_application::translation_memory_file::Memory::create(&original, &[], || Ok(())).unwrap();
+    let bytes = fs::read(&original).unwrap();
+    symlink(&original, &selected).unwrap();
+    let id = memory_job(&docs, &selected, false).id;
+    docs.accept_load(id.get(), false).unwrap();
+    fs::rename(&original, &moved).unwrap();
+    fs::remove_file(&selected).unwrap();
+    symlink(&moved, &selected).unwrap();
+    text(&docs, "unsaved");
+    let before = snapshot(&docs);
+    for output in [&original, &selected, &moved] {
+        let result = docs.apply(
+            DocumentAction::Save {
+                path: Some(output.to_str().unwrap().into()),
+            },
+            before.generation,
+            before.revision,
+        );
+        assert_eq!(
+            fs::read(&moved).unwrap(),
+            bytes,
+            "overwritten via {output:?}"
+        );
+        assert!(result.is_err());
+    }
+    assert!(!original.exists());
+    assert!(snapshot(&docs).dirty);
+    docs.shutdown_translation().unwrap();
+}
+
+#[test]
+fn memory_selected_through_a_directory_alias_stays_portable_on_save() {
+    let (root, docs, _) = fixture();
+    let parent = root.path().canonicalize().unwrap();
+    let dir = parent.join("season");
+    fs::create_dir(&dir).unwrap();
+    let file = dir.join("series.vsftm");
+    vsf_application::translation_memory_file::Memory::create(&file, &[], || Ok(())).unwrap();
+    #[cfg(unix)]
+    let selected = {
+        let alias = parent.join("alias");
+        std::os::unix::fs::symlink(&dir, &alias).unwrap();
+        std::os::unix::fs::symlink("series.vsftm", dir.join("chosen.vsftm")).unwrap();
+        alias.join("chosen.vsftm")
+    };
+    #[cfg(not(unix))]
+    let selected = root.path().join("season/series.vsftm");
+    let id = memory_job(&docs, &selected, false).id;
+    docs.accept_load(id.get(), false).unwrap();
+    let project = docs
+        .0
+        .lock()
+        .unwrap()
+        .loaded
+        .as_ref()
+        .unwrap()
+        .translation
+        .project_description(&dir)
+        .unwrap()
+        .unwrap();
+    let encoded = serde_json::to_value(&project).unwrap();
+    assert_eq!(
+        encoded["memory"]["path"],
+        selected.file_name().unwrap().to_str().unwrap()
+    );
+    let moved = parent.join("moved");
+    fs::rename(&dir, &moved).unwrap();
+    let reopened: ProjectContext = serde_json::from_value(encoded).unwrap();
+    let link = reopened
+        .load(&moved, &ReferenceOverride::default())
+        .ok()
+        .unwrap()
+        .memory
+        .unwrap();
+    link.verify(|| Ok(())).unwrap();
+    docs.shutdown_translation().unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn memory_missing_after_attach_cannot_be_created_by_a_redirected_save_lock() {
+    let (root, docs, _) = fixture();
+    let path = root.path().join("series.vsftm");
+    vsf_application::translation_memory_file::Memory::create(&path, &[], || Ok(())).unwrap();
+    let id = memory_job(&docs, &path, false).id;
+    docs.accept_load(id.get(), false).unwrap();
+    fs::remove_file(&path).unwrap();
+    std::os::unix::fs::symlink(&path, root.path().join(".target.srt.vsf-lock")).unwrap();
+    text(&docs, "unsaved");
+    let before = snapshot(&docs);
+    let result = docs.apply(
+        DocumentAction::Save { path: None },
+        before.generation,
+        before.revision,
+    );
+    assert!(!path.exists());
+    assert!(result.is_err());
+    assert_eq!(
+        fs::read_to_string(root.path().join("target.srt")).unwrap(),
+        SRT
+    );
+    assert!(snapshot(&docs).dirty);
+    docs.shutdown_translation().unwrap();
+}
+
+#[test]
+fn ordinary_save_splits_a_hard_link_without_touching_the_attached_reference() {
+    let (root, docs, _) = fixture();
+    let working = root.path().join("target.srt");
+    let other = root.path().join("linked.srt");
+    fs::hard_link(&working, &other).unwrap();
+    attach(&docs, &other);
+    text(&docs, "target only");
+    let saved = doc_action(&docs, DocumentAction::Save { path: None });
+    assert!(!saved.dirty);
+    assert!(
+        fs::read_to_string(&working)
+            .unwrap()
+            .contains("target only")
+    );
+    assert_eq!(fs::read_to_string(&other).unwrap(), SRT);
+    assert!(saved.translation.unwrap().reference.is_some());
+    docs.shutdown_translation().unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn save_as_protects_the_missing_destination_of_a_redirected_memory() {
+    use std::os::unix::fs::symlink;
+    let (root, docs, _) = fixture();
+    let original = root.path().join("memory.vsftm");
+    vsf_application::translation_memory_file::Memory::create(&original, &[], || Ok(())).unwrap();
+    let selected = root.path().join("selected.vsftm");
+    symlink(&original, &selected).unwrap();
+    let id = memory_job(&docs, &selected, false).id;
+    docs.accept_load(id.get(), false).unwrap();
+    fs::remove_file(&selected).unwrap();
+    symlink("missing.srt", &selected).unwrap();
+    let output = root.path().join("missing.srt");
+    text(&docs, "still editing");
+    let s = snapshot(&docs);
+    let result = docs.apply(
+        DocumentAction::Save {
+            path: Some(output.to_str().unwrap().into()),
+        },
+        s.generation,
+        s.revision,
+    );
+    assert!(!output.exists());
+    assert!(result.is_err());
+    assert!(snapshot(&docs).dirty);
+    doc_action(&docs, DocumentAction::Save { path: None });
+    assert!(!output.exists());
+    docs.shutdown_translation().unwrap();
 }

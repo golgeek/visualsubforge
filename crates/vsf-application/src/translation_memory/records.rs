@@ -94,7 +94,8 @@ pub struct Speaker {
     pub value: String,
 }
 
-pub(super) fn valid_id(id: &str) -> bool {
+/// Validate a record, publication or memory identifier without opening a file.
+pub fn valid_id(id: &str) -> bool {
     id.len() == 32 && lower_hex(id) && id.bytes().any(|b| b != b'0')
 }
 

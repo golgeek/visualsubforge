@@ -26,10 +26,17 @@ fn identity(path: &Path, protected: &[PathBuf]) -> Result<(same_file::Handle, u6
         .and_then(same_file::Handle::from_file)
         .map_err(|_| "unsafeTarget")?;
     for p in protected {
-        match same_file::Handle::from_path(p) {
-            Ok(other) if handle == other => return Err("protected".into()),
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err("protected".into()),
-            _ => {}
+        // Offline project inputs may now be special files. Never wait for
+        // a FIFO writer just to decide whether an overwrite can be offered.
+        match crate::regular_file::open_regular_file(p) {
+            Ok((file, _)) => {
+                if same_file::Handle::from_file(file).map_err(|_| "protected")? == handle {
+                    return Err("protected".into());
+                }
+            }
+            Err(crate::regular_file::OpenError::Open(error))
+                if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err("protected".into()),
         }
     }
     let mut stamp = DefaultHasher::new();

@@ -9,7 +9,7 @@ use std::{
 };
 
 mod records;
-pub use records::{ApprovedCue, Direction, Group, Pair, Record, Speaker, Term};
+pub use records::{ApprovedCue, Direction, Group, Pair, Record, Speaker, Term, valid_id};
 
 #[cfg(test)]
 mod tests;

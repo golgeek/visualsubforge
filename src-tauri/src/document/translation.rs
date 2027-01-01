@@ -13,6 +13,7 @@ use vsf_application::{
 };
 
 pub(super) mod context;
+mod memory;
 mod project;
 use context::ReferenceFile;
 pub(crate) use context::{Context, Stored};
@@ -37,7 +38,9 @@ pub struct ReferenceInfo {
 }
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub struct Summary {
+pub struct TranslationSummary {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    memory_path: Option<String>,
     languages: engine::TranslationLanguages,
     epoch: SafeU64,
     dirty: bool,
@@ -56,6 +59,14 @@ pub enum Action {
         key: Key,
         path: String,
         copy: bool,
+    },
+    LoadMemory {
+        key: Key,
+        path: String,
+        relocate: bool,
+    },
+    DetachMemory {
+        key: Key,
     },
     Encodings {
         key: Key,
@@ -152,12 +163,13 @@ pub struct JobView {
 #[serde(rename_all = "camelCase")]
 pub struct Reply {
     key: Key,
-    context: Option<Summary>,
+    context: Option<TranslationSummary>,
     job: Option<JobView>,
     document: Option<Snapshot>,
 }
 
 enum Prepared {
+    Memory(memory::Link),
     Reference {
         file: ReferenceFile,
         samples: Option<Vec<EncodingSample>>,
@@ -307,12 +319,13 @@ impl Store {
         }
         Ok(())
     }
-    pub(super) fn translation_summary(&self) -> Option<Summary> {
+    pub(super) fn translation_summary(&self) -> Option<TranslationSummary> {
         let context = &self.loaded.as_ref()?.translation;
         if context.is_empty() && self.translation.epoch == 0 {
             return None;
         }
-        Some(Summary {
+        Some(TranslationSummary {
+            memory_path: context.memory.as_ref().map(memory::Link::path),
             epoch: self.translation.epoch.try_into().ok()?,
             languages: context.languages.clone(),
             dirty: context.dirty,
@@ -382,7 +395,7 @@ impl Store {
 impl Documents {
     pub(crate) fn translation_action(&self, action: Action) -> Result<Reply> {
         if let Action::Accept { id, discard } = action {
-            return self.accept_reference(id.get(), discard);
+            return self.accept_load(id.get(), discard);
         }
         let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
         match action {
@@ -425,6 +438,42 @@ impl Documents {
                         keep_source: false,
                     })
                 })?;
+            }
+            Action::LoadMemory {
+                key,
+                path,
+                relocate,
+            } => {
+                store.check_translation_key(key)?;
+                let context = &store.loaded_mut()?.translation;
+                let expected = if relocate {
+                    Some(
+                        context
+                            .memory
+                            .as_ref()
+                            .ok_or("Attach a translation memory first")?
+                            .memory_id
+                            .clone(),
+                    )
+                } else {
+                    None
+                };
+                store.translation.launch(key, false, move |cancel| {
+                    let start = Instant::now();
+                    memory::Link::load(Path::new(&path), expected.as_deref(), || {
+                        checkpoint(&cancel, start)
+                    })
+                    .map(Prepared::Memory)
+                })?;
+            }
+            Action::DetachMemory { key } => {
+                store.check_translation_key(key)?;
+                let epoch = store.translation.next_epoch()?;
+                let context = &mut store.loaded_mut()?.translation;
+                if context.memory.take().is_some() {
+                    context.dirty = true;
+                    store.translation.epoch = epoch;
+                }
             }
             Action::Encodings { key } => {
                 store.check_translation_key(key)?;
@@ -568,18 +617,22 @@ impl Documents {
         }
         store.translation_reply(None)
     }
-    fn accept_reference(&self, id: u64, discard: bool) -> Result<Reply> {
-        self.accept_reference_with(id, discard, || Ok(()))
+    fn accept_load(&self, id: u64, discard: bool) -> Result<Reply> {
+        self.accept_load_with(id, discard, || Ok(()))
     }
     // A test boundary models changes during off-lock IO; final production guards
     // are identical and there is no IPC hook or alternate acceptance path.
-    fn accept_reference_with(
+    fn accept_load_with(
         &self,
         id: u64,
         discard: bool,
         prepared_hook: impl FnOnce() -> Result<()>,
     ) -> Result<Reply> {
-        let (key, reference, copy, cancel, _completion) = {
+        enum Candidate {
+            Reference(ReferenceFile),
+            Memory(memory::Link),
+        }
+        let (key, candidate, copy, cancel, _completion) = {
             let mut store = self.0.lock().map_err(|_| "Document state unavailable")?;
             let key = store.translation_key()?;
             store.translation.invalidate(key);
@@ -601,22 +654,17 @@ impl Documents {
             {
                 return Err("Wait for a current complete reference load".into());
             }
-            let Some(Prepared::Reference {
-                file: reference,
-                samples: None,
-                ..
-            }) = &job.result
-            else {
-                return Err("This operation has no reference to attach".into());
+            let candidate = match &job.result {
+                Some(Prepared::Reference {
+                    file,
+                    samples: None,
+                    ..
+                }) => Candidate::Reference(file.clone()),
+                Some(Prepared::Memory(link)) => Candidate::Memory(link.clone()),
+                _ => return Err("This operation has no reference or memory to attach".into()),
             };
             let (completion, done) = std::sync::mpsc::channel::<()>();
-            let capture = (
-                key,
-                reference.clone(),
-                job.copy,
-                job.cancel.clone(),
-                completion,
-            );
+            let capture = (key, candidate, job.copy, job.cancel.clone(), completion);
             job.accepting = true;
             job.acceptance_done = Some(done);
             capture
@@ -624,8 +672,16 @@ impl Documents {
         // No document lock for IO, parsing or copying the independently editable target.
         let start = Instant::now();
         let prepared = (|| {
-            reference.verify(|| checkpoint(&cancel, start))?;
-            let target = copy.then(|| reference.reference.copy_target());
+            let target = match &candidate {
+                Candidate::Reference(reference) => {
+                    reference.verify(|| checkpoint(&cancel, start))?;
+                    copy.then(|| reference.reference.copy_target())
+                }
+                Candidate::Memory(link) => {
+                    link.verify(|| checkpoint(&cancel, start))?;
+                    None
+                }
+            };
             prepared_hook()?;
             checkpoint(&cancel, start)?;
             Ok::<_, String>(target)
@@ -654,40 +710,53 @@ impl Documents {
             })
         );
         let epoch = store.translation.next_epoch()?;
-        if let Some(target) = target {
-            store.check_discard(discard)?;
-            let generation = next(store.generation, "Subtitle document")?;
-            let origin = reference.origin.clone();
-            // An untitled target uses a Unicode baseline. The reference owns the exact disk bytes.
-            let saved_bytes = target.source.serialize(&target.document)?.into_bytes();
-            store.loaded = Some(Loaded {
-                decoding: None,
-                groups: Default::default(),
-                extracted_from: None,
-                editor: Editor::with_properties(target.document, target.source),
-                path: None,
-                saved_bytes,
-                recovered: false,
-                resynced: false,
-                review: super::review::Context::default(),
-                translation: Context {
-                    languages: Default::default(),
-                    reference: Some(reference),
-                    copied_from: Some(origin),
-                    dirty: true,
-                },
-            });
-            store.generation = generation;
-        } else {
-            let loaded = store.loaded_mut()?;
-            if let Some(path) = &loaded.path {
-                reference.origin.protect(path)?;
+        match candidate {
+            Candidate::Memory(link) => {
+                let loaded = store.loaded_mut()?;
+                if let Some(path) = &loaded.path {
+                    link.origin.protect(path)?;
+                }
+                loaded.translation.memory = Some(link);
+                loaded.translation.dirty = true;
             }
-            if !keep_source {
-                loaded.translation.languages.source = None;
+            Candidate::Reference(reference) => {
+                if let Some(target) = target {
+                    store.check_discard(discard)?;
+                    let generation = next(store.generation, "Subtitle document")?;
+                    let origin = reference.origin.clone();
+                    // An untitled target uses a Unicode baseline. The reference owns the exact disk bytes.
+                    let saved_bytes = target.source.serialize(&target.document)?.into_bytes();
+                    store.loaded = Some(Loaded {
+                        decoding: None,
+                        groups: Default::default(),
+                        extracted_from: None,
+                        editor: Editor::with_properties(target.document, target.source),
+                        path: None,
+                        saved_bytes,
+                        recovered: false,
+                        resynced: false,
+                        review: super::review::Context::default(),
+                        translation: Context {
+                            memory: None,
+                            languages: Default::default(),
+                            reference: Some(reference),
+                            copied_from: Some(origin),
+                            dirty: true,
+                        },
+                    });
+                    store.generation = generation;
+                } else {
+                    let loaded = store.loaded_mut()?;
+                    if let Some(path) = &loaded.path {
+                        reference.origin.protect(path)?;
+                    }
+                    if !keep_source {
+                        loaded.translation.languages.source = None;
+                    }
+                    loaded.translation.reference = Some(reference);
+                    loaded.translation.dirty = true;
+                }
             }
-            loaded.translation.reference = Some(reference);
-            loaded.translation.dirty = true;
         }
         store.translation.epoch = epoch;
         if let Some(job) = store.translation.job.as_mut() {
@@ -855,7 +924,8 @@ pub(crate) fn ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Valu
     };
     let reply = Reply {
         key,
-        context: Some(Summary {
+        context: Some(TranslationSummary {
+            memory_path: Some("/example/series.vsftm".into()),
             epoch: key.epoch,
             languages: engine::TranslationLanguages {
                 source: Some("en-US".parse().unwrap()),
@@ -883,6 +953,8 @@ pub(crate) fn ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Valu
     };
     let actions = serde_json::json!([
         {"kind":"status"}, {"kind":"load","key":key,"path":"/example/reference.srt","copy":true},
+        {"kind":"loadMemory","key":key,"path":"/example/series.vsftm","relocate":true},
+        {"kind":"detachMemory","key":key},
         {"kind":"encodings","key":key}, {"kind":"recode","key":key,"id":7,"codec":"windows-1250"},
         {"kind":"query","key":key,"targetCueId":1,"offset":0,"limit":200,"selected":0},
         {"kind":"view","id":7}, {"kind":"cancel","id":7}, {"kind":"accept","id":7,"discard":false},
