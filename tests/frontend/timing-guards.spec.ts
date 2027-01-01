@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { layoutLocales, localeText } from './locale-cases';
-import { expectStableLayout } from './stable-layout';
+import { expectStableLayout, waitForWorkspaceResize } from './stable-layout';
 
 for (const language of layoutLocales) {
   const text = localeText(language);
@@ -44,6 +44,7 @@ for (const language of layoutLocales) {
           await page.evaluate(async () => {
             await document.fonts.ready;
           });
+          await waitForWorkspaceResize(page);
           const before = await Promise.all([
             start.inputValue(),
             end.inputValue(),
