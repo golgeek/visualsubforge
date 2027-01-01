@@ -1,7 +1,7 @@
 # Translation memory snapshot format
 
-The Rust application library can stage, validate and read a local snapshot.
-Project attachment, approval, search and publication are separate operations.
+The Rust application library can create, validate, read and replace a local
+snapshot. Desktop attachment, approval and search remain separate work.
 Opening a project, matching cues and saving subtitles never add records.
 
 ## Version 1
@@ -30,8 +30,8 @@ For example, an empty snapshot consists of this line alone.
 ```
 
 IDs are nonzero 128-bit values in lowercase hexadecimal. The memory ID
-follows the file across moves. The caller supplies a distinct, fresh
-publication ID for each replacement. Every record ID must be unique across
+follows the file across moves. The file adapter uses operating system randomness
+for new memory IDs and a fresh publication ID for each replacement. Every record ID must be unique across
 both [record types](../crates/vsf-application/src/translation_memory/records.rs).
 Each carries a required source and target language in the direction and
 casing used by [Translation Reference](manual-translation.md#set-the-subtitle-languages).
@@ -81,13 +81,52 @@ publication and file digest. A lookup rereads and checks one row. The digest
 detects changes relative to the captured bytes. It cannot authenticate a file
 or detect a replacement at the original path.
 
-A successful write means only that a staging stream was flushed. Discard
-staged output on any error or cancellation. Publication requires a writer
-lease, a fresh identity, permission and source-alias check, comparison of the
-current publication and file digest, and a synced, revalidated staging file
-before atomic replacement. Never write directly into the attached file.
+## File publication and recovery
+
+Use the [file adapter](../crates/vsf-application/src/translation_memory_file.rs)
+on a worker in a trusted local directory. Include original and resolved
+paths for all protected inputs, even ones that have since moved. Keep the
+document and attachment current through commit. The adapter cannot check
+whether the user approved the records or the project still points here.
+If a protected source is a broken symlink, restore the target or relink
+the source before saving. The writer cannot rule out a link to the memory
+or its lock file.
+
+- `Memory::create` publishes an empty snapshot only if the name is free.
+  Existing files and dangling links are refused.
+- `Memory::open` follows a link to an existing regular file. Read-only
+  and multiply linked files are supported. An open reader keeps its captured
+  file through a save. Reopen to see the new version. Retry an open that
+  reports a change during replacement.
+- `memory.version().replace(...)` takes a complete sequence of records.
+  Stream unchanged rows with `memory.get(i)`. The writer holds the VSF
+  save lease, flushes and syncs a private sibling and verifies it against the
+  staged digest. A failed flush always cancels publication. It reopens the
+  current destination and checks the original publication and digest. Before
+  renaming, it checks the resolved paths, file identities, lengths and
+  modification times, source aliases, link counts and write access again.
+  An existing symlink stays in place. The resolved file is replaced.
+
+If another VSF writer holds the lease, retry after it finishes. If the file
+changed or moved, reopen it and review the intended changes against that
+copy. For a read-only or multiply linked file, work on a separate writable
+copy. Never overwrite malformed input. Restore a known good backup to a new
+name and validate it before use. The sibling lock files contain no records.
+Leave them in place so cooperating writers continue to use the same locks.
+
+Cancellation is checked between records and before the final checks
+and rename. That last step cannot be interrupted. An error or observed
+cancellation discards the stage on normal unwind. A crash can leave a private temporary file. Keep the last verified
+snapshot and backup. Once the rename succeeds, cancellation cannot undo it.
+There is no guarantee of directory durability after power loss or protection
+against uncooperative writers racing the final checks. Use a private folder.
+Unix replacements start with owner-only permissions. Windows files inherit
+directory permissions. Custom metadata on the old file is not copied.
 
 Run the synthetic season check with
 `cargo test --release --locked -p vsf-application --lib season_snapshot -- --ignored --nocapture`.
 It measures staging and reopening 24,000 grouped pairs, including validation
-and index construction. It does not simulate power loss or concurrent writers.
+and index construction. To include file sync, verification and replacement,
+run `cargo test --release --locked -p vsf-application --lib season_file_publication -- --ignored --nocapture`.
+The second measurement adds one pair by rewriting the verified rows.
+Neither measurement simulates power loss or concurrent writers.

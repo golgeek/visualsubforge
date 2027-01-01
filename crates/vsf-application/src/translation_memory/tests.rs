@@ -529,3 +529,74 @@ fn enforces_source_format_boundaries_even_without_speaker_claims() {
     let bytes = stage(vec![Record::Pair(p)]).unwrap();
     assert!(open(&bytes).is_ok());
 }
+
+#[test]
+#[ignore = "season-sized translation memory file measurement"]
+fn season_file_publication() {
+    use crate::translation_memory_file::Memory;
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("season");
+    let empty = Memory::create(&path, &[], || Ok(())).unwrap();
+    let start = std::time::Instant::now();
+    let mut memory = empty
+        .version()
+        .replace(
+            (1..24001).map(|i| Ok(Record::Pair(pair(i)))),
+            &[],
+            || Ok(()),
+        )
+        .unwrap();
+    let published = start.elapsed();
+    let start = std::time::Instant::now();
+    let updated = memory
+        .version()
+        .replace(
+            (0..memory.record_count() + 1).map(|i| {
+                if i == 24000 {
+                    Ok(Record::Pair(pair(i + 1)))
+                } else {
+                    memory.get(i)
+                }
+            }),
+            &[],
+            || Ok(()),
+        )
+        .unwrap();
+    let replaced = start.elapsed();
+    let mut reopened = Memory::open(&path, || Ok(())).unwrap();
+    assert_eq!(reopened.publication(), updated.publication());
+    assert_eq!(reopened.record_count(), 24001);
+    for i in [24000, 0, 12345] {
+        assert_eq!(reopened.get(i).unwrap(), Record::Pair(pair(i + 1)));
+    }
+    eprintln!(
+        "24,000 grouped pairs. Publish {published:?}, append one by replacement {replaced:?}"
+    );
+}
+
+#[test]
+fn restoring_a_memory_keeps_grouped_evidence_and_terms_separate() {
+    use crate::translation_memory_file::Memory;
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("season");
+    let backup = root.path().join("backup");
+    let memory = Memory::create(&path, &[], || Ok(())).unwrap();
+    let published = memory
+        .version()
+        .replace(
+            [Ok(Record::Pair(pair(1))), Ok(term())].into_iter(),
+            &[],
+            || Ok(()),
+        )
+        .unwrap();
+    std::fs::copy(&path, &backup).unwrap();
+    published
+        .version()
+        .replace(std::iter::empty(), &[], || Ok(()))
+        .unwrap();
+    let mut restored = Memory::open(&backup, || Ok(())).unwrap();
+    assert_eq!(restored.publication(), published.publication());
+    assert_eq!(restored.get(0).unwrap(), Record::Pair(pair(1)));
+    assert_eq!(restored.get(1).unwrap(), term());
+    assert_eq!(Memory::open(&path, || Ok(())).unwrap().record_count(), 0);
+}

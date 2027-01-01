@@ -1740,8 +1740,14 @@ Speaker metadata never decides timing matches.
 The application library’s `translation_memory` codec owns the
 [versioned snapshot](docs/translation-memory.md), grouped evidence and
 disposable row index. It validates bounded streams and checks each reread
-against the indexed bytes. Callers own approval, cancellation, file leases
-and publication. The codec has no project, editor, plugin or path access.
+against the indexed bytes. The codec has no project, editor, plugin or path
+access. On a worker, `translation_memory_file` binds that index to an open
+file. Its version captures the location, file identity, stamp, publication and
+digest separately so a replacement can stream verified rows from the index.
+The adapter holds the shared save lease through private staging, validation
+and atomic publication. Callers supply protected sources and cancellation.
+They own approval and must keep document and attachment state current
+through the commit. No desktop command or plugin exposes the store.
 
 `translation::LanguageTag` validates bounded identifiers with ICU4X and
 normalizes case while preserving variant order. The loaded target's Rust

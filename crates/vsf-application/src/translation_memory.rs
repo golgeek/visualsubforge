@@ -16,7 +16,7 @@ mod tests;
 
 const FORMAT: &str = "vsfTranslationMemory";
 const VERSION: u32 = 1;
-const MAX_BYTES: u64 = 128 * 1024 * 1024;
+pub(crate) const MAX_BYTES: u64 = 128 * 1024 * 1024;
 const MAX_LINE: usize = 256 * 1024;
 const MAX_RECORDS: usize = 200_000;
 
