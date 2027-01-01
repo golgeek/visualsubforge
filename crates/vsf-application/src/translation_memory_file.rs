@@ -286,14 +286,7 @@ fn lease(path: &Path, protected: &[PathBuf]) -> Result<save_lease::SaveLease> {
         for source in protected {
             new_output::protect_source(lock, source).map_err(|_| io::Error::other(PROTECTED))?;
         }
-        match fs::symlink_metadata(lock) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(e),
-            Ok(m) if m.is_file() => Ok(()),
-            Ok(_) => Err(io::Error::other(
-                "Expected a regular translation memory lock",
-            )),
-        }
+        Ok(())
     })
     .map_err(save_lease::AcquireError::message)
 }

@@ -253,9 +253,30 @@ impl Session<'_> {
         {
             crate::new_output::protect_source(&target, original)?;
         }
-        for source in protected {
-            crate::new_output::protect_source(&target, source)?;
-        }
+        let protected: Vec<_> = protected.into_iter().collect();
+        let check_sources = || -> Result<(), SaveError> {
+            for source in &protected {
+                crate::new_output::protect_source(&target, source)?;
+                // A selected symlink may now lead somewhere other than its
+                // captured target. Save As resolves the destination too.
+                if let Ok(current) = source.canonicalize() {
+                    crate::new_output::protect_source(&target, &current)?;
+                    // Also reject detectable hard links. Atomic replacement
+                    // preserves the other name's bytes even when an offline
+                    // source cannot be opened for an identity comparison.
+                    if current.is_file()
+                        && target.is_file()
+                        && same_file::is_same_file(&current, &target).unwrap_or(false)
+                    {
+                        return Err(SaveError::Protected(
+                            "Choose a separate output to preserve the source file".into(),
+                        ));
+                    }
+                }
+            }
+            Ok(())
+        };
+        check_sources()?;
         let source = self.editor.properties();
         source
             .validate_save_extension(target.extension().and_then(|s| s.to_str()))
@@ -310,6 +331,7 @@ impl Session<'_> {
         if new_file {
             prepared.commit_new()?;
         } else {
+            check_sources()?;
             // The replacement failed before publication. Leave the editor dirty.
             // A user retry repeats the full lease and saved-byte checks.
             prepared
@@ -534,6 +556,28 @@ mod tests {
             Err(rustix::io::Errno::NOATTR)
         );
     }
+    #[test]
+    fn rechecks_protected_file_identity_after_staging_before_replacement() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("existing.srt");
+        let protected = dir.path().join("offline.vsftm");
+        fs::write(&target, ORIGINAL).unwrap();
+        let mut state = State::new(Some(target.clone()));
+        let before = state.persistence();
+        let result =
+            state
+                .session()
+                .publish(1, None, [protected.as_path()], false, None, |_, _| {
+                    fs::hard_link(&target, &protected).unwrap();
+                    Ok(())
+                });
+        assert!(matches!(result, Err(SaveError::Protected(_))));
+        assert_eq!(before, state.persistence());
+        assert!(state.editor.dirty());
+        assert_eq!(fs::read(&target).unwrap(), ORIGINAL.as_bytes());
+        assert!(same_file::is_same_file(&target, &protected).unwrap());
+    }
+
     #[test]
     fn tag_failure_warns_after_successful_publication() {
         let dir = tempfile::tempdir().unwrap();

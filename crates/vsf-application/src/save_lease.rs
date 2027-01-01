@@ -130,6 +130,13 @@ fn name_too_long(error: &std::io::Error, _: &std::ffi::OsStr) -> bool {
 }
 
 fn open(path: &Path) -> std::io::Result<fs::File> {
+    // A redirected sidecar could recreate an unrelated missing input.
+    match fs::symlink_metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+        Ok(m) if m.is_file() => {}
+        Ok(_) => return Err(std::io::Error::other("Expected a regular save lock")),
+    }
     fs::OpenOptions::new()
         .read(true)
         .write(true)

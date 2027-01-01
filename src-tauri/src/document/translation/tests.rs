@@ -1277,3 +1277,116 @@ fn memory_path_stays_protected_after_disappearance_and_reference_detach() {
     );
     docs.shutdown_translation().unwrap();
 }
+
+#[cfg(unix)]
+#[test]
+fn memory_protects_both_the_original_and_redirected_symlink_targets() {
+    use std::os::unix::fs::symlink;
+    let (root, docs, _) = fixture();
+    let selected = root.path().join("series.srt");
+    let original = root.path().join("first.srt");
+    let moved = root.path().join("second.srt");
+    vsf_application::translation_memory_file::Memory::create(&original, &[], || Ok(())).unwrap();
+    let bytes = fs::read(&original).unwrap();
+    symlink(&original, &selected).unwrap();
+    let id = memory_job(&docs, &selected, false).id;
+    docs.accept_load(id.get(), false).unwrap();
+    fs::rename(&original, &moved).unwrap();
+    fs::remove_file(&selected).unwrap();
+    symlink(&moved, &selected).unwrap();
+    text(&docs, "unsaved");
+    let before = snapshot(&docs);
+    for output in [&original, &selected, &moved] {
+        let result = docs.apply(
+            DocumentAction::Save {
+                path: Some(output.to_str().unwrap().into()),
+            },
+            before.generation,
+            before.revision,
+        );
+        assert_eq!(
+            fs::read(&moved).unwrap(),
+            bytes,
+            "overwritten via {output:?}"
+        );
+        assert!(result.is_err());
+    }
+    assert!(!original.exists());
+    assert!(snapshot(&docs).dirty);
+    docs.shutdown_translation().unwrap();
+}
+
+#[test]
+fn memory_selected_through_a_directory_alias_stays_portable_on_save() {
+    let (root, docs, _) = fixture();
+    let parent = root.path().canonicalize().unwrap();
+    let dir = parent.join("season");
+    fs::create_dir(&dir).unwrap();
+    let file = dir.join("series.vsftm");
+    vsf_application::translation_memory_file::Memory::create(&file, &[], || Ok(())).unwrap();
+    #[cfg(unix)]
+    let selected = {
+        let alias = parent.join("alias");
+        std::os::unix::fs::symlink(&dir, &alias).unwrap();
+        std::os::unix::fs::symlink("series.vsftm", dir.join("chosen.vsftm")).unwrap();
+        alias.join("chosen.vsftm")
+    };
+    #[cfg(not(unix))]
+    let selected = root.path().join("season/series.vsftm");
+    let id = memory_job(&docs, &selected, false).id;
+    docs.accept_load(id.get(), false).unwrap();
+    let project = docs
+        .0
+        .lock()
+        .unwrap()
+        .loaded
+        .as_ref()
+        .unwrap()
+        .translation
+        .project_description(&dir)
+        .unwrap()
+        .unwrap();
+    let encoded = serde_json::to_value(&project).unwrap();
+    assert_eq!(
+        encoded["memory"]["path"],
+        selected.file_name().unwrap().to_str().unwrap()
+    );
+    let moved = parent.join("moved");
+    fs::rename(&dir, &moved).unwrap();
+    let reopened: ProjectContext = serde_json::from_value(encoded).unwrap();
+    let link = reopened
+        .load(&moved, &ReferenceOverride::default())
+        .ok()
+        .unwrap()
+        .memory
+        .unwrap();
+    link.verify(|| Ok(())).unwrap();
+    docs.shutdown_translation().unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn memory_missing_after_attach_cannot_be_created_by_a_redirected_save_lock() {
+    let (root, docs, _) = fixture();
+    let path = root.path().join("series.vsftm");
+    vsf_application::translation_memory_file::Memory::create(&path, &[], || Ok(())).unwrap();
+    let id = memory_job(&docs, &path, false).id;
+    docs.accept_load(id.get(), false).unwrap();
+    fs::remove_file(&path).unwrap();
+    std::os::unix::fs::symlink(&path, root.path().join(".target.srt.vsf-lock")).unwrap();
+    text(&docs, "unsaved");
+    let before = snapshot(&docs);
+    let result = docs.apply(
+        DocumentAction::Save { path: None },
+        before.generation,
+        before.revision,
+    );
+    assert!(!path.exists());
+    assert!(result.is_err());
+    assert_eq!(
+        fs::read_to_string(root.path().join("target.srt")).unwrap(),
+        SRT
+    );
+    assert!(snapshot(&docs).dirty);
+    docs.shutdown_translation().unwrap();
+}

@@ -23,6 +23,27 @@ struct ProjectMemory {
     memory_id: String,
 }
 impl ProjectMemory {
+    fn capture(link: &memory::Link, base: &Path) -> Self {
+        let selected = &link.origin.selected;
+        // The chooser may spell the project directory differently from
+        // its canonical base (including Windows verbatim prefixes). Keep
+        // the selected filename even if it is itself a symlink.
+        let path = if !selected.starts_with(base)
+            && let Some(parent) = selected.parent()
+            && let Ok(folder) = parent.canonicalize()
+            && folder.starts_with(base)
+            && let Some(name) = selected.file_name()
+        {
+            portable(base, &folder.join(name))
+        } else {
+            portable(base, selected)
+        };
+        Self {
+            path,
+            memory_id: link.memory_id.clone(),
+        }
+    }
+
     // The project names a logical memory, never a particular publication.
     // Preserve an offline link without opening the snapshot or trusting its contents.
     fn restore(&self, base: &Path) -> Result<memory::Link> {
@@ -112,10 +133,10 @@ impl Context {
             return Ok(None);
         }
         Ok(Some(ProjectContext {
-            memory: self.memory.as_ref().map(|link| ProjectMemory {
-                path: portable(base, &link.origin.selected),
-                memory_id: link.memory_id.clone(),
-            }),
+            memory: self
+                .memory
+                .as_ref()
+                .map(|link| ProjectMemory::capture(link, base)),
             languages: self.languages.clone(),
             reference: self
                 .reference

@@ -1774,6 +1774,14 @@ context dirty without editing cues or history. Review contexts reject
 memory links. No desktop command exposes entries or writes the store.
 Plugins receive neither the link nor its contents.
 
+Subtitle saves protect both captured names and check the current destination
+of linked sources before staging and again before replacement. Atomic
+replacement leaves other hard links intact. All save leases reject existing
+non-regular sidecars before opening them. Export preview admits regular
+files only for overwrite identity checks, since an offline memory path can
+later point to a pipe. These checks assume a trusted directory during the
+final filesystem operations.
+
 `translation::LanguageTag` validates bounded identifiers with ICU4X and
 normalizes case while preserving variant order. The loaded target's Rust
 translation context owns the optional source and target tags. Only an attached
