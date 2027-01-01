@@ -16,7 +16,8 @@ interface only changes how the finding appears.
 
 [main.js](../examples/plugins/spanish-question/main.js) returns one hint for
 a cue containing a letter, ending in `?` after trimming, with no `¿` anywhere.
-It skips angle brackets, braces, backslashes and `://`. A leading `…` or
+For ASS and SSA only, it treats `\N`, `\n` and `\h` as spaces while checking.
+It skips angle brackets, braces, remaining backslashes and `://`. A leading `…` or
 `...` suggests a continuation, so the default setting skips those too.
 Check the previous cue yourself. An opening mark may already be there,
 a closing quote can hide the final question mark and one correct question
@@ -57,8 +58,9 @@ See [CLI settings, limits and exit codes](plugin-cli.md).
   unique ID and a clear name. Declare scalar defaults under `settings`.
   This example requires only `rules` and has no dependencies.
 - Register `VSFPlugin.check(cue, host)`. Return an empty string for no finding,
-  or one message per cue within 1,024 UTF-8 bytes. Use `cue.index` for the
-  one-based file position. Raw `cue.text` uses LF and keeps markup. For
+  or one message per cue of at most 1,024 UTF-16 code units. Use `cue.index` for the
+  one-based file position. Raw `cue.text` keeps markup. SRT and WebVTT line
+  breaks use LF. ASS and SSA keep literal escapes such as `\N`. For
   example, the viewer reads “De verdad?” where the script sees `<i>De verdad</i>?`.
   The [VSS adapter](plugin-api.md) uses CRLF and has a legacy `StrippedText`
   getter. Writing to that property replaces raw text and can lose formatting.

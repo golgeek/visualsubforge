@@ -144,9 +144,12 @@ export async function pluginLanguage({
       await browser.saveScreenshot(join(evidence, screenshot));
       if (kind === 'spanish') {
         assert.deepEqual(await invoke('automatic_choices'), []);
-        const automatic = browser.$('dialog[open] .automatic input');
-        assert.equal(await automatic.isSelected(), false);
+        const toggle = 'dialog[open] .automatic label:first-child input';
         for (const enabled of [true, false]) {
+          if (!enabled) await menu('plugins');
+          await until('automatic option', () => browser.$(toggle).isExisting());
+          const automatic = browser.$(toggle);
+          assert.equal(await automatic.isSelected(), !enabled);
           await automatic.click();
           await until(
             'persist automatic ' + enabled,
@@ -154,8 +157,29 @@ export async function pluginLanguage({
               (await invoke('automatic_choices')).length === Number(enabled),
           );
           assert.equal(await automatic.isSelected(), enabled);
+          if (enabled) {
+            const [grant] = await invoke('automatic_choices');
+            assert.equal(grant.name, 'Spanish opening question mark');
+            assert.equal(grant.suggest, false);
+            assert.equal(grant.include, false);
+          }
+          await click(t('plugins:close'));
+          if (!(await browser.$('.review-dock .apply-all').isExisting()))
+            await menu('problems');
+          if (enabled) {
+            await expectResult(
+              '.review-dock .finding',
+              'Spanish opening question mark',
+            );
+            await expectResult('.review-dock .finding', '¿');
+          } else {
+            await expectResult('.review-dock .empty', t('findings:empty'));
+            assert.equal(
+              await browser.$('.review-dock .finding').isExisting(),
+              false,
+            );
+          }
         }
-        await click(t('plugins:close'));
         const after = await status();
         assert.deepEqual(after.cues, before.cues);
         assert.equal(after.revision, before.revision);

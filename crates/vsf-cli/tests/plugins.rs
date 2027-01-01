@@ -625,19 +625,20 @@ fn spanish_example(extension: &str, source: &str) -> Fixture {
     f
 }
 
+fn spanish_finding(n: u8) -> Value {
+    json!({
+        "cueId": n.to_string(), "message": format!("Check for a missing ¿ in cue {n}")
+    })
+}
+
 #[test]
 fn spanish_advisory_is_explicit_read_only_and_configurable_on_untagged_text() {
     let f = spanish_example(
         "srt",
         include_str!("../../../tests/fixtures/plugins/spanish-question.srt"),
     );
-    let finding = |n: u8| {
-        json!({
-            "cueId": n.to_string(), "message": format!("Check for a missing ¿ in cue {n}")
-        })
-    };
     let check = expect(run(&mut f.command("check")), 1);
-    assert_eq!(check["findings"], json!([finding(1)]));
+    assert_eq!(check["findings"], json!([spanish_finding(1)]));
     assert_eq!(check["changes"], json!([]));
     assert_eq!(check["canFix"], false);
     let all = expect(
@@ -646,7 +647,10 @@ fn spanish_advisory_is_explicit_read_only_and_configurable_on_untagged_text() {
             .args(["--setting", "skipContinuations=false"])),
         1,
     );
-    assert_eq!(all["findings"], json!([finding(1), finding(3), finding(4)]));
+    assert_eq!(
+        all["findings"],
+        json!([spanish_finding(1), spanish_finding(3), spanish_finding(4)])
+    );
     let clean = expect(run(f.command("check").args(["--cue", "2,3,4,5,6,7,8"])), 0);
     assert_eq!(clean["findings"], json!([]));
     expect(run(&mut f.command("preview")), 4);
@@ -661,15 +665,20 @@ fn spanish_advisory_is_explicit_read_only_and_configurable_on_untagged_text() {
 fn spanish_advisory_skips_raw_tags_in_each_format() {
     let events = "[Events]\nFormat: Start, End, Style, Text\n\
                   Dialogue: 0:00:01.00,0:00:02.00,Default,{\\i1}Listo?\n\
-                  Dialogue: 0:00:03.00,0:00:04.00,Default,Salimos?\n";
+                  Dialogue: 0:00:03.00,0:00:04.00,Default,Salimos?\n\
+                  Dialogue: 0:00:05.00,0:00:06.00,Default,Salimos\\Nahora?\n\
+                  Dialogue: 0:00:07.00,0:00:08.00,Default,Salimos\\nahora?\n\
+                  Dialogue: 0:00:09.00,0:00:10.00,Default,Salimos\\hahora?\n\
+                  Dialogue: 0:00:11.00,0:00:12.00,Default,{\\i1}Salimos\\Nahora?\n\
+                  Dialogue: 0:00:13.00,0:00:14.00,Default,Otro\\escape?\n";
     for (extension, source) in [
         (
             "srt",
-            "1\n00:00:01,000 --> 00:00:02,000\n<i>Listo</i>?\n\n2\n00:00:03,000 --> 00:00:04,000\nSalimos?\n",
+            "1\n00:00:01,000 --> 00:00:02,000\n<i>Listo</i>?\n\n2\n00:00:03,000 --> 00:00:04,000\nSalimos\nahora?\n\n3\n00:00:05,000 --> 00:00:06,000\nSalimos\\Nahora?\n",
         ),
         (
             "vtt",
-            "WEBVTT\n\n00:01.000 --> 00:02.000\n<v Ana>Listo?\n\n00:03.000 --> 00:04.000\nSalimos?\n",
+            "WEBVTT\n\n00:01.000 --> 00:02.000\n<v Ana>Listo?\n\n00:03.000 --> 00:04.000\nSalimos\nahora?\n\n00:05.000 --> 00:06.000\nSalimos\\Nahora?\n",
         ),
         (
             "ass",
@@ -682,10 +691,12 @@ fn spanish_advisory_skips_raw_tags_in_each_format() {
     ] {
         let f = spanish_example(extension, source);
         let report = expect(run(&mut f.command("check")), 1);
-        assert_eq!(
-            report["findings"],
-            json!([{"cueId":"2", "message":"Check for a missing ¿ in cue 2"}])
-        );
+        let expected = match extension {
+            "ass" | "ssa" => vec![2, 3, 4, 5],
+            _ => vec![2],
+        };
+        let findings: Vec<_> = expected.into_iter().map(spanish_finding).collect();
+        assert_eq!(report["findings"], json!(findings), "{extension}");
         f.unchanged();
     }
 }

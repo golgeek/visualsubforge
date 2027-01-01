@@ -1,10 +1,12 @@
 // Independently authored VSF example, GPL-3.0-or-later (repository LICENSE).
 globalThis.VSFPlugin = {
   check(cue, host) {
-    const text = cue.text.trim();
+    // Treat ASS/SSA line breaks and hard spaces as whitespace for this check.
+    const ass = host.sourceFormat === 'ass' || host.sourceFormat === 'ssa';
+    const text = (ass ? cue.text.replace(/\\[Nnh]/g, ' ') : cue.text).trim();
     if (!text.endsWith('?') || text.includes('¿') || !/\p{L}/u.test(text))
       return '';
-    // Work only on plain dialogue. Don't guess where a tag or escape ends.
+    // Skip tags and any remaining escapes.
     if (/[<>{}\\]/.test(text) || text.includes('://')) return '';
     if (
       host.settings.skipContinuations &&
