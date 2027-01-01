@@ -23,6 +23,12 @@ and resolved names and the same memory ID. It does not back up the memory.
 Keep a separate copy of the complete snapshot. Project and recovery files
 can reveal filenames. Review packages contain no memory link or records.
 
+Save As protects the memory’s selected and resolved filenames. If you
+redirect a symbolic link to a missing file, that name is protected too.
+Choose another name for the subtitle. Ordinary Save can still replace a
+working subtitle that has a separate hard-linked reference. The reference
+keeps its original bytes.
+
 ## Version 1
 
 The file holds private dialogue. Keep the entire file together when making

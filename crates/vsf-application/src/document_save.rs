@@ -261,10 +261,11 @@ impl Session<'_> {
                 // captured target. Save As resolves the destination too.
                 if let Ok(current) = source.canonicalize() {
                     crate::new_output::protect_source(&target, &current)?;
-                    // Also reject detectable hard links. Atomic replacement
-                    // preserves the other name's bytes even when an offline
-                    // source cannot be opened for an identity comparison.
-                    if current.is_file()
+                    // Refuse explicit Save As aliases. An ordinary save
+                    // atomically replaces the working name, leaving a distinct
+                    // hard-linked reference and its original bytes intact.
+                    if destination.is_some()
+                        && current.is_file()
                         && target.is_file()
                         && same_file::is_same_file(&current, &target).unwrap_or(false)
                     {
@@ -328,10 +329,10 @@ impl Session<'_> {
                 .err()
                 .map(|e| SaveWarning::FinderTags(e.to_string()))
         };
+        check_sources()?;
         if new_file {
             prepared.commit_new()?;
         } else {
-            check_sources()?;
             // The replacement failed before publication. Leave the editor dirty.
             // A user retry repeats the full lease and saved-byte checks.
             prepared
@@ -564,13 +565,17 @@ mod tests {
         fs::write(&target, ORIGINAL).unwrap();
         let mut state = State::new(Some(target.clone()));
         let before = state.persistence();
-        let result =
-            state
-                .session()
-                .publish(1, None, [protected.as_path()], false, None, |_, _| {
-                    fs::hard_link(&target, &protected).unwrap();
-                    Ok(())
-                });
+        let result = state.session().publish(
+            1,
+            Some(&target),
+            [protected.as_path()],
+            false,
+            None,
+            |_, _| {
+                fs::hard_link(&target, &protected).unwrap();
+                Ok(())
+            },
+        );
         assert!(matches!(result, Err(SaveError::Protected(_))));
         assert_eq!(before, state.persistence());
         assert!(state.editor.dirty());

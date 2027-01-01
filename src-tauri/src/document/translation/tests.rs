@@ -1390,3 +1390,54 @@ fn memory_missing_after_attach_cannot_be_created_by_a_redirected_save_lock() {
     assert!(snapshot(&docs).dirty);
     docs.shutdown_translation().unwrap();
 }
+
+#[test]
+fn ordinary_save_splits_a_hard_link_without_touching_the_attached_reference() {
+    let (root, docs, _) = fixture();
+    let working = root.path().join("target.srt");
+    let other = root.path().join("linked.srt");
+    fs::hard_link(&working, &other).unwrap();
+    attach(&docs, &other);
+    text(&docs, "target only");
+    let saved = doc_action(&docs, DocumentAction::Save { path: None });
+    assert!(!saved.dirty);
+    assert!(
+        fs::read_to_string(&working)
+            .unwrap()
+            .contains("target only")
+    );
+    assert_eq!(fs::read_to_string(&other).unwrap(), SRT);
+    assert!(saved.translation.unwrap().reference.is_some());
+    docs.shutdown_translation().unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn save_as_protects_the_missing_destination_of_a_redirected_memory() {
+    use std::os::unix::fs::symlink;
+    let (root, docs, _) = fixture();
+    let original = root.path().join("memory.vsftm");
+    vsf_application::translation_memory_file::Memory::create(&original, &[], || Ok(())).unwrap();
+    let selected = root.path().join("selected.vsftm");
+    symlink(&original, &selected).unwrap();
+    let id = memory_job(&docs, &selected, false).id;
+    docs.accept_load(id.get(), false).unwrap();
+    fs::remove_file(&selected).unwrap();
+    symlink("missing.srt", &selected).unwrap();
+    let output = root.path().join("missing.srt");
+    text(&docs, "still editing");
+    let s = snapshot(&docs);
+    let result = docs.apply(
+        DocumentAction::Save {
+            path: Some(output.to_str().unwrap().into()),
+        },
+        s.generation,
+        s.revision,
+    );
+    assert!(!output.exists());
+    assert!(result.is_err());
+    assert!(snapshot(&docs).dirty);
+    doc_action(&docs, DocumentAction::Save { path: None });
+    assert!(!output.exists());
+    docs.shutdown_translation().unwrap();
+}

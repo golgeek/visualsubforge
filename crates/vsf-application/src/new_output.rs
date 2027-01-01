@@ -70,15 +70,27 @@ pub fn equivalent_name(left: &Path, right: &Path) -> bool {
 /// Protect provenance even when the original file was deleted after opening.
 /// Existing file/symlink/hardlink aliases are already rejected by resolve.
 pub fn protect_source(output: &Path, source: &Path) -> Result<(), Error> {
-    let absolute = std::path::absolute(source).map_err(|e| Error::Io(e.to_string()))?;
-    if equivalent_name(output, &absolute)
-        || location(source).is_ok_and(|resolved| equivalent_name(output, &resolved))
-    {
-        return Err(Error::InvalidInput(
-            "Choose a different file to preserve the original subtitles".into(),
-        ));
+    let mut name = std::path::absolute(source).map_err(|e| Error::Io(e.to_string()))?;
+    // A protected link may now point at a missing name. Canonicalizing the
+    // leaf would fail, so resolve only its parent and follow relative link
+    // targets from that directory. Bound the walk even for cyclic links.
+    for _ in 0..=40 {
+        if equivalent_name(output, &name)
+            || location(&name).is_ok_and(|resolved| equivalent_name(output, &resolved))
+        {
+            return Err(Error::InvalidInput(
+                "Choose a different file to preserve the original subtitles".into(),
+            ));
+        }
+        let Ok(target) = fs::read_link(&name) else {
+            return Ok(());
+        };
+        name.pop();
+        name.push(target);
     }
-    Ok(())
+    Err(Error::InvalidInput(
+        "Too many links in a protected path".into(),
+    ))
 }
 
 #[cfg(test)]
@@ -112,4 +124,20 @@ mod tests {
             assert!(resolve(&dangling).is_err());
         }
     }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn protects_missing_link_targets_through_relative_and_absolute_aliases() {
+    use std::os::unix::fs::symlink;
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("links");
+    fs::create_dir(&dir).unwrap();
+    let selected = root.path().join("memory.vsftm");
+    symlink(dir.join("next"), &selected).unwrap();
+    symlink("../Épisode.srt", dir.join("next")).unwrap();
+    let target = resolve(&root.path().join("épisode.srt")).unwrap();
+    assert!(protect_source(&target, &selected).is_err());
+    let unrelated = resolve(&root.path().join("new.srt")).unwrap();
+    protect_source(&unrelated, &selected).unwrap();
 }
