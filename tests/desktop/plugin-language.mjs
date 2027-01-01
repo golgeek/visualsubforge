@@ -173,12 +173,23 @@ export async function pluginLanguage({
             );
             await expectResult('.review-dock .finding', '¿');
           } else {
-            await expectResult('.review-dock .empty', t('findings:empty'));
+            // The native list can be empty while the automatic checks reload.
+            // Wait for the completed batch alongside the empty message.
+            await expectResult(
+              '.review-dock .findings .breakdown ~ .empty',
+              t('findings:empty'),
+            );
             assert.equal(
               await browser.$('.review-dock .finding').isExisting(),
               false,
             );
           }
+          assert.equal(
+            await browser
+              .$('.review-dock .findings [role="alert"]')
+              .isExisting(),
+            false,
+          );
         }
         const after = await status();
         assert.deepEqual(after.cues, before.cues);
