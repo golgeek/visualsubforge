@@ -101,6 +101,19 @@ fn filters(out: &mut String, c: &Comparison, unchanged: bool) {
     out.push_str("<input type=\"checkbox\" class=\"vh\" id=\"f-open\"><label class=\"toggle\" for=\"f-open\">Only with open threads</label><input type=\"checkbox\" class=\"vh\" id=\"f-expand\"><label class=\"toggle\" for=\"f-expand\"><span class=\"when-off\">Expand all comments</span><span class=\"when-on\">Collapse all comments</span></label></nav>");
 }
 pub fn html(c: &Comparison, opts: &ReportOptions<'_>, extra: &ExtraSections) -> String {
+    let Ok(page) = html_checked(c, opts, extra, |_| Ok::<_, std::convert::Infallible>(()));
+    page
+}
+
+/// Check progress between rows and on the complete document. The byte
+/// count includes deferred comments. An error discards the entire report.
+pub fn html_checked<E>(
+    c: &Comparison,
+    opts: &ReportOptions<'_>,
+    extra: &ExtraSections,
+    mut check: impl FnMut(usize) -> std::result::Result<(), E>,
+) -> std::result::Result<String, E> {
+    check(0)?;
     let mut out = String::from(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Subtitle comparison</title><style>",
     );
@@ -243,6 +256,7 @@ pub fn html(c: &Comparison, opts: &ReportOptions<'_>, extra: &ExtraSections) -> 
         let mut blocks = c.blocks.iter().enumerate().peekable();
         let mut cue_discussion = String::new();
         for (i, (row, id)) in c.changes.iter().zip(&ids).enumerate() {
+            check(out.len() + cue_discussion.len() + extra.end_html.len())?;
             if row.kind == Kind::Unchanged {
                 if let Some(threads) = extra.change_html.get(id)
                     && let Some(q) = row.revised.first()
@@ -293,5 +307,6 @@ pub fn html(c: &Comparison, opts: &ReportOptions<'_>, extra: &ExtraSections) -> 
         out.push_str(&extra.end_html);
     }
     out.push_str("</main></body></html>\n");
-    out
+    check(out.len())?;
+    Ok(out)
 }

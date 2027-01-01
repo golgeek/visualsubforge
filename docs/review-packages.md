@@ -2,6 +2,10 @@
 
 A `.vsfreview` file contains the complete original and revised subtitles, including format metadata, the comparison options and the discussion. A VSF comparison report can carry the same data in its HTML head. Share either file directly with the people who should receive both versions. Names are self-chosen display names. Anyone can reproduce an ID or write under another name.
 
+The [shared review upload contract](review-sharing.md) describes the
+separate, in-memory service renderer. Offline export and import require
+no connection to a service.
+
 ## Command line
 
 ```sh

@@ -14,7 +14,7 @@ mod scenes;
 pub use scenes::{MAX_SCENE_BYTES, SceneCuts, SceneWindow};
 mod words;
 use crate::{Result, quality::metrics, subtitle_markup::Projection};
-pub use report::{ExtraSections, ReportOptions, escape_html, html};
+pub use report::{ExtraSections, ReportOptions, escape_html, html, html_checked};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use subtitle_core::Cue;

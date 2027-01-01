@@ -2,10 +2,11 @@
 mod anchors;
 mod report;
 mod threads;
+mod upload;
 use crate::{Result, comparison::Options, srt_limits, subtitle_file};
 pub use anchors::reanchor;
 use base64::{Engine, engine::general_purpose::STANDARD};
-pub use report::{OPEN_TAG, report_date, sections};
+pub use report::{OPEN_TAG, report_date, sections, sections_with_checkpoint};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use subtitle_formats::{Format, Parsed};
@@ -169,7 +170,7 @@ pub struct Package {
     pub threads: Vec<Thread>,
 }
 impl Package {
-    fn validate(&self) -> Result<()> {
+    fn validate_header(&self) -> Result<()> {
         if self.version > 1 {
             return Err("This review package was made by a newer VisualSubForge".into());
         }
@@ -187,6 +188,10 @@ impl Package {
         {
             return Err("Control characters in review filename".into());
         }
+        Ok(())
+    }
+    fn validate_subtitles(&self) -> Result<()> {
+        // Offline readers only need validation. Drop each parse separately.
         self.original.parsed()?;
         self.revised.parsed()?;
         Ok(())
@@ -195,17 +200,49 @@ impl Package {
         self.write_bounded(check_size)
     }
     fn write_bounded(&self, check: fn(usize) -> Result<()>) -> Result<Vec<u8>> {
-        self.validate()?;
+        self.validate_header()?;
+        self.validate_subtitles()?;
         let bytes = serde_json::to_vec(self).map_err(|e| e.to_string())?;
         check(bytes.len())?;
         Ok(bytes)
     }
 }
 pub fn read(bytes: &[u8]) -> Result<Package> {
+    let package = read_envelope(bytes, false)?;
+    package.validate_subtitles()?;
+    Ok(package)
+}
+
+/// Sharing accepts only a standalone package. Retain both validated
+/// parses for comparison without decoding the attachments a second time.
+pub fn read_upload(bytes: &[u8]) -> Result<(Package, Parsed, Parsed)> {
+    let package = read_envelope(bytes, true)?;
+    let parse = |file: &Subtitle| {
+        if file.format == "vtt" && file.codec.is_none() {
+            // WebVTT requires UTF-8. The offline reader also accepts
+            // historical attachments with a UTF-16 BOM.
+            subtitle_file::parse_document(&file.decode()?, Some("vtt"))
+        } else {
+            file.parsed()
+        }
+    };
+    let original = parse(&package.original)?;
+    let revised = parse(&package.revised)?;
+    Ok((package, original, revised))
+}
+
+fn read_envelope(bytes: &[u8], json_only: bool) -> Result<Package> {
     check_size(bytes.len())?;
     let input = std::str::from_utf8(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes))
-        .map_err(|_| "Review package must be UTF-8")?
-        .trim_start();
+        .map_err(|_| "Review package must be UTF-8")?;
+    let input = if json_only {
+        input.trim_start_matches([' ', '\t', '\n', '\r'])
+    } else {
+        input.trim_start()
+    };
+    if json_only && !input.starts_with('{') {
+        return Err("Upload a standalone review package".into());
+    }
     let json = if input.starts_with('<') {
         report::extract(input)?
     } else {
@@ -222,7 +259,10 @@ pub fn read(bytes: &[u8]) -> Result<Package> {
     }
     let mut package: Package =
         serde_json::from_str(json).map_err(|e| format!("Invalid review package: {e}"))?;
-    package.validate()?;
+    package.validate_header()?;
+    if json_only {
+        upload::check_shape(json)?;
+    }
     for s in [&mut package.original, &mut package.revised] {
         s.name = safe_name(&s.name, &s.format)
     }

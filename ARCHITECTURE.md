@@ -138,6 +138,7 @@ flowchart LR
     UI["Svelte + typed client"] -->|IPC|Desktop["src-tauri"]
     Desktop --> App["vsf-application"]
     CLI["vsf-cli"] --> App
+    Sharing["vsf-review-service"] --> App
     App --> Formats["subtitle-formats"]
     App --> Core["subtitle-core"]
     Formats --> Core
@@ -159,6 +160,7 @@ and external libraries are omitted. The table explains each boundary.
 | `crates/subtitle-formats` | SRT, ASS/SSA and WebVTT parsing, source preservation and serialization. Depends only on the domain; performs no filesystem IO. |
 | `crates/vsf-application` | Shared checking, repair proposals, authoring, conversion, translation, resynchronization and file policies. Uses domain/formats and `media-analysis`; has no Tauri or native playback dependency. |
 | `crates/vsf-cli` | Arguments, signals, reports and exit codes for headless operations. Composes application operations with the plugin host when needed. |
+| `crates/review-service` | Standalone upload validation and readable report generation for sharing. Uses the application library without Tauri or local project access. |
 | `src-tauri` | Desktop startup, typed command adapters, accepted document/project owners, background services and native window integration. |
 | `src/lib` and `src/App.svelte` | Components, transient session owners, typed client and pure timeline/selection calculations. |
 | `crates/media-analysis` | Bounded FFmpeg/ffprobe subprocesses for probing, waveforms, scenes and alignment. Independent of subtitle state and Tauri. |
@@ -1804,6 +1806,17 @@ reload before clearing the tag. Recovery restores the captured bytes and
 reading without consulting disk. Both translation and review use the same
 embedded reference format. Recovery v11 retains guess evidence alongside the
 embedded bytes even for untagged references, without altering review packages.
+
+The [shared review renderer](docs/review-sharing.md) consumes a bounded
+standalone JSON package. It reuses the application reader and both validated
+subtitle parses, source-aware comparison, discussion anchoring and report
+writer. The offline importer can still accept embedded HTML. The service
+accepts only the display fields in its upload contract and never supplies
+reference or scene data or enables the embedding option. A worker can stop
+comparison and rendering at checkpoints. Only successful full-review renders
+return package bytes separately. The renderer has no publication, network
+or storage authority. A host must enforce resource limits and control expiry
+before serving any data.
 
 The loaded document now has a separate `review` context alongside translation.
 It reuses immutable Reference and path/provenance validation through a distinct

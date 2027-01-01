@@ -24,6 +24,16 @@ pub fn sections(
     embed: bool,
     offset_minutes: i16,
 ) -> Result<ExtraSections> {
+    sections_with_checkpoint(package, comparison, embed, offset_minutes, || Ok(()))
+}
+
+pub fn sections_with_checkpoint(
+    package: &Package,
+    comparison: &Comparison,
+    embed: bool,
+    offset_minutes: i16,
+    mut checkpoint: impl FnMut() -> Result<()>,
+) -> Result<ExtraSections> {
     let mut extra = ExtraSections::default();
     if embed {
         let data = String::from_utf8(package.write_bounded(check_report_size)?)
@@ -44,7 +54,7 @@ pub fn sections(
         comparison,
         original_format,
         revised_format,
-        || Ok(()),
+        &mut checkpoint,
     )?;
     let ids = crate::comparison::change_ids(&comparison.changes);
     extra.open = package.threads.iter().filter(|t| !t.resolved()).count();
@@ -53,6 +63,7 @@ pub fn sections(
     extra.round = Some(package.round);
     let mut detached = String::new();
     for (n, (thread, pos)) in package.threads.iter().zip(positions).enumerate() {
+        checkpoint()?;
         let out = if let Some(i) = pos {
             if !thread.resolved() {
                 *extra.open_rows.entry(ids[i].clone()).or_default() += 1;
@@ -107,6 +118,7 @@ pub fn sections(
             if count == 1 { "" } else { "s" }
         );
         for m in &thread.messages {
+            checkpoint()?;
             let at = local_date(m.at_ms, offset_minutes)?;
             let _ = write!(
                 out,
