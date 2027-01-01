@@ -357,6 +357,17 @@ impl Reference {
         )
     }
 
+    /// Charge batch callers for intervals inspected, including false positives
+    /// from a long cue spanning many later short ones.
+    pub(crate) fn candidate_count(
+        &self,
+        start: Milliseconds,
+        end: Milliseconds,
+        offset: Offset,
+    ) -> usize {
+        self.candidates(start, end, offset).len()
+    }
+
     /// The union of the actual target intervals, without filling gaps between
     /// parts of a split. Walk source rows only once, including long crossings.
     pub(crate) fn visit_overlaps(

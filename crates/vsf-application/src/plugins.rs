@@ -1,6 +1,7 @@
 //! Pure plugin captures and proposal validation. No engine, IO, Tauri or media.
 mod package;
 mod split;
+mod translation;
 use crate::{
     subtitle_file,
     subtitle_markup::{
@@ -15,6 +16,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use subtitle_core::{Cue, CueId, CueUpdate, Document, Edit, Milliseconds};
 use subtitle_formats::{Format, Source};
+pub use translation::TranslationEvidence;
 
 pub const MAX_CUES: usize = 100_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,8 +90,7 @@ pub enum MissingInput {
 }
 pub struct Capture {
     split: Option<split::Split>,
-    document: Document,
-    source: Source,
+    target: subtitle_formats::Parsed,
     package: Package,
     fingerprint: String,
     request: Request,
@@ -141,6 +142,7 @@ impl General {
     fn validate(&self, capture: &Capture) -> Result<(), String> {
         let selected: HashSet<_> = capture.request.context.selection.iter().copied().collect();
         let first = capture
+            .target
             .document
             .cues()
             .iter()
@@ -402,8 +404,7 @@ impl Capture {
         };
         Ok(Self {
             split,
-            document,
-            source,
+            target: subtitle_formats::Parsed { document, source },
             package,
             fingerprint,
             request,
@@ -450,13 +451,13 @@ impl Capture {
         mut checkpoint: impl FnMut() -> Result<(), String>,
     ) -> Result<Execution, String> {
         checkpoint()?;
-        let mut cues = Vec::with_capacity(self.document.cues().len());
-        for (index, cue) in self.document.cues().iter().enumerate() {
+        let mut cues = Vec::with_capacity(self.target.document.cues().len());
+        for (index, cue) in self.target.document.cues().iter().enumerate() {
             checkpoint()?;
             cues.push(json!({"id":cue.id().0.to_string(),"index":index+1,"startMs":cue.start().get(),"endMs":cue.end().get(),"text":cue.text()}));
         }
         let ctx = &self.request.context;
-        let text_selection = vss_selection(&self.document, ctx)?;
+        let text_selection = vss_selection(&self.target.document, ctx)?;
         let mut execution = Execution {
             script: format!(
                 "{}\n{}\n{}\nreturn pluginAdapter(input);",
@@ -488,7 +489,7 @@ impl Capture {
                 },
                 include_str!("plugins/adapter.js")
             ),
-            input: json!({"package":self.package,"fingerprint":self.fingerprint,"key":self.request.key.wire(),"mode":self.request.mode,"format":self.source.format().extension(),"scope":self.request.scope.iter().map(|id|id.0.to_string()).collect::<Vec<_>>(),"settings":self.request.settings,
+            input: json!({"package":self.package,"fingerprint":self.fingerprint,"key":self.request.key.wire(),"mode":self.request.mode,"format":self.target.source.format().extension(),"scope":self.request.scope.iter().map(|id|id.0.to_string()).collect::<Vec<_>>(),"settings":self.request.settings,
                 "context":{"textSelection":text_selection,"selection":ctx.selection.iter().map(|id|id.0.to_string()).collect::<Vec<_>>(),"cursorMs":ctx.cursor.map(Milliseconds::get),"preferences":ctx.preferences,"scenes":ctx.scenes}}),
         };
         // Move the existing JSON array instead of serializing each cue again.
@@ -557,7 +558,7 @@ impl Capture {
             .collect();
         let mut found = HashSet::new();
         if reply.findings.len() > scope.len()
-            || reply.edits.len() > self.document.cues().len()
+            || reply.edits.len() > self.target.document.cues().len()
             || (self.request.mode == Mode::Check && !reply.edits.is_empty())
         {
             return Err(
@@ -584,23 +585,26 @@ impl Capture {
         // The action ID only selects a narrow grammar for known static metadata.
         // It is supplied by the script and grants no trust or exemption from validation.
         let resync = general
-            && self.source.format() == Format::Srt
+            && self.target.source.format() == Format::Srt
             && self.request.settings.get("Action").and_then(Value::as_str)
                 == Some("JSAction_Resync2");
-        let mut candidates = Vec::with_capacity(self.document.cues().len());
+        let mut candidates = Vec::with_capacity(self.target.document.cues().len());
         let mut rows = Vec::new();
-        for (index, before) in self.document.cues().iter().enumerate() {
+        for (index, before) in self.target.document.cues().iter().enumerate() {
             checkpoint()?;
             let id = before.id().0.to_string();
             let after = if let Some(edit) = edits.remove(&id) {
-                let step = self.source.format().time_step_ms();
+                let step = self.target.source.format().time_step_ms();
                 if edit.start_ms % step != 0 || edit.end_ms % step != 0 {
                     return Err(format!(
                         "Cue {} plugin times must use {step}ms precision",
                         index + 1
                     ));
                 }
-                let text = self.source.prepare_text(edit.text.replace("\r\n", "\n"))?;
+                let text = self
+                    .target
+                    .source
+                    .prepare_text(edit.text.replace("\r\n", "\n"))?;
                 let mut cue = Cue::new(
                     before.id(),
                     Milliseconds::new(edit.start_ms)?,
@@ -617,11 +621,11 @@ impl Capture {
                     if resync {
                         resync_retiming_is_ambiguous(cue, index)
                     } else {
-                        retiming_is_ambiguous(cue, self.source.format())
+                        retiming_is_ambiguous(cue, self.target.source.format())
                     }
                 };
-                let needs_check =
-                    duration_changed || (self.source.format() == Format::WebVtt && timing_changed);
+                let needs_check = duration_changed
+                    || (self.target.source.format() == Format::WebVtt && timing_changed);
                 if needs_check && (ambiguous(before) || ambiguous(&cue)) {
                     return Err(format!(
                         "Cue {} plugin timing cannot safely preserve timed effects or ambiguous markup",
@@ -643,7 +647,7 @@ impl Capture {
                 let warning = markup_warning(
                     before.text(),
                     after.text(),
-                    self.source.format(),
+                    self.target.source.format(),
                     split_part.is_some(),
                 );
                 rows.push(Row {
@@ -670,6 +674,7 @@ impl Capture {
         }
         let candidate = Document::new(candidates)?;
         if self
+            .target
             .document
             .cues()
             .windows(2)
@@ -684,7 +689,7 @@ impl Capture {
         if let Some(split) = &self.split {
             split.validate(&candidate)?;
         }
-        subtitle_file::validate_document(&candidate, &self.source)?;
+        subtitle_file::validate_document(&candidate, &self.target.source)?;
         checkpoint()?;
         Ok(Proposal {
             capture: self,
@@ -753,8 +758,8 @@ impl Proposal {
                 .capture
                 .split
                 .as_ref()
-                .map_or(&self.capture.document, |s| &s.original)
-            || source != &self.capture.source
+                .map_or(&self.capture.target.document, |s| &s.original)
+            || source != &self.capture.target.source
             || request != &self.capture.request
         {
             return Err(
@@ -762,12 +767,19 @@ impl Proposal {
                     .into(),
             );
         }
-        let mut cues: Vec<_> = self.capture.document.cues().iter().map(update).collect();
+        let mut cues: Vec<_> = self
+            .capture
+            .target
+            .document
+            .cues()
+            .iter()
+            .map(update)
+            .collect();
         for row in &self.rows {
             cues[row.cue_index] = row.after.clone();
         }
         if let Some(split) = &self.capture.split {
-            return Ok(split.edit(&self.capture.document, cues));
+            return Ok(split.edit(&self.capture.target.document, cues));
         }
         Ok(Edit::UpdateBatch { cues })
     }
