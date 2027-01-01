@@ -36,6 +36,7 @@ pub mod subtitle_text;
 pub mod text;
 pub mod timing_files;
 pub mod translation;
+pub mod translation_memory;
 
 // Application policies retain their existing user-facing report messages.
 type Result<T> = std::result::Result<T, String>;

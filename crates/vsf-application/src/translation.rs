@@ -9,6 +9,7 @@ use subtitle_core::{Cue, Milliseconds};
 use subtitle_formats::{Format, Parsed};
 
 mod evidence;
+pub(crate) use evidence::webvtt_speakers;
 mod languages;
 pub use evidence::{Speaker, SpeakerEvidence, SpeakerOrigin, speakers};
 pub use languages::{LanguageTag, TranslationLanguages};

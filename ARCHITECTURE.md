@@ -1731,6 +1731,12 @@ and takes the format from the same reference or target snapshot. It distinguishe
 unavailable fields from empty evidence and keeps markup errors local to the cue.
 Speaker metadata never decides timing matches.
 
+The application library’s `translation_memory` codec owns the
+[versioned snapshot](docs/translation-memory.md), grouped evidence and
+disposable row index. It validates bounded streams and checks each reread
+against the indexed bytes. Callers own approval, cancellation, file leases
+and publication. The codec has no project, editor, plugin or path access.
+
 `translation::LanguageTag` validates bounded identifiers with ICU4X and
 normalizes case while preserving variant order. The loaded target's Rust
 translation context owns the optional source and target tags. Only an attached
