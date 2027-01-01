@@ -25,7 +25,7 @@ assignments.
 ## Subtitle languages
 
 Saving either [subtitle language](manual-translation.md#set-the-subtitle-languages)
-uses project version 10 and recovery version 11. The choices belong to the
+uses at least project version 10 and recovery version 11. The choices belong to the
 translation context. They stay out of subtitle files and review packages.
 Earlier projects open with both fields unset. Clearing both and saving uses
 the earliest version that supports the remaining project settings.
@@ -38,6 +38,10 @@ the captured reference, even if the file on disk has since changed.
 Recovery also uses version 11 for a guessed legacy reference encoding, even
 without language tags. This keeps an estimate from becoming a confirmed
 choice after recovery. Older checkpoints cannot recover evidence they lack.
+
+A [translation memory link](translation-memory.md#project-links) requires
+project version 11 and recovery version 12. A missing memory does not
+require a decision before editing. Older projects have no memory link.
 
 ## Encoding and release settings
 

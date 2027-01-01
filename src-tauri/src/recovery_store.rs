@@ -143,7 +143,13 @@ impl Record {
         translation: Option<crate::document::translation::Stored>,
     ) {
         if let Some(context) = &translation {
-            self.version = self.version.max(if context.needs_v11() { 11 } else { 5 });
+            self.version = self.version.max(if context.has_memory() {
+                12
+            } else if context.needs_v11() {
+                11
+            } else {
+                5
+            });
         }
         self.translation = translation;
     }
@@ -218,10 +224,12 @@ impl Record {
         crate::document::translation::Context,
         crate::document::review::Context,
     )> {
+        let needs_v12 = self.translation.as_ref().is_some_and(|t| t.has_memory());
         let needs_v11 = self.translation.as_ref().is_some_and(|t| t.needs_v11())
             || self.review.as_ref().is_some_and(|r| r.needs_v11());
-        if !matches!(self.version, 1..=11)
-            || (self.version == 11) != needs_v11
+        if !matches!(self.version, 1..=12)
+            || (self.version == 12) != needs_v12
+            || (self.version < 12 && (self.version == 11) != needs_v11)
             || (self.version < 11 && (self.version == 10) != self.decoding.is_some())
             || (self.version < 9 && self.groups.is_some())
             || (self.version < 3 && self.resynced)
@@ -726,6 +734,65 @@ mod tests {
             assert!(restored.languages.is_empty());
             assert_eq!(restored.reference.unwrap().reference.decoding(), reading);
         }
+    }
+
+    #[test]
+    fn memory_recovery_keeps_only_the_link_and_requires_its_own_version() {
+        use crate::document::translation::{ProjectContext, ReferenceOverride};
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        let path = base.join("series.vsftm");
+        let link = json!({"path":"series.vsftm", "memoryId":"a".repeat(32)});
+        let project: ProjectContext = serde_json::from_value(json!({"memory":link})).unwrap();
+        let context = project
+            .load(&base, &ReferenceOverride::default())
+            .ok()
+            .unwrap();
+        let mut record = record(&base.join("target.srt"));
+        record.set_translation(context.stored().unwrap());
+        assert_eq!(record.version, 12);
+        let session = Session::create(&base).unwrap();
+        session.write(Some(&record)).unwrap();
+        drop(session);
+        let mut inventory = Inventory::default();
+        let id = inventory.list(&base).unwrap().remove(0).id;
+        let recovered = recover(&base, &id).unwrap();
+        assert!(recovered.translation.protect(&path).is_err());
+        assert!(!path.exists());
+        assert!(
+            recovered.parsed.document.cues()[0]
+                .text()
+                .contains("edited")
+        );
+        let description = recovered.translation.project_description(&base).unwrap();
+        assert_eq!(serde_json::to_value(description).unwrap()["memory"], link);
+        let value = serde_json::to_value(&record).unwrap();
+        for (field, invalid) in [
+            ("/version", json!(11)),
+            ("/translation/memory", json!(null)),
+            ("/translation/memory/memoryId", json!("bad")),
+            ("/translation/memory/origin/selected", json!("relative")),
+            ("/translation/memory/origin/path", json!("relative")),
+        ] {
+            let mut bad = value.clone();
+            *bad.pointer_mut(field).unwrap() = invalid;
+            assert!(
+                serde_json::from_value::<Record>(bad)
+                    .unwrap()
+                    .validate()
+                    .is_err(),
+                "{field}"
+            );
+        }
+        let mut bad = value.clone();
+        bad["review"] = json!({"reference":value["translation"],"options":vsf_application::comparison::Options::default()});
+        assert!(
+            serde_json::from_value::<Record>(bad)
+                .unwrap()
+                .validate()
+                .is_err()
+        );
     }
 
     #[test]

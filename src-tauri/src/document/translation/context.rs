@@ -99,6 +99,7 @@ impl ReferenceFile {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Context {
+    pub(crate) memory: Option<memory::Link>,
     pub(crate) languages: engine::TranslationLanguages,
     pub(crate) reference: Option<ReferenceFile>,
     // Sticky for this target's lifetime, including after detaching a reference.
@@ -107,7 +108,8 @@ pub(crate) struct Context {
 }
 impl Context {
     pub(crate) fn is_empty(&self) -> bool {
-        self.reference.is_none()
+        self.memory.is_none()
+            && self.reference.is_none()
             && self.copied_from.is_none()
             && self.languages.is_empty()
             && !self.dirty
@@ -125,6 +127,7 @@ impl Context {
             .map(|reference| &reference.origin)
             .into_iter()
             .chain(self.copied_from.as_ref())
+            .chain(self.memory.as_ref().map(|link| &link.origin))
             .flat_map(|origin| [origin.path.as_path(), origin.selected.as_path()])
     }
     pub(crate) fn stored(&self) -> Result<Option<Stored>> {
@@ -132,6 +135,7 @@ impl Context {
             return Ok(None);
         }
         Ok(Some(Stored {
+            memory: self.memory.clone(),
             languages: self.languages.clone(),
             copied_from: self.copied_from.clone(),
             dirty: self.dirty,
@@ -171,6 +175,8 @@ impl Context {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Stored {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    memory: Option<memory::Link>,
     #[serde(
         default,
         skip_serializing_if = "engine::TranslationLanguages::is_empty"
@@ -194,6 +200,9 @@ struct StoredReference {
     offset_ms: i64,
 }
 impl Stored {
+    pub(crate) fn has_memory(&self) -> bool {
+        self.memory.is_some()
+    }
     pub(crate) fn needs_v11(&self) -> bool {
         !self.languages.is_empty()
             || self
@@ -244,7 +253,11 @@ impl Stored {
         if self.languages.source.is_some() && reference.is_none() {
             return Err("Recovery source language requires a reference".into());
         }
+        if let Some(link) = &self.memory {
+            link.validate()?;
+        }
         Ok(Context {
+            memory: self.memory.clone(),
             languages: self.languages.clone(),
             reference,
             copied_from: self.copied_from.clone(),

@@ -132,6 +132,12 @@ impl Memory {
         Ok(memory)
     }
 
+    /// Location verified while opening this snapshot. Protect both names even
+    /// if the selected link or its target disappears later.
+    pub fn paths(&self) -> (&Path, &Path) {
+        (&self.version.requested, &self.version.resolved)
+    }
+
     pub fn version(&self) -> Version {
         self.version.clone()
     }

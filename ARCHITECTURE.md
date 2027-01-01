@@ -1755,7 +1755,24 @@ digest separately so a replacement can stream verified rows from the index.
 The adapter holds the shared save lease through private staging, validation
 and atomic publication. Callers supply protected sources and cancellation.
 They own approval and must keep document and attachment state current
-through the commit. No desktop command or plugin exposes the store.
+through the commit.
+
+The desktop translation context owns a logical memory link. Its selected
+path and stable memory ID travel with project v11. Recovery v12 also retains
+the resolved path for source protection. Neither retains a publication or
+private rows. Opening a project restores the link even when offline. It
+does not open a memory or grant permission to publish. Any later consumer
+must load and validate the current snapshot and compare the expected ID.
+
+Explicit attachment and relocation share the single translation worker,
+its cancellation and its generation, revision and epoch checks. The worker
+validates the whole snapshot. Adoption repeats the read outside the document
+lock to reject a substituted memory or redirected link. This costs a second
+scan on these infrequent operations and allows a newer publication of the
+same memory. Changing the link advances the epoch and marks translation
+context dirty without editing cues or history. Review contexts reject
+memory links. No desktop command exposes entries or writes the store.
+Plugins receive neither the link nor its contents.
 
 `translation::LanguageTag` validates bounded identifiers with ICU4X and
 normalizes case while preserving variant order. The loaded target's Rust

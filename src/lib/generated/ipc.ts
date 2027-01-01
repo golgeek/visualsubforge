@@ -872,6 +872,13 @@ export type visualsubforge_document_translation_Action =
       path: string;
       copy: boolean;
     }
+  | {
+      kind: 'loadMemory';
+      key: visualsubforge_document_translation_Key;
+      path: string;
+      relocate: boolean;
+    }
+  | { kind: 'detachMemory'; key: visualsubforge_document_translation_Key }
   | { kind: 'encodings'; key: visualsubforge_document_translation_Key }
   | {
       kind: 'recode';
@@ -4510,6 +4517,7 @@ export type visualsubforge_document_translation_project_ProjectContext =
 
 export type visualsubforge_document_translation_project_ProjectContext_Deserialize =
   {
+    memory?: visualsubforge_document_translation_project_ProjectMemory | null;
     languages?: vsf_application_translation_languages_TranslationLanguages;
     reference: visualsubforge_document_translation_project_ProjectReference_Deserialize | null;
     copiedFrom: visualsubforge_document_translation_project_ProjectOrigin | null;
@@ -4517,10 +4525,16 @@ export type visualsubforge_document_translation_project_ProjectContext_Deseriali
 
 export type visualsubforge_document_translation_project_ProjectContext_Serialize =
   {
+    memory?: visualsubforge_document_translation_project_ProjectMemory | null;
     languages?: vsf_application_translation_languages_TranslationLanguages;
     reference: visualsubforge_document_translation_project_ProjectReference_Serialize | null;
     copiedFrom: visualsubforge_document_translation_project_ProjectOrigin | null;
   };
+
+export type visualsubforge_document_translation_project_ProjectMemory = {
+  path: string;
+  memoryId: string;
+};
 
 export type visualsubforge_project_ProjectOpenFailure =
   | { kind: 'read'; detail: string }
@@ -4945,14 +4959,14 @@ export type visualsubforge_document_translation_Reply =
 
 export type visualsubforge_document_translation_Reply_Deserialize = {
   key: visualsubforge_document_translation_Key;
-  context: visualsubforge_document_translation_Summary | null;
+  context: visualsubforge_document_translation_TranslationSummary_Deserialize | null;
   job: visualsubforge_document_translation_JobView | null;
   document: visualsubforge_document_Snapshot_Deserialize | null;
 };
 
 export type visualsubforge_document_translation_Reply_Serialize = {
   key: visualsubforge_document_translation_Key;
-  context: visualsubforge_document_translation_Summary | null;
+  context: visualsubforge_document_translation_TranslationSummary_Serialize | null;
   job: visualsubforge_document_translation_JobView | null;
   document: visualsubforge_document_Snapshot_Serialize | null;
 };
@@ -5846,7 +5860,7 @@ export type visualsubforge_document_Snapshot_Deserialize = {
   saveWarning: vsf_application_document_save_SaveWarning | null;
   projectRulesDirty: boolean;
   suggestedSavePath: string | null;
-  translation: visualsubforge_document_translation_Summary | null;
+  translation: visualsubforge_document_translation_TranslationSummary_Deserialize | null;
   extractedFrom: vsf_application_subtitle_extraction_Provenance | null;
   review: visualsubforge_document_review_ReviewSummary_Deserialize | null;
   format: visualsubforge_document_FormatView | null;
@@ -5868,7 +5882,7 @@ export type visualsubforge_document_Snapshot_Serialize = {
   saveWarning?: vsf_application_document_save_SaveWarning | null;
   projectRulesDirty?: boolean;
   suggestedSavePath?: string | null;
-  translation?: visualsubforge_document_translation_Summary | null;
+  translation?: visualsubforge_document_translation_TranslationSummary_Serialize | null;
   extractedFrom?: vsf_application_subtitle_extraction_Provenance | null;
   review?: visualsubforge_document_review_ReviewSummary_Serialize | null;
   format?: visualsubforge_document_FormatView | null;
@@ -6137,13 +6151,6 @@ export type visualsubforge_project_SubtitleReference = {
   differentMedia: boolean;
 };
 
-export type visualsubforge_document_translation_Summary = {
-  languages: vsf_application_translation_languages_TranslationLanguages;
-  epoch: number;
-  dirty: boolean;
-  reference: visualsubforge_document_translation_ReferenceInfo | null;
-};
-
 export type vsf_application_quality_statistics_Summary =
   | vsf_application_quality_statistics_Summary_Serialize
   | vsf_application_quality_statistics_Summary_Deserialize;
@@ -6371,6 +6378,27 @@ export type media_analysis_subtitle_tracks_TrackRestriction =
 export type vsf_application_translation_languages_TranslationLanguages = {
   source: vsf_application_translation_languages_LanguageTag | null;
   target: vsf_application_translation_languages_LanguageTag | null;
+};
+
+export type visualsubforge_document_translation_TranslationSummary =
+  | visualsubforge_document_translation_TranslationSummary_Serialize
+  | visualsubforge_document_translation_TranslationSummary_Deserialize;
+
+export type visualsubforge_document_translation_TranslationSummary_Deserialize =
+  {
+    memoryPath: string | null;
+    languages: vsf_application_translation_languages_TranslationLanguages;
+    epoch: number;
+    dirty: boolean;
+    reference: visualsubforge_document_translation_ReferenceInfo | null;
+  };
+
+export type visualsubforge_document_translation_TranslationSummary_Serialize = {
+  memoryPath?: string | null;
+  languages: vsf_application_translation_languages_TranslationLanguages;
+  epoch: number;
+  dirty: boolean;
+  reference: visualsubforge_document_translation_ReferenceInfo | null;
 };
 
 export type vsf_application_quality_metrics_Unavailable =

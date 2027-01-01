@@ -6,6 +6,8 @@ use crate::project::{absolute, portable};
 #[derive(Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectContext {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    memory: Option<ProjectMemory>,
     #[serde(
         default,
         skip_serializing_if = "engine::TranslationLanguages::is_empty"
@@ -13,6 +15,28 @@ pub struct ProjectContext {
     languages: engine::TranslationLanguages,
     reference: Option<ProjectReference>,
     copied_from: Option<ProjectOrigin>,
+}
+#[derive(Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ProjectMemory {
+    path: String,
+    memory_id: String,
+}
+impl ProjectMemory {
+    // The project names a logical memory, never a particular publication.
+    // Preserve an offline link without opening the snapshot or trusting its contents.
+    fn restore(&self, base: &Path) -> Result<memory::Link> {
+        let selected = absolute(base, &self.path);
+        let link = memory::Link {
+            origin: context::Origin {
+                path: selected.canonicalize().unwrap_or_else(|_| selected.clone()),
+                selected,
+            },
+            memory_id: self.memory_id.clone(),
+        };
+        link.validate()?;
+        Ok(link)
+    }
 }
 #[derive(Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -80,10 +104,18 @@ impl ProjectOrigin {
 }
 impl Context {
     pub(crate) fn project_description(&self, base: &Path) -> Result<Option<ProjectContext>> {
-        if self.reference.is_none() && self.copied_from.is_none() && self.languages.is_empty() {
+        if self.memory.is_none()
+            && self.reference.is_none()
+            && self.copied_from.is_none()
+            && self.languages.is_empty()
+        {
             return Ok(None);
         }
         Ok(Some(ProjectContext {
+            memory: self.memory.as_ref().map(|link| ProjectMemory {
+                path: portable(base, &link.origin.selected),
+                memory_id: link.memory_id.clone(),
+            }),
             languages: self.languages.clone(),
             reference: self
                 .reference
@@ -118,6 +150,9 @@ impl Context {
     }
 }
 impl ProjectContext {
+    pub(crate) fn has_memory(&self) -> bool {
+        self.memory.is_some()
+    }
     pub(crate) fn has_languages(&self) -> bool {
         !self.languages.is_empty()
     }
@@ -127,6 +162,10 @@ impl ProjectContext {
             .is_some_and(|r| r.path == path && r.sha256 == sha256)
     }
     pub(crate) fn validate(&self) -> Result<()> {
+        if let Some(link) = &self.memory {
+            validate_path(&link.path)?;
+            memory::validate_id(&link.memory_id)?;
+        }
         if let Some(reference) = &self.reference {
             if let Some(codec) = reference.guessed_codec
                 && (reference.codec.is_some()
@@ -159,6 +198,9 @@ impl ProjectContext {
         Ok(())
     }
     pub(crate) fn protect(&self, base: &Path, output: &Path) -> Result<()> {
+        if let Some(link) = &self.memory {
+            link.restore(base)?.origin.protect(output)?;
+        }
         if let Some(reference) = &self.reference {
             let source = absolute(base, &reference.path);
             vsf_application::new_output::protect_source(output, &source)
@@ -200,6 +242,12 @@ impl ProjectContext {
             can_reload: reason == FileIssueReason::ReferenceChanged,
         };
         self.validate()
+            .map_err(|e| issue(e, FileIssueReason::ReferenceUnavailable))?;
+        let memory = self
+            .memory
+            .as_ref()
+            .map(|m| m.restore(base))
+            .transpose()
             .map_err(|e| issue(e, FileIssueReason::ReferenceUnavailable))?;
         let copied_from = self
             .copied_from
@@ -251,6 +299,7 @@ impl ProjectContext {
             _ => None,
         };
         Ok(Context {
+            memory,
             languages,
             reference,
             copied_from,
