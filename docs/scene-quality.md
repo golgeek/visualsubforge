@@ -4,6 +4,61 @@ The scene-quality milestone is complete within the evidence below (2026-10-17).
 This is an authoring aid over heuristic visual scene data; platform release and
 physical GPU/audio acceptance remain separate.
 
+## Local scene search
+
+The Rust [selection search](../crates/media-analysis/src/scenes/selection.rs)
+returns suggestions only. It does not change Quick or Full coverage, saved
+markers or the current video position. Desktop controls are separate work.
+
+Pass the absolute FFmpeg video stream index and a nonempty range of at most
+ten seconds on the project timeline. Times use integer microseconds.
+Include the start and exclude the end. A result marks the incoming picture.
+The reader uses presentation timestamps and subtracts the container start
+once, including on variable-rate material.
+
+The decoder seeks one second before the selection, clamped to zero. It
+discards pictures before the first decoded keyframe because their reference
+pictures may be missing. The reader rejects a first keyframe more than five
+seconds before the seek. Filtering stops one second past the end.
+The first three pictures cannot win. At media start, audio can precede the
+first video picture. After a nonzero seek, the reader needs three pictures
+before the selection and the first must precede the start by **more than**
+200 ms. This gives a flash at the edge of that interval a predecessor.
+
+Two pictures must also fall in the second starting at the selection end.
+Try moving the end earlier if the video ends too soon. For very low frame
+rates, sparse keyframes or transport streams with unreliable seeks, use
+a separate full scan. There is no automatic fallback. An unsupported seek
+or insufficient context is an error.
+
+The search uses Full's Standard scale and 8×6 color grid. The central
+difference must reach 3.5 and be at least 2.5 times each of the two
+differences on either side. Subtract the absolute shifts in mean Y, U and V
+using the same weights as the grid difference, `(Y + (U + V) / 2) / 2.56`.
+Require at least 3.5 remaining. This discounts uniform exposure and color
+changes. Reject a peak if another difference within 200 ms
+reaches both 3.5 and 40% of the peak. This checks for pulses even when
+one edge lies outside the selection or lacks a full scoring window. Sort by remaining strength, then
+whole-picture score, then earlier time. Return up to eight candidates.
+A successful empty result means no strong isolated change was found.
+This conservative heuristic can miss short shots, gradual transitions and
+real cuts dominated by a brightness step. A sustained flash, rapid motion
+or a strong exposure change across differently colored areas can still
+produce a suggestion. Check the pictures on both sides before accepting.
+
+The probe and decoder share a deadline of at most 15 seconds. The decoder
+uses two threads, one filter thread, a bounded input duration and a streaming
+reader capped at 4,096 frames and 8 MiB of metadata. Decoder buffering and
+read-ahead can include additional pictures. Cancellation or an error returns
+no partial results.
+
+Run `python3 scripts/scene-fixtures.py` and
+`cargo test --locked -p media-analysis --test scenes selected_search -- --ignored`.
+The generated clips cover stream selection, irregular timestamps with a
+nonzero origin, audio preceding video, a flash at the seek boundary,
+selection edges, a short reversal, exposure, fade and a single long group
+of pictures that cannot support a late seek.
+
 ## Endpoint policy
 
 The active quality profile's existing `sceneBeforeMs` and `sceneAfterMs` values

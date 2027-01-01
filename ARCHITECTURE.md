@@ -19,6 +19,10 @@ Linux through gtk 0.19 and webkit2gtk 3.1. The WebDriver plugin is restricted
 to the `desktop-e2e` feature. Windows packaging selects an inventoried NSIS
 compiler and a helper built from [locked source](tests/native/nsis-installer/README.md).
 
+On Linux, the file picker uses ashpd to request a dialog from the desktop
+portal. It uses zbus as a session bus client to detect a portal disconnect
+or restart while a request is pending.
+
 The three platform package workflows own assembly, source capture and native
 checks. The tag listener requests a dispatch on main without checking out tag code.
 The release workflow pins the tag object and its commit, verifies the package
@@ -876,6 +880,14 @@ A visual scan owns one header index and one verification cursor for the probed
 stream. The index orders the bounded frame metadata by presentation time.
 Workers take seven-picture windows from that cursor and return scores through
 a bounded channel. The coordinator stages accepted times and emits a typed completion of Quick when the header and verification passes finish. The Full worker decodes the selected stream once. FFmpeg emits the whole-picture score and the differences between adjacent 8×6 color grids. The Rust reader retains five differences with their presentation timestamps. It can publish a peak after two later pictures arrive, using the center picture’s timestamp. Intermediate detector callbacks report progress. The desktop publishes the verified Quick set once, then accepts the union with the detail pass after the identity, session and generation checks succeed. [Visual scan completion](docs/scene-quality.md#visual-scan-completion)
+
+[Local scene search](docs/scene-quality.md#local-scene-search) runs separately
+on an analysis worker. `media_analysis::scenes::selection` probes the requested
+track and supervises one bounded seek. It reuses Full's metadata reader and
+spatial peak test, then ranks local candidates. It has no cache or marker
+writer. A desktop caller must bind the request to the media identity,
+session, selected stream and range, cancel superseded work and revalidate
+before displaying results. No desktop command invokes this search yet.
 
 The media owner samples the project file identity before native Open and confirms it after decoder readiness. It records the identity with the successful session under the selection lock. Both reads occur outside that lock. Before decoding any scenes and before accepting the result, the scene worker verifies the path against this open-time identity. Replacement requires reopening the video. The mpv worker supplies the absolute FFmpeg index of its selected video track. The scene worker uses this index for probing, verification and full decoding. Completed project caches record the index alongside file identity. A legacy cache verifies against the first non-artwork video stream. During a rescan the scene job retains the completed cuts for the same stream and session. Stop cancels the job, advances its generation, and checks file identity outside the job mutex on a blocking worker. Only the matching generation and session can restore coverage. An unreadable or changed media identity clears the timeline and makes scene coverage unavailable. Only project save can still read the completed cache, after verifying the media identity. Late worker updates still require the current generation and session.
 

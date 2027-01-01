@@ -36,8 +36,10 @@ An invalid exception string falls back to a bounded diagnostic. The process
 boundary and resource limits still apply. Collect the engine license and the
 upstream notice for rquickjs-core from its packaged Git revision.
 
-For Linux, zbus 5.19.2 and zvariant 5.15.2 address the D-Bus disconnection
-and memory advisories. Tao 0.38.1 includes the X11 display-open fix.
+On Linux, zbus 5.19.3 and zvariant 5.15.2 retain the D-Bus disconnection
+and memory fixes. The zbus update also fixes a service-side deadlock
+([RUSTSEC-2026-0752](https://rustsec.org/advisories/RUSTSEC-2026-0752.html)).
+Tao 0.38.1 includes the X11 display-open fix.
 GTK 0.19 and WebKitGTK 3.1 now resolve GLib 0.22.11, clearing the earlier
 VariantStrIter soundness warning on GLib 0.18.5. RustSec maintenance and
 yanked-package warnings still require separate review.

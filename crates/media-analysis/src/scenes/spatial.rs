@@ -8,6 +8,7 @@ use std::io::BufRead;
 struct Frame {
     pts: Option<i64>,
     score: Option<f64>,
+    mean: [Option<f64>; 3],
     y: Option<f64>,
     u: Option<f64>,
     v: Option<f64>,
@@ -15,7 +16,11 @@ struct Frame {
 
 // Each entry is the difference from the previous picture, timestamped on the
 // incoming picture. Wait for both future neighbors before deciding the center.
-fn grid_cut(recent: &mut VecDeque<(i64, f64)>, pts_us: i64, difference: f64) -> Option<i64> {
+pub(super) fn grid_cut(
+    recent: &mut VecDeque<(i64, f64)>,
+    pts_us: i64,
+    difference: f64,
+) -> Option<i64> {
     if recent
         .back()
         .is_some_and(|&(last_pts, _)| pts_us <= last_pts)
@@ -40,9 +45,36 @@ pub(super) fn read(
     reader: impl BufRead,
     mut visit: impl FnMut(i64, bool, Option<i64>) -> Result<()>,
 ) -> Result<()> {
+    let mut recent = VecDeque::with_capacity(5);
+    measurements(reader, None, |m| {
+        visit(
+            m.pts,
+            m.score >= 10.,
+            grid_cut(&mut recent, m.pts, m.difference),
+        )
+    })
+}
+
+pub(super) struct Measurement {
+    pub pts: i64,
+    pub score: f64,
+    pub difference: f64,
+    pub mean: Option<[f64; 3]>,
+}
+
+pub(super) fn weighted_change(y: f64, u: f64, v: f64) -> f64 {
+    (y + (u + v) * 0.5) / 2.56
+}
+
+// Local searches inspect the first timestamp before waiting for the picture
+// statistics. Full scans retain the original fields and validation.
+pub(super) fn measurements(
+    reader: impl BufRead,
+    mut local_header: Option<&mut dyn FnMut(i64) -> Result<()>>,
+    mut visit: impl FnMut(Measurement) -> Result<()>,
+) -> Result<()> {
     let mut pending = Frame::default();
     let mut count = 0;
-    let mut recent = VecDeque::<(i64, f64)>::with_capacity(5);
     let mut deliver = |frame: Frame| -> Result<()> {
         let (Some(pts), Some(score), Some(y), Some(u), Some(v)) =
             (frame.pts, frame.score, frame.y, frame.u, frame.v)
@@ -54,18 +86,33 @@ pub(super) fn read(
             return Err(Error::Message("Scene frame count exceeds limit".into()));
         }
         // YDIF/UDIF/VDIF are the mean differences between corresponding 8-bit cells.
-        let difference = (y + (u + v) * 0.5) / 2.56;
-        visit(pts, score >= 10., grid_cut(&mut recent, pts, difference))
+        let difference = weighted_change(y, u, v);
+        visit(Measurement {
+            pts,
+            score,
+            difference,
+            mean: match frame.mean {
+                [Some(y), Some(u), Some(v)] => Some([y, u, v]),
+                _ => None,
+            },
+        })
     };
     lines(reader, |line| {
         if line.starts_with("frame:") {
             if pending.pts.is_some() {
                 deliver(std::mem::take(&mut pending))?;
             }
-            pending.pts = Some(frame_pts_us(line)?);
+            let pts = frame_pts_us(line)?;
+            if let Some(check) = &mut local_header {
+                check(pts)?;
+            }
+            pending.pts = Some(pts);
         } else if let Some((key, value)) = line.split_once('=') {
             let field = match key {
                 "lavfi.scd.score" => &mut pending.score,
+                "lavfi.signalstats.YAVG" if local_header.is_some() => &mut pending.mean[0],
+                "lavfi.signalstats.UAVG" if local_header.is_some() => &mut pending.mean[1],
+                "lavfi.signalstats.VAVG" if local_header.is_some() => &mut pending.mean[2],
                 "lavfi.signalstats.YDIF" => &mut pending.y,
                 "lavfi.signalstats.UDIF" => &mut pending.u,
                 "lavfi.signalstats.VDIF" => &mut pending.v,

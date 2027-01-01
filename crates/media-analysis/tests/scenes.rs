@@ -370,3 +370,59 @@ fn marker_frame_lookup_uses_vfr_pts_relative_to_the_container_origin() {
         .is_err()
     );
 }
+
+#[test]
+#[ignore = "requires scene fixtures and FFmpeg"]
+fn selected_search_uses_actual_pts_and_refuses_deep_preroll() {
+    use media_analysis::scenes::selection::candidates;
+    let find = |file: &str, stream, range| {
+        candidates(
+            &tools(),
+            &fixture(file),
+            stream,
+            range,
+            &Cancellation::default(),
+            Duration::from_secs(10),
+        )
+        .map(|hits| {
+            let mut times = hits.iter().map(|hit| hit.at_us).collect::<Vec<_>>();
+            times.sort_unstable();
+            times
+        })
+    };
+    assert_eq!(
+        find("scene-audio-first.mkv", 0, 0..3_000_000).unwrap(),
+        [2_040_000]
+    );
+    // The demuxer may land before the flash (no hits) or inside it
+    // (insufficient context). Never propose its trailing edge.
+    match find("scene-flash.ts", 0, 8_200_000..9_100_000) {
+        Ok(times) => assert!(times.is_empty()),
+        Err(error) => assert!(error.to_string().contains("bounded seek"), "{error}"),
+    }
+    let local = "scene-local.mkv";
+    assert!(
+        find("scene-color-gain.mkv", 0, 0..1_500_000)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        find(local, 0, 16_000_000..18_000_001).unwrap(),
+        [16_000_000, 18_000_000]
+    );
+    assert_eq!(
+        find(local, 0, 16_000_000..18_000_000).unwrap(),
+        [16_000_000]
+    );
+    assert!(find(local, 0, 4_000_000..10_000_000).unwrap().is_empty());
+    assert!(
+        find("scene-deep.mkv", 0, 16_000_000..19_000_000)
+            .unwrap_err()
+            .to_string()
+            .contains("bounded seek")
+    );
+    assert!(find(local, 7, 0..100_000).is_err());
+    let angles = "scene-color-layout.mkv";
+    assert_eq!(find(angles, 1, 0..2_500_000).unwrap(), [1_000_000]);
+    assert!(find(angles, 0, 0..2_500_000).unwrap().is_empty());
+}
