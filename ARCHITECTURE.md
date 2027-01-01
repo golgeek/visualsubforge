@@ -19,6 +19,10 @@ Linux through gtk 0.19 and webkit2gtk 3.1. The WebDriver plugin is restricted
 to the `desktop-e2e` feature. Windows packaging selects an inventoried NSIS
 compiler and a helper built from [locked source](tests/native/nsis-installer/README.md).
 
+On Linux, the file picker uses ashpd to request a dialog from the desktop
+portal. It uses zbus as a session bus client to detect a portal disconnect
+or restart while a request is pending.
+
 The three platform package workflows own assembly, source capture and native
 checks. The tag listener requests a dispatch on main without checking out tag code.
 The release workflow pins the tag object and its commit, verifies the package
