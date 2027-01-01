@@ -123,7 +123,7 @@ jobs:
       - run: ffmpeg -version
       - run: ffprobe -version
       - run: python scripts/resync-fixtures.py --robustness
-      - run: cargo test --locked -p vsf-application -p vsf-cli
+      - run: cargo test --locked -p vsf-application -p vsf-cli -p vsf-review-service
       - name: Check packaged tool resolution separately from development overrides
         run: cargo test --locked -p media-analysis --features bundled-tools --lib tools::tests
       - run: cargo clippy --locked -p vsf-cli --features bundled-tools --all-targets -- -D warnings
@@ -139,7 +139,7 @@ jobs:
       - run: cargo test --locked -p vsf-cli --test cli -- --ignored --nocapture --test-threads=1
       - name: Evaluate resync robustness ground truth
         run: cargo run --locked -p media-analysis --example resync-evaluate > tests/fixtures/generated/resync/evaluation.json
-      - run: cargo clippy --locked -p vsf-application -p vsf-cli --all-targets -- -D warnings
+      - run: cargo clippy --locked -p vsf-application -p vsf-cli -p vsf-review-service --all-targets -- -D warnings
       - name: Inspect headless runtime dependencies
         run: cargo tree --locked -p vsf-cli --edges normal
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
