@@ -110,6 +110,9 @@ reference snapshot. Each returned target position and cue ID belongs to the
 borrowed target revision. Use the page total to distinguish no match from a
 later page. A timing match alone never confirms a translation.
 
+The [translation memory format](translation-memory.md) describes the Rust
+storage layer. The reference panel does not yet attach or write memories.
+
 Use `Reference::speakers` for a source row or `translation::speakers` for a
 target position in a captured document. Both use the snapshot's format.
 `Unavailable` means SRT or an ASS/SSA event without Name or Actor fields.

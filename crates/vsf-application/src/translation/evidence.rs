@@ -3,7 +3,8 @@
 use super::{Format, MAX_READING_BYTES, Parsed, Reference, Result};
 use crate::subtitle_markup::webvtt;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum SpeakerOrigin {
     Name,
     Actor,
@@ -63,26 +64,7 @@ pub fn speakers(snapshot: &Parsed, index: usize) -> Result<SpeakerEvidence<'_>> 
                 return Ok(SpeakerEvidence::Unavailable);
             }
         }
-        Format::WebVtt => {
-            let text = cue.text();
-            if text.len() > MAX_READING_BYTES {
-                return Err("WebVTT cue exceeds the 64 KiB speaker inspection limit".into());
-            }
-            let summary = webvtt::walk(text, |event| -> Result<()> {
-                if let webvtt::Event::Protected(range) = event
-                    && let Some(value) = webvtt::voice(&text[range])
-                {
-                    speakers.push(Speaker {
-                        origin: SpeakerOrigin::Voice,
-                        value,
-                    });
-                }
-                Ok(())
-            })?;
-            if summary.ambiguous_tags {
-                return Err("Cannot reliably identify voices in ambiguous WebVTT markup".into());
-            }
-        }
+        Format::WebVtt => speakers = webvtt_speakers(cue.text())?,
         Format::Srt => return Ok(SpeakerEvidence::Unavailable),
     }
     Ok(if speakers.is_empty() {
@@ -90,4 +72,27 @@ pub fn speakers(snapshot: &Parsed, index: usize) -> Result<SpeakerEvidence<'_>> 
     } else {
         SpeakerEvidence::Present(speakers)
     })
+}
+
+/// Use the same tag walk for live evidence and saved WebVTT quotations.
+pub(crate) fn webvtt_speakers(text: &str) -> Result<Vec<Speaker<'_>>> {
+    let mut speakers = Vec::new();
+    if text.len() > MAX_READING_BYTES {
+        return Err("WebVTT cue exceeds the 64 KiB speaker inspection limit".into());
+    }
+    let summary = webvtt::walk(text, |event| -> Result<()> {
+        if let webvtt::Event::Protected(range) = event
+            && let Some(value) = webvtt::voice(&text[range])
+        {
+            speakers.push(Speaker {
+                origin: SpeakerOrigin::Voice,
+                value,
+            });
+        }
+        Ok(())
+    })?;
+    if summary.ambiguous_tags {
+        return Err("Cannot reliably identify voices in ambiguous WebVTT markup".into());
+    }
+    Ok(speakers)
 }

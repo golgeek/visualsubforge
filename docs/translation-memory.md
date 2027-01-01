@@ -1,0 +1,84 @@
+# Translation memory snapshot format
+
+The Rust application library can stage, validate and read a local snapshot.
+Project attachment, approval, search and publication are separate operations.
+Opening a project, matching cues and saving subtitles never add records.
+
+## Version 1
+
+The file holds private dialogue. Keep the entire file together when making
+an offline backup. No index or journal travels with it. Anyone with read
+access can see the text. Treat every file as untrusted input.
+
+Use the compact UTF-8 JSON Lines produced by
+[`write_snapshot`](../crates/vsf-application/src/translation_memory.rs).
+Each line ends with LF, including the last. No BOM, blank lines or trailing
+bytes. The reader requires a byte-for-byte round trip through the v1 encoder,
+including field order, string escaping and explicit nulls. Do not reformat
+the file. The [wire tests](../crates/vsf-application/src/translation_memory/tests.rs)
+pin example bytes. A change to those conventions needs a compatibility reader
+or a new version. Reject unsupported versions and migrate through a separately
+verified copy, keeping the original.
+
+The first line gives the format, version, publication and exact record count.
+For example, an empty snapshot consists of this line alone.
+
+```json
+{"format":"vsfTranslationMemory","version":1,"publication":{"memoryId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","publicationId":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"records":0}
+```
+
+IDs are nonzero 128-bit values in lowercase hexadecimal. The memory ID
+follows the file across moves. The caller supplies a distinct, fresh
+publication ID for each replacement. Every record ID must be unique across
+both [record types](../crates/vsf-application/src/translation_memory/records.rs).
+Each carries a required source and target language in the direction and
+casing used by [Translation Reference](manual-translation.md#set-the-subtitle-languages).
+Keep regional variants and reverse directions separate.
+
+- A `pair` represents one explicit approval. It holds an episode or series
+  label, the reference byte SHA-256 and effective codec, the signed offset
+  in milliseconds and the accepted target revision. Both sides carry the
+  format (`srt`, `ass`, `ssa` or `vtt`) and one or more cues in file order.
+  Preserve each zero-based position, cue ID, unshifted millisecond interval
+  and raw text including markup. Add the offset to source times only when
+  mapping to the target timeline. Mapped times can be negative. A cue ID or
+  revision alone cannot identify a live document.
+- `speakers` is null when unavailable, an empty list when checked and absent,
+  or ordered raw values with their origin. ASS and SSA keep `name` and
+  `actor` separately. WebVTT can carry multiple `voice` values. SRT has no
+  speaker fields. Supplied WebVTT evidence must agree with the voice tags
+  in order. Use null when markup makes identification unreliable.
+- A `term` carries a source term, preferred translation and optional usage
+  note. It never counts as a dialogue approval.
+
+The codec enforces record identity. It cannot verify human intent. Approval
+must check for repeats using direction, grouped evidence and provenance
+before assigning IDs. Preserve alternatives with distinct IDs, retain the
+chosen ID on correction and omit only selected IDs on removal. Never use
+the source wording alone as a unique key.
+
+## Limits and failure handling
+
+Allow at most 200,000 records, 128 MiB overall and 256 KiB per encoded line
+including LF. Per side, allow 1–64 cues with 64 KiB of combined UTF-8 text
+and speaker values. Each speaker value is limited to 4 KiB. A supplied list
+can contain up to 64 voices. A null list omits evidence without limiting the
+number of voice tags in the raw text. Episode labels allow 1 KiB, terms and
+preferred translations 4 KiB each, notes 16 KiB. Reject oversize input in full.
+
+Run on a worker and check cancellation between records. Opening validates
+the entire stream, retaining only row locations and digests with the
+publication and file digest. A lookup rereads and checks one row. The digest
+detects changes relative to the captured bytes. It cannot authenticate a file
+or detect a replacement at the original path.
+
+A successful write means only that a staging stream was flushed. Discard
+staged output on any error or cancellation. Publication requires a writer
+lease, a fresh identity, permission and source-alias check, comparison of the
+current publication and file digest, and a synced, revalidated staging file
+before atomic replacement. Never write directly into the attached file.
+
+Run the synthetic season check with
+`cargo test --release --locked -p vsf-application --lib season_snapshot -- --ignored --nocapture`.
+It measures staging and reopening 24,000 grouped pairs, including validation
+and index construction. It does not simulate power loss or concurrent writers.
