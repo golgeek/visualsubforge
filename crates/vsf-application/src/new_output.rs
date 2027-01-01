@@ -74,10 +74,10 @@ pub fn protect_source(output: &Path, source: &Path) -> Result<(), Error> {
     // A protected link may now point at a missing name. Canonicalizing the
     // leaf would fail, so resolve only its parent and follow relative link
     // targets from that directory. Bound the walk even for cyclic links.
+    let mut seen = std::collections::HashSet::new();
     for _ in 0..=40 {
-        if equivalent_name(output, &name)
-            || location(&name).is_ok_and(|resolved| equivalent_name(output, &resolved))
-        {
+        let resolved = location(&name).unwrap_or_else(|_| name.clone());
+        if equivalent_name(output, &name) || equivalent_name(output, &resolved) {
             return Err(Error::InvalidInput(
                 "Choose a different file to preserve the original subtitles".into(),
             ));
@@ -85,6 +85,11 @@ pub fn protect_source(output: &Path, source: &Path) -> Result<(), Error> {
         let Ok(target) = fs::read_link(&name) else {
             return Ok(());
         };
+        // A cycle has no further destination. Every entry in it was
+        // checked above, so unrelated subtitle saves can still proceed.
+        if !seen.insert(resolved) {
+            return Ok(());
+        }
         name.pop();
         name.push(target);
     }

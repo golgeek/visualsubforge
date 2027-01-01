@@ -952,3 +952,37 @@ fn only_translation_can_store_a_valid_versioned_memory_link() {
             .contains("Review originals")
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn cyclic_offline_memory_does_not_prevent_reopen_or_subtitle_save() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let path = root.join("episode.vsfproject");
+    let (mut project, target, _) = fixture(&root, "srt", SRT);
+    project.version = 11;
+    project.translation = Some(
+        serde_json::from_value(json!({
+            "memory":{"path":"first.vsftm", "memoryId":"a".repeat(32)}
+        }))
+        .unwrap(),
+    );
+    write(&path, &project).unwrap();
+    symlink("second.vsftm", root.join("first.vsftm")).unwrap();
+    symlink("./first.vsftm", root.join("second.vsftm")).unwrap();
+    let projects = Projects::default();
+    let docs = Documents::default();
+    let opened = projects.open(&path).unwrap();
+    open_target(&docs, &target);
+    attach(&projects, &docs, opened.token).unwrap();
+    let s = snapshot(&docs);
+    docs.apply(Action::Save { path: None }, s.generation, s.revision)
+        .unwrap();
+    assert_eq!(fs::read_to_string(&target).unwrap(), SRT);
+    for name in ["first.vsftm", "second.vsftm"] {
+        assert!(serialize(&root.join(name), &project).is_err());
+        assert!(root.join(name).is_symlink());
+    }
+    docs.shutdown_quality().unwrap();
+}
