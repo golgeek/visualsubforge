@@ -101,7 +101,7 @@ for (const language of layoutLocales) {
                 .map((n) => n.textContent),
             ),
           ).toEqual([]);
-          if (route === 'changedReference' || route === 'skipQuit')
+          if (route.startsWith('changedReference') || route === 'skipQuit')
             await expect(dialog.locator('.error')).toBeInViewport({
               ratio: 0.99,
             });
@@ -136,6 +136,16 @@ for (const language of layoutLocales) {
       await expect(copy).toBeHidden();
       await expect(state).not.toHaveAttribute('data-subtitle-writes', /.+/);
       await expect(state).not.toHaveAttribute('data-project-writes', /.+/);
+      const tagged = await show(
+        'changedReference&tagged',
+        t('changed'),
+        t('cancelOpen'),
+      );
+      await expect(tagged.locator('.error')).toHaveText(
+        t('issue_referenceChangedWithLanguage'),
+      );
+      await page.keyboard.press('Escape');
+      await expect(tagged).toBeHidden();
       const changed = await show(
         'changedReference',
         t('changed'),

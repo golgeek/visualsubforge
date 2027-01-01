@@ -1731,6 +1731,25 @@ and takes the format from the same reference or target snapshot. It distinguishe
 unavailable fields from empty evidence and keeps markup errors local to the cue.
 Speaker metadata never decides timing matches.
 
+`translation::LanguageTag` validates bounded identifiers with ICU4X and
+normalizes case while preserving variant order. The loaded target's Rust
+translation context owns the optional source and target tags. Only an attached
+reference can have a source tag. Applying both fields uses the same generation,
+revision and translation epoch guard as offset changes. A changed direction
+advances the epoch, invalidates stale work and marks project context dirty
+without changing accepted cues or history. Svelte keeps unapplied fields local.
+
+Project v10 and recovery v11 each store this pair once when present. The
+separate review context rejects it. A replacement clears the source tag.
+Project relocation retains it only for the same digest, format and effective
+decoding. For a tagged source with a guessed legacy encoding, the project
+stores that guess separately from a confirmed codec so detection can run again.
+If the reading changes, the existing reference preflight requires explicit
+reload before clearing the tag. Recovery restores the captured bytes and
+reading without consulting disk. Both translation and review use the same
+embedded reference format. Recovery v11 retains guess evidence alongside the
+embedded bytes even for untagged references, without altering review packages.
+
 The loaded document now has a separate `review` context alongside translation.
 It reuses immutable Reference and path/provenance validation through a distinct
 translation-context value, with its own options and epoch. One comparison worker

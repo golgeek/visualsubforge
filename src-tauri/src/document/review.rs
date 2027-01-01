@@ -132,6 +132,11 @@ impl Context {
     }
 }
 impl Stored {
+    pub(crate) fn needs_v11(&self) -> bool {
+        self.reference
+            .as_ref()
+            .is_some_and(translation::Stored::needs_v11)
+    }
     pub(crate) fn has_discussion(&self) -> bool {
         !self.discussion.empty() || self.package.is_some()
     }
@@ -156,6 +161,9 @@ impl Stored {
             discussion: self.discussion.clone(),
             package: self.package.clone(),
         };
+        if !context.reference.languages.is_empty() {
+            return Err("Review originals cannot store translation languages".into());
+        }
         if let Some(link) = &context.package
             && context.reference.reference.as_ref().is_none_or(|r| {
                 r.reference.fingerprint() != link.sha256 || r.origin.path != Path::new(&link.path)
@@ -1012,6 +1020,7 @@ impl Documents {
                 scenes: Default::default(),
                 baseline: Some(loaded.editor.document().cues().into()),
                 reference: translation::Context {
+                    languages: Default::default(),
                     reference: Some(original),
                     copied_from: loaded.review.reference.copied_from.clone(),
                     dirty: true,
@@ -1339,6 +1348,9 @@ impl ReviewProjectContext {
             if !self.reference.identifies(&l.path, &l.sha256) {
                 return Err("Package link and review original disagree".into());
             }
+        }
+        if self.reference.has_languages() {
+            return Err("Review originals cannot store translation languages".into());
         }
         self.reference.validate()
     }

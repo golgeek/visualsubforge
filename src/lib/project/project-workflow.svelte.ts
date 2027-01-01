@@ -41,9 +41,13 @@ import type {
 
 function describeIssue(
   issue: Pick<ProjectReferenceIssue, 'reason' | 'message'>,
+  hasSourceLanguage = false,
 ) {
   const ui = interfaceText();
-  const key = `issue_${issue.reason}` as const;
+  const key =
+    issue.reason === 'referenceChanged' && hasSourceLanguage
+      ? 'issue_referenceChangedWithLanguage'
+      : (`issue_${issue.reason}` as const);
   const known = ui.exists(`project:${key}`);
   const message = known
     ? ui.getFixedT(null, 'project')(key)
@@ -377,7 +381,10 @@ export class ProjectWorkflow {
             throw new Error(interfaceText().t('project:playbackRequired'));
           return project;
         }
-        const diagnostic = describeIssue(issue);
+        const diagnostic = describeIssue(
+          issue,
+          !!project.translation?.languages?.source,
+        );
         if (!this.workspace.referenceIssue)
           throw new DiagnosticError(diagnostic.message, diagnostic.detail);
         const choice = await this.workspace.referenceIssue({

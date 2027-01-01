@@ -78,7 +78,8 @@
     [
       doc.projectRulesDirty && t('rules'),
       doc.review?.dirty && t('review'),
-      (doc.translation?.dirty || projects.referenceChanged) && t('reference'),
+      doc.translation?.dirty && t('translation'),
+      projects.referenceChanged && t('reference'),
       markersDirty && t('scenes'),
     ]
       .filter(Boolean)

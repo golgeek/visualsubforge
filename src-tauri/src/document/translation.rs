@@ -38,6 +38,7 @@ pub struct ReferenceInfo {
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
+    languages: engine::TranslationLanguages,
     epoch: SafeU64,
     dirty: bool,
     reference: Option<ReferenceInfo>,
@@ -80,6 +81,10 @@ pub enum Action {
     Accept {
         id: SafeU64,
         discard: bool,
+    },
+    SetLanguages {
+        key: Key,
+        languages: engine::TranslationLanguages,
     },
     SetOffset {
         key: Key,
@@ -153,7 +158,12 @@ pub struct Reply {
 }
 
 enum Prepared {
-    Reference(ReferenceFile, Option<Vec<EncodingSample>>),
+    Reference {
+        file: ReferenceFile,
+        samples: Option<Vec<EncodingSample>>,
+        // Only confirming the current reading preserves its language.
+        keep_source: bool,
+    },
     Page(Page),
 }
 struct Job {
@@ -304,6 +314,7 @@ impl Store {
         }
         Some(Summary {
             epoch: self.translation.epoch.try_into().ok()?,
+            languages: context.languages.clone(),
             dirty: context.dirty,
             reference: context.reference.as_ref().and_then(|r| r.metadata().ok()),
         })
@@ -345,11 +356,11 @@ impl Store {
                     copy: job.copy,
                     phase,
                     samples: match &job.result {
-                        Some(Prepared::Reference(_, samples)) => samples.clone(),
+                        Some(Prepared::Reference { samples, .. }) => samples.clone(),
                         _ => None,
                     },
                     reference: match &job.result {
-                        Some(Prepared::Reference(r, _)) => Some(r.metadata()?),
+                        Some(Prepared::Reference { file, .. }) => Some(file.metadata()?),
                         _ => None,
                     },
                     page: match &job.result {
@@ -408,7 +419,11 @@ impl Documents {
                         .guessed()
                         .then(|| encoding::samples(file.reference.original_bytes()));
                     checkpoint(&cancel, start)?;
-                    Ok(Prepared::Reference(file, samples))
+                    Ok(Prepared::Reference {
+                        file,
+                        samples,
+                        keep_source: false,
+                    })
                 })?;
             }
             Action::Encodings { key } => {
@@ -422,7 +437,11 @@ impl Documents {
                     let start = Instant::now();
                     let samples = encoding::samples(file.reference.original_bytes());
                     checkpoint(&cancel, start)?;
-                    Ok(Prepared::Reference(file, Some(samples)))
+                    Ok(Prepared::Reference {
+                        file,
+                        samples: Some(samples),
+                        keep_source: true,
+                    })
                 })?;
             }
             Action::Recode { key, id, codec } => {
@@ -440,12 +459,18 @@ impl Documents {
                             && !j.cancel.load(Ordering::Acquire)
                     })
                     .ok_or("Reference operation was replaced")?;
-                let Some(Prepared::Reference(file, Some(samples))) = &job.result else {
+                let Some(Prepared::Reference {
+                    file,
+                    samples: Some(samples),
+                    keep_source,
+                }) = &job.result
+                else {
                     return Err("Review the available encodings first".into());
                 };
                 if !samples.iter().any(|sample| sample.codec == codec) {
                     return Err("Invalid reference encoding".into());
                 }
+                let keep_source = *keep_source && codec == file.reference.decoding().codec;
                 let mut file = file.clone();
                 let copy = job.copy;
                 store.translation.launch(key, copy, move |cancel| {
@@ -457,7 +482,11 @@ impl Documents {
                         || checkpoint(&cancel, start),
                     )?;
                     checkpoint(&cancel, start)?;
-                    Ok(Prepared::Reference(file, None))
+                    Ok(Prepared::Reference {
+                        file,
+                        samples: None,
+                        keep_source,
+                    })
                 })?;
             }
             Action::Query {
@@ -497,6 +526,19 @@ impl Documents {
                     .map(Prepared::Page)
                 })?;
             }
+            Action::SetLanguages { key, languages } => {
+                store.check_translation_key(key)?;
+                let epoch = store.translation.next_epoch()?;
+                let context = &mut store.loaded_mut()?.translation;
+                if languages.source.is_some() && context.reference.is_none() {
+                    return Err("Attach a reference before setting its language".into());
+                }
+                if context.languages != languages {
+                    context.languages = languages;
+                    context.dirty = true;
+                    store.translation.epoch = epoch;
+                }
+            }
             Action::SetOffset { key, offset_ms } => {
                 store.check_translation_key(key)?;
                 let offset = engine::Offset::new(offset_ms.get())?;
@@ -517,6 +559,7 @@ impl Documents {
                 let epoch = store.translation.next_epoch()?;
                 let context = &mut store.loaded_mut()?.translation;
                 if context.reference.take().is_some() {
+                    context.languages.source = None;
                     context.dirty = true;
                     store.translation.epoch = epoch;
                 }
@@ -558,7 +601,12 @@ impl Documents {
             {
                 return Err("Wait for a current complete reference load".into());
             }
-            let Some(Prepared::Reference(reference, None)) = &job.result else {
+            let Some(Prepared::Reference {
+                file: reference,
+                samples: None,
+                ..
+            }) = &job.result
+            else {
                 return Err("This operation has no reference to attach".into());
             };
             let (completion, done) = std::sync::mpsc::channel::<()>();
@@ -598,6 +646,13 @@ impl Documents {
         if job.cancel.load(Ordering::Acquire) {
             return Err("Reference operation cancelled".into());
         }
+        let keep_source = matches!(
+            job.result,
+            Some(Prepared::Reference {
+                keep_source: true,
+                ..
+            })
+        );
         let epoch = store.translation.next_epoch()?;
         if let Some(target) = target {
             store.check_discard(discard)?;
@@ -616,6 +671,7 @@ impl Documents {
                 resynced: false,
                 review: super::review::Context::default(),
                 translation: Context {
+                    languages: Default::default(),
                     reference: Some(reference),
                     copied_from: Some(origin),
                     dirty: true,
@@ -626,6 +682,9 @@ impl Documents {
             let loaded = store.loaded_mut()?;
             if let Some(path) = &loaded.path {
                 reference.origin.protect(path)?;
+            }
+            if !keep_source {
+                loaded.translation.languages.source = None;
             }
             loaded.translation.reference = Some(reference);
             loaded.translation.dirty = true;
@@ -798,6 +857,10 @@ pub(crate) fn ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Valu
         key,
         context: Some(Summary {
             epoch: key.epoch,
+            languages: engine::TranslationLanguages {
+                source: Some("en-US".parse().unwrap()),
+                target: Some("fr-CA".parse().unwrap()),
+            },
             dirty: true,
             reference: Some(reference),
         }),
@@ -823,6 +886,7 @@ pub(crate) fn ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Valu
         {"kind":"encodings","key":key}, {"kind":"recode","key":key,"id":7,"codec":"windows-1250"},
         {"kind":"query","key":key,"targetCueId":1,"offset":0,"limit":200,"selected":0},
         {"kind":"view","id":7}, {"kind":"cancel","id":7}, {"kind":"accept","id":7,"discard":false},
+        {"kind":"setLanguages","key":key,"languages":{"source":null,"target":"fr-CA"}},
         {"kind":"setOffset","key":key,"offsetMs":-1500}, {"kind":"detach","key":key}
     ]);
     for action in actions.as_array().unwrap() {

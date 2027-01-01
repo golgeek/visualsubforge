@@ -4,6 +4,7 @@ import {
   translationAction,
   type TranslationReply,
   type TranslationKey,
+  type TranslationLanguages,
   type Codec,
   type EncodingSample,
   type Cue,
@@ -382,6 +383,14 @@ export class TranslationSession {
       this.id = null;
       return accepted;
     });
+  }
+  setLanguages(languages: TranslationLanguages) {
+    return this.change((key, _serial, expected) =>
+      this.document.changeTranslation(
+        { kind: 'setLanguages', key, languages },
+        expected,
+      ),
+    );
   }
   setOffset(offsetMs: number) {
     return this.change((key, _serial, expected) =>

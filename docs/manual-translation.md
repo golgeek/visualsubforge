@@ -20,6 +20,32 @@ Choose **Options → Check reference encoding…** to check an attached referenc
 Changing the reading leaves your target, offset and original file intact.
 A saved project reuses the confirmed choice only for matching file bytes.
 
+### Set the subtitle languages
+
+Open **Options** in Translation Reference. Enter the original's language in
+**Source language** and the working subtitles' language in **Target language**.
+Choose **Apply languages** to see the saved direction in the panel, for example
+`zh-Hant-TW → fr-CA`. With a target alone, the fields appear directly in the
+panel and only the target language is available. Clear either field and apply
+to leave it unset. Save the project to keep your choices across sessions.
+
+Use two or three letters for the language. You can add a script, region and
+variants separated by hyphens, as in `sr-Latn`, `es-419` and `de-CH-1901`.
+VSF checks the syntax and normalizes casing. The limit is 63 ASCII characters.
+Extensions and private-use tags are unsupported. The interface language,
+spelling dictionary and editorial rules remain independent.
+
+Changing the offset or locating the same reference file keeps both languages.
+Confirming the same reading also keeps them. Replacing, detaching, changing the
+reading or explicitly reloading a changed reference clears its source language.
+Check the reading and set it again. The target keeps its language. If you
+attach, replace or detach a reference while editing the target language,
+your entry stays in the panel until you apply it or close the panel. A new
+target copy starts with both fields unset. Applying languages
+leaves pending subtitle edits, cue timing, Undo and Redo intact.
+
+### Find the original dialogue
+
 **Matching cues** shows the lines that overlap the selected target cue. The
 header shows the filename and signed offset. When a draft is pending, matches
 still use accepted timing. Check **Raw text** to see markup in the list.
@@ -100,9 +126,10 @@ dialogue label or silently treat an error as absence.
 
 The desktop owner now keeps accepted reference context with Rust's loaded target,
 separate from its existing Editor history. Context consists of the immutable
-reference, signed offset, copied-source provenance and a project-dirty flag.
-An epoch distinguishes reference changes from target revisions. Context-only
-changes neither manufacture subtitle edits nor discard target Undo/Redo. A copied
+reference, signed offset, optional languages, copied-source provenance and a
+project-dirty flag. The translation epoch tracks changes to languages and the
+reference independently of target revisions. Context-only changes preserve
+subtitle content and target Undo/Redo. A copied
 target starts unsaved and requires Save As; copied-source protection survives
 Undo, reference detachment and subsequent saves for that loaded target's lifetime.
 
@@ -138,14 +165,16 @@ commands; context replies replace only the accepted context while keeping drafts
 A target copy returns a new generation through the same document reconciliation.
 After an acceptance error, a status refresh reconciles potentially committed Rust
 state, preserving drafts when the target version is unchanged. This covers a lost
-reply without blindly retrying the mutation. No new Rust worker/dependency is added.
+reply without blindly retrying the mutation. Language validation uses ICU4X
+without starting a worker.
 
 Recovery v5 retains exact reference text, format, SHA-256, paths, offset and copy
 provenance. Restore validates all data without reading the original reference.
 The checkpoint key includes context epoch/dirty state, so an old prepared write
 cannot cross a reference-only change. Existing recovery still requires Save As.
-The record envelope is 300 MiB: three independently bounded 16 MiB subtitle texts
-can each expand sixfold as JSON, plus metadata. Oversized/corrupt preparation
+Recovery v11 keeps the language direction and preserves the distinction between
+a guessed and a confirmed legacy reading. The 528 MiB record limit includes
+space for JSON escaping and metadata. Oversized/corrupt preparation
 preserves the previous checkpoint. Older recovery versions remain readable.
 
 Target Save/Save As and the final conversion commit protect current and copied

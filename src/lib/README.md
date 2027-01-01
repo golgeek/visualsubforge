@@ -57,7 +57,7 @@ responsibilities across these folders.
 | `WorkspacePreferences` | Saved defaults, effective project timing, metric visibility and quality-context invalidation, updated through initialization, acceptance and restore methods. |
 | `WorkspaceScenes` | Scene visibility, cuts, controls, status and restored-generation projection. |
 | `UnsavedChanges` | Subtitle save and the unsaved-changes guard; each caller supplies its project-save continuation. |
-| `TranslationReference` | Protected reference attach/copy/offset/detach actions and lifetime guards. |
+| `TranslationReference` | Protected reference and language actions and lifetime guards. |
 | `WorkspaceStartup` / `WorkspaceMenus` | Initial state loading and native menu projection/subscription, respectively; each guards late replies after disposal. |
 | `NativeVideoLayout` | Coalesced native layout requests, resize observer, window listeners and polling timer; disposal removes all subscriptions and suppresses late replies. |
 | `DocumentSession` | Replacement-only projection of Rust's document, immutable selected-ID set/primary cue/range anchor, and text/time/style drafts. It permits one document command at a time and reconciles accepted replies and authoritative refreshes while retaining drafts. |
@@ -198,7 +198,9 @@ Context-only dirty changes prompt for project save before replacement/quit;
 discarding them on quit skips automatic project publication. Subtitle-only
 projects skip media loading, scenes and seeking, including in playback-free builds.
 
-TranslationPanel owns Options and the offset draft. It labels unapplied drafts
+TranslationPanel owns Options and separate offset and language drafts. Applying
+one preserves pending changes in the other. The displayed direction comes from
+the accepted translation context. It labels unapplied cue drafts
 and uses accepted target timing for matches. App gates reference changes and
 protects independent target-copy replacement.
 TranslationSession keeps view and raw text choices, paging, selection and scroll

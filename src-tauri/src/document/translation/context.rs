@@ -99,6 +99,7 @@ impl ReferenceFile {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Context {
+    pub(crate) languages: engine::TranslationLanguages,
     pub(crate) reference: Option<ReferenceFile>,
     // Sticky for this target's lifetime, including after detaching a reference.
     pub(crate) copied_from: Option<Origin>,
@@ -106,7 +107,10 @@ pub(crate) struct Context {
 }
 impl Context {
     pub(crate) fn is_empty(&self) -> bool {
-        self.reference.is_none() && self.copied_from.is_none() && !self.dirty
+        self.reference.is_none()
+            && self.copied_from.is_none()
+            && self.languages.is_empty()
+            && !self.dirty
     }
     pub(crate) fn protect(&self, output: &Path) -> Result<()> {
         for source in self.protected_paths() {
@@ -128,6 +132,7 @@ impl Context {
             return Ok(None);
         }
         Ok(Some(Stored {
+            languages: self.languages.clone(),
             copied_from: self.copied_from.clone(),
             dirty: self.dirty,
             reference: self
@@ -148,6 +153,13 @@ impl Context {
                         encoded: (file.reference.legacy_codec().is_some()
                             || std::str::from_utf8(file.reference.original_bytes()).is_err())
                         .then(|| file.reference.embedded("Original")),
+                        legacy_evidence: file
+                            .reference
+                            .legacy_codec()
+                            .filter(|_| {
+                                !self.languages.is_empty() || file.reference.decoding().guessed()
+                            })
+                            .map(|_| file.reference.decoding().evidence),
                         offset_ms: file.offset.get(),
                     })
                 })
@@ -159,6 +171,11 @@ impl Context {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Stored {
+    #[serde(
+        default,
+        skip_serializing_if = "engine::TranslationLanguages::is_empty"
+    )]
+    languages: engine::TranslationLanguages,
     copied_from: Option<Origin>,
     dirty: bool,
     reference: Option<StoredReference>,
@@ -172,9 +189,18 @@ struct StoredReference {
     text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     encoded: Option<vsf_application::review_package::Subtitle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    legacy_evidence: Option<encoding::Evidence>,
     offset_ms: i64,
 }
 impl Stored {
+    pub(crate) fn needs_v11(&self) -> bool {
+        !self.languages.is_empty()
+            || self
+                .reference
+                .as_ref()
+                .is_some_and(|r| r.legacy_evidence.is_some())
+    }
     pub(crate) fn restore(&self) -> Result<Context> {
         if let Some(origin) = &self.copied_from {
             origin.validate()?;
@@ -186,11 +212,16 @@ impl Stored {
                 stored.origin.validate()?;
                 let format = subtitle_formats::Format::from_extension(&stored.format)
                     .ok_or("Unknown recovery reference format")?;
+                let needs_evidence =
+                    self.needs_v11() && stored.encoded.as_ref().is_some_and(|e| e.codec.is_some());
+                if needs_evidence != stored.legacy_evidence.is_some() {
+                    return Err("Inconsistent recovery reference encoding evidence".into());
+                }
                 let reference = if let Some(encoded) = &stored.encoded {
                     if !stored.text.is_empty() {
                         return Err("Ambiguous recovery subtitle encoding".into());
                     }
-                    engine::Reference::from_embedded(encoded)?
+                    engine::Reference::recover_embedded(encoded, stored.legacy_evidence)?
                 } else {
                     engine::Reference::parse(
                         stored.text.as_bytes().to_vec(),
@@ -210,7 +241,11 @@ impl Stored {
                 })
             })
             .transpose()?;
+        if self.languages.source.is_some() && reference.is_none() {
+            return Err("Recovery source language requires a reference".into());
+        }
         Ok(Context {
+            languages: self.languages.clone(),
             reference,
             copied_from: self.copied_from.clone(),
             dirty: self.dirty,

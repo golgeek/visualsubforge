@@ -2072,7 +2072,8 @@
               disabled={!workspace.canAct}
               onload={(copy) => void reference.run(copy ? 'copy' : 'attach')}
               onencoding={() => void reference.run('encoding')}
-              onoffset={(offset) => void reference.run('offset', offset)}
+              onoffset={(offsetMs) => reference.run({ offsetMs })}
+              onlanguages={(languages) => reference.run({ languages })}
               ondetach={() => void reference.run('detach')}
               onclose={() => (view.translationOpen = false)}
             />

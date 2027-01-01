@@ -891,6 +891,11 @@ export type visualsubforge_document_translation_Action =
   | { kind: 'cancel'; id: number }
   | { kind: 'accept'; id: number; discard: boolean }
   | {
+      kind: 'setLanguages';
+      key: visualsubforge_document_translation_Key;
+      languages: vsf_application_translation_languages_TranslationLanguages;
+    }
+  | {
       kind: 'setOffset';
       key: visualsubforge_document_translation_Key;
       offsetMs: number;
@@ -3498,6 +3503,8 @@ export type vsf_application_language_advice_LanguageAdvice =
   | { kind: 'skippedWords'; value: number }
   | { kind: 'markup'; value: vsf_application_subtitle_markup_MarkupWarning };
 
+export type vsf_application_translation_languages_LanguageTag = string;
+
 export type visualsubforge_launch_LaunchFailure =
   | { kind: 'fileCount' }
   | { kind: 'invalidPath' }
@@ -4503,12 +4510,14 @@ export type visualsubforge_document_translation_project_ProjectContext =
 
 export type visualsubforge_document_translation_project_ProjectContext_Deserialize =
   {
+    languages?: vsf_application_translation_languages_TranslationLanguages;
     reference: visualsubforge_document_translation_project_ProjectReference_Deserialize | null;
     copiedFrom: visualsubforge_document_translation_project_ProjectOrigin | null;
   };
 
 export type visualsubforge_document_translation_project_ProjectContext_Serialize =
   {
+    languages?: vsf_application_translation_languages_TranslationLanguages;
     reference: visualsubforge_document_translation_project_ProjectReference_Serialize | null;
     copiedFrom: visualsubforge_document_translation_project_ProjectOrigin | null;
   };
@@ -4543,6 +4552,7 @@ export type visualsubforge_document_translation_project_ProjectReference_Deseria
     format: string;
     sha256: string;
     codec?: vsf_application_encoding_Codec | null;
+    guessedCodec?: vsf_application_encoding_Codec | null;
     offsetMs: number;
   };
 
@@ -4552,6 +4562,7 @@ export type visualsubforge_document_translation_project_ProjectReference_Seriali
     format: string;
     sha256: string;
     codec?: vsf_application_encoding_Codec | null;
+    guessedCodec?: vsf_application_encoding_Codec | null;
     offsetMs: number;
   };
 
@@ -6127,6 +6138,7 @@ export type visualsubforge_project_SubtitleReference = {
 };
 
 export type visualsubforge_document_translation_Summary = {
+  languages: vsf_application_translation_languages_TranslationLanguages;
   epoch: number;
   dirty: boolean;
   reference: visualsubforge_document_translation_ReferenceInfo | null;
@@ -6355,6 +6367,11 @@ export type media_analysis_subtitle_tracks_Track = {
 
 export type media_analysis_subtitle_tracks_TrackRestriction =
   'picture' | 'teletext' | 'unsupportedCodec';
+
+export type vsf_application_translation_languages_TranslationLanguages = {
+  source: vsf_application_translation_languages_LanguageTag | null;
+  target: vsf_application_translation_languages_LanguageTag | null;
+};
 
 export type vsf_application_quality_metrics_Unavailable =
   'empty_text' | 'invalid_duration' | 'reading_allowance';

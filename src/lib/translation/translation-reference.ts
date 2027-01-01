@@ -1,5 +1,5 @@
 import { interfaceText } from '../i18n/interface.svelte';
-import { chooseFile } from '../client';
+import { chooseFile, type TranslationLanguages } from '../client';
 import type { Workspace } from '../workspace/workspace.svelte';
 import type { DocumentSession } from '../document/document-session.svelte';
 import type { TranslationSession } from './translation-session.svelte';
@@ -16,15 +16,25 @@ export class TranslationReference {
     private saveProject: () => Promise<boolean>,
   ) {}
   run = async (
-    operation: 'attach' | 'copy' | 'offset' | 'detach' | 'encoding',
-    offsetMs = 0,
+    operation:
+      | 'attach'
+      | 'copy'
+      | 'detach'
+      | 'encoding'
+      | { offsetMs: number }
+      | { languages: TranslationLanguages },
   ) => {
-    if (!this.workspace.canAct) return;
+    if (!this.workspace.canAct) return false;
+    let accepted = false;
     await this.workspace.task(async () => {
       if (this.subtitles.committing) {
-        const epoch = this.subtitles.snapshot.translation?.epoch;
+        const before = this.subtitles.snapshot;
         if (!(await this.subtitles.waitForCommit())) return;
-        if (epoch !== this.subtitles.snapshot.translation?.epoch)
+        const after = this.subtitles.snapshot;
+        if (
+          before.generation !== after.generation ||
+          before.translation?.epoch !== after.translation?.epoch
+        )
           throw new Error(interfaceText().t('translation:changed'));
       }
       if (!this.alive) return;
@@ -41,7 +51,8 @@ export class TranslationReference {
         )
           return;
         if (!this.alive) return;
-        if (await this.translation.load(path, operation === 'copy')) {
+        accepted = await this.translation.load(path, operation === 'copy');
+        if (accepted) {
           this.workspace.notice =
             operation === 'copy'
               ? interfaceText().t('translation:copied')
@@ -49,12 +60,15 @@ export class TranslationReference {
           this.preferences.invalidateQuality();
         }
       } else if (operation === 'encoding') {
-        if (await this.translation.load(null, false))
-          this.preferences.invalidateQuality();
-      } else if (operation === 'offset')
-        await this.translation.setOffset(offsetMs);
-      else await this.translation.detach();
+        accepted = await this.translation.load(null, false);
+        if (accepted) this.preferences.invalidateQuality();
+      } else if (operation === 'detach')
+        accepted = await this.translation.detach();
+      else if ('languages' in operation)
+        accepted = await this.translation.setLanguages(operation.languages);
+      else accepted = await this.translation.setOffset(operation.offsetMs);
     });
+    return accepted;
   };
   dispose() {
     this.alive = false;

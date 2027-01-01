@@ -1497,6 +1497,10 @@ export const translationProject = {
       path: 'reference.srt',
       selected: 'reference.srt',
     },
+    languages: {
+      source: 'en-US',
+      target: 'fr-CA',
+    },
     reference: {
       format: 'srt',
       offsetMs: -1500,
@@ -1505,7 +1509,7 @@ export const translationProject = {
         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     },
   },
-  version: 2,
+  version: 10,
 } satisfies OpenedProject;
 export const changedReferenceProject = {
   mediaIdentity: null,
@@ -1542,6 +1546,10 @@ export const changedReferenceProject = {
       path: 'reference.srt',
       selected: 'reference.srt',
     },
+    languages: {
+      source: 'en-US',
+      target: 'fr-CA',
+    },
     reference: {
       format: 'srt',
       offsetMs: -1500,
@@ -1550,12 +1558,16 @@ export const changedReferenceProject = {
         'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     },
   },
-  version: 2,
+  version: 10,
 } satisfies OpenedProject;
 export const translationReply = {
   context: {
     dirty: true,
     epoch: 3,
+    languages: {
+      source: 'en-US',
+      target: 'fr-CA',
+    },
     reference: {
       cues: 1,
       decoding: {
@@ -1675,6 +1687,18 @@ export const translationActions = [
     discard: false,
     id: 7,
     kind: 'accept',
+  },
+  {
+    key: {
+      epoch: 3,
+      generation: 1,
+      revision: 2,
+    },
+    kind: 'setLanguages',
+    languages: {
+      source: null,
+      target: 'fr-CA',
+    },
   },
   {
     key: {

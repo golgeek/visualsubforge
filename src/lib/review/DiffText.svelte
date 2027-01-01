@@ -4,18 +4,20 @@
   let {
     words,
     side,
+    language = '',
     singleLine = false,
     highlight = true,
   }: {
     words: ReviewChange['words'];
     side: Side | 'inline';
+    language?: string;
     highlight?: boolean;
     singleLine?: boolean;
   } = $props();
   const parts = $derived(diffParts(words, side, singleLine));
 </script>
 
-<span class={['diff', { single: singleLine }]} lang="">
+<span class={['diff', { single: singleLine }]} lang={language}>
   {#each parts as part, i (i)}{#if !highlight}{#if side === 'inline' && part.kind !== 'equal'}{part.kind ===
         'removed'
           ? '[−'

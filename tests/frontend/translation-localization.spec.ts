@@ -23,6 +23,7 @@ for (const language of layoutLocales) {
       const status = panel.locator('.summary [role=status]');
       const rows = panel.getByRole('group', { name: t('list') });
       const first = rows.locator('button').first();
+      const firstText = first.locator('span[lang]');
       const second = rows.locator('button').nth(1);
       const selected = panel.getByRole('region', { name: t('selected') });
       const options = button(t('options'));
@@ -58,7 +59,7 @@ for (const language of layoutLocales) {
         await capture('start' + key, attach);
         await attach.click();
         await expect(status).toHaveText(t('matchingCount', { count: 2 }));
-        await expect(first.locator('span')).toHaveText('Été 世界');
+        await expect(firstText).toHaveText('Été 世界');
         await expect(
           panel.getByText(t('offset', { value: '-1500' })),
         ).toBeVisible();
@@ -67,8 +68,8 @@ for (const language of layoutLocales) {
           /original\.srt$/,
         );
         if (width === 1100 && !enlarged)
-          await expect(first.locator('span')).toBeInViewport({ ratio: 1 });
-        await capture('matches' + key, first.locator('span'));
+          await expect(firstText).toBeInViewport({ ratio: 1 });
+        await capture('matches' + key, firstText);
         await second.scrollIntoViewIfNeeded();
         await second.focus();
         const fixed =
@@ -97,11 +98,9 @@ for (const language of layoutLocales) {
         await expect(selected.locator('pre').first()).toHaveText('Été 世界');
         await capture('reading' + key, selected.locator('pre').first());
         await raw.check();
-        await expect(first.locator('span')).toContainText(
-          '<i>Été 世界</i><img',
-        );
+        await expect(firstText).toContainText('<i>Été 世界</i><img');
         await expect(panel.locator('img')).toHaveCount(0);
-        await capture('raw' + key, first.locator('span'));
+        await capture('raw' + key, firstText);
         await raw.uncheck();
         const headerControls = () =>
           panel.locator('header button').evaluateAll((buttons) =>
@@ -128,12 +127,14 @@ for (const language of layoutLocales) {
           await page
             .getByLabel(ui.t('editor:cueStart'), { exact: true })
             .evaluate((el) => {
-              (el as HTMLInputElement).value = '00:00:01,111';
+              // Keep the draft pending even if capturing takes longer than auto-commit.
+              (el as HTMLInputElement).value = '00:00:';
               el.dispatchEvent(new Event('input', { bubbles: true }));
             });
           await expect(status).toHaveText(t('draft'));
         });
         await capture('draft' + key, status);
+        await expect(status).toHaveText(t('draft'));
         await panel
           .getByRole('combobox', { name: t('view') })
           .selectOption({ label: t('browse') });
@@ -189,6 +190,7 @@ for (const language of layoutLocales) {
           'title',
           'EIO • référence 世界.srt',
         );
+        await expect(button(t('apply'))).toBeFocused();
         await capture('update' + key, failure);
         await expect(offset).toHaveValue('+20');
         await expect(

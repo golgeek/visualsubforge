@@ -62,6 +62,7 @@ let testMediaRelink = referenceTrial?.startsWith('skip') ?? false;
 const mediaRequests: ProjectMediaChoice[] = [];
 const referenceRequests: (ProjectReferenceOverride | null)[] = [];
 const referenceSummary = {
+  languages: { source: null, target: null },
   epoch: 1,
   dirty: false,
   reference: {
@@ -122,7 +123,7 @@ const referenceRows = Array.from({ length: 201 }, (_, index) => ({
         : null,
   timed: false,
   layout: index === 0,
-  truncated: false,
+  truncated: index === 0 && query.has('showExcerpt'),
 }));
 const calls: string[] = [];
 const saves: Record<string, unknown>[] = [];
@@ -478,6 +479,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           savedSubtitle = project.subtitlePath;
           if (attachReference)
             doc.translation = structuredClone(referenceSummary);
+          if (query.has('legacyReference') && query.has('restoreEstimated'))
+            doc.translation = {
+              ...referenceSummary,
+              reference: {
+                ...referenceSummary.reference,
+                decoding: { codec: 'windows-1252', evidence: 'likely' },
+              },
+            };
           currentAttachment = { path: '/work.vsfproject', token: 41 };
           return currentAttachment;
         case 'project_subtitle_reference':
@@ -698,6 +707,12 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               epoch: key().epoch + 1,
               dirty: true,
               reference: translationJob.reference,
+              languages: {
+                source: null,
+                target: translationJob.copy
+                  ? null
+                  : (doc.translation?.languages.target ?? null),
+              },
             };
             if (translationJob.copy) {
               replacement = true;
@@ -722,6 +737,24 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               };
             }
             translationJob.phase = 'accepted';
+          } else if (action.kind === 'setLanguages') {
+            if (document.body.dataset.rejectLanguages)
+              throw new Error('Rejected language update');
+            if (action.languages.source && !doc.translation?.reference)
+              throw new Error('Attach a reference first');
+            const before = doc.translation?.languages;
+            if (
+              action.languages.source?.toLowerCase() !==
+                before?.source?.toLowerCase() ||
+              action.languages.target?.toLowerCase() !==
+                before?.target?.toLowerCase()
+            )
+              doc.translation = {
+                reference: doc.translation?.reference ?? null,
+                epoch: key().epoch + 1,
+                dirty: true,
+                languages: action.languages,
+              };
           } else if (action.kind === 'setOffset' && doc.translation?.reference)
             doc.translation = {
               ...doc.translation,
@@ -734,6 +767,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             };
           else if (action.kind === 'detach')
             doc.translation = {
+              languages: {
+                source: null,
+                target: doc.translation?.languages.target ?? null,
+              },
               epoch: key().epoch + 1,
               dirty: true,
               reference: null,
@@ -1056,13 +1093,22 @@ async function run() {
       project.scenes = null;
       project.positionSeconds = 0;
     }
-    if (referenceTrial === 'changedReference')
+    if (referenceTrial === 'changedReference') {
+      project.version = query.has('tagged') ? 10 : 2;
+      project.translation = {
+        reference: referenceSummary.reference,
+        copiedFrom: null,
+        ...(query.has('tagged') && {
+          languages: { source: 'es', target: 'fr-CA' },
+        }),
+      };
       referenceIssue = {
         path: '/Révisions/東京/' + 'tournage-'.repeat(12) + 'final.srt',
         reason: 'referenceChanged',
         message: 'Reference content changed',
         canReload: true,
       };
+    }
     await until(workspaceReady);
     // The file issue trial cancels before attachment, so it cannot wait for
     // restoreProject's successful attachment signal.

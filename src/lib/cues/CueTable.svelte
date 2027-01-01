@@ -844,7 +844,9 @@
                     </span>
                   {:else}<span
                       class={{ 'cue-text': column.id === 'text' }}
-                      lang={column.id === 'text' && item.text ? '' : undefined}
+                      lang={column.id === 'text' && item.text
+                        ? (doc.translation?.languages.target ?? '')
+                        : undefined}
                       data-cell={column.id}
                     >
                       {#if column.id === 'text' && !columns.some((c) => c.id === 'original')}{@render removalMarker(
@@ -852,6 +854,7 @@
                         )}{/if}{#if column.id === 'text' && change && review.attached}<DiffText
                           words={cueWords(change, 'revised', part)}
                           side="revised"
+                          language={doc.translation?.languages.target ?? ''}
                           singleLine
                         />{:else if column.id === 'text' && findMatch?.cueId === item.id}{item.text
                           .slice(0, findMatch.start)

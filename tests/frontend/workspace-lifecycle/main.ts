@@ -991,6 +991,7 @@ async function translationCases() {
       current = {
         ...current,
         translation: {
+          languages: { source: null, target: null },
           epoch,
           dirty: true,
           reference: action.kind === 'detach' ? null : reference,
@@ -1099,6 +1100,7 @@ async function referenceQueryCases() {
   const current = {
     ...snapshot(),
     translation: {
+      languages: { source: null, target: null },
       epoch: 1,
       dirty: false,
       reference: {

@@ -65,7 +65,7 @@
   "discardSubtitleWarning": "Discard will lose unsaved subtitle or cue-draft changes.",
   "discardMarkersWarning": "Discard will lose your added and removed scene changes.",
   "discardRulesWarning": "Discard will lose the edited project rules.",
-  "discardTranslationWarning": "Discard will lose unsaved changes to the translation reference and offset.",
+  "discardTranslationWarning": "Discard will lose unsaved changes to the translation reference, offset and subtitle languages.",
   "removeReview": "Continuing removes the current review original and comparison options.",
   "removeDiscussion": "Continuing removes the current review original and comparison options, including its discussion and export history.",
   "sceneSaveUnavailable": "Playback failed. Scene changes cannot be saved while the media is unavailable.",
@@ -115,5 +115,6 @@
   "confirmEncoding": "Select the encoding marked “?” below the cue. Confirm it or save a UTF-8 copy, then retry.",
   "unrepresentable": "Some characters cannot be saved in this encoding. Select the encoding below the cue and save as UTF-8.",
   "openTimestamp": "Invalid SRT timestamp in the cue starting on line {{line}}. Use HH:MM:SS,mmm.",
-  "saveTooLarge": "The subtitles exceed 16 MiB. Shorten the document before saving."
+  "saveTooLarge": "The subtitles exceed 16 MiB. Shorten the document before saving.",
+  "translation": "translation"
 }

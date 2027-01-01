@@ -2,7 +2,9 @@
   import { fromAction } from 'svelte/attachments';
   import { interfaceText } from '../i18n/interface.svelte';
   import ReferenceEncoding from './ReferenceEncoding.svelte';
-  import { onMount } from 'svelte';
+  import LanguageFields from './LanguageFields.svelte';
+  import { onMount, tick } from 'svelte';
+  import type { TranslationLanguages } from '../client';
   import type { DocumentSession } from '../document/document-session.svelte';
   import type { TranslationSession } from './translation-session.svelte';
   import { formatTime } from '../timeline/timeline';
@@ -13,6 +15,7 @@
     onload,
     onencoding,
     onoffset,
+    onlanguages,
     ondetach,
     onclose,
   }: {
@@ -21,7 +24,8 @@
     disabled: boolean;
     onload: (copy: boolean) => void;
     onencoding: () => void;
-    onoffset: (offset: number) => void;
+    onoffset: (offset: number) => Promise<boolean>;
+    onlanguages: (languages: TranslationLanguages) => Promise<boolean>;
     ondetach: () => void;
     onclose: () => void;
   } = $props();
@@ -43,7 +47,17 @@
   }
   const doc = $derived(subtitles.snapshot);
   const reference = $derived(doc.translation?.reference);
+  const languages = $derived(doc.translation?.languages);
+  let languageDraft = $state<TranslationLanguages | null>(null);
   let options = $state(false);
+  let optionsButton = $state<HTMLButtonElement>();
+  let offsetSubmit = $state<HTMLButtonElement>();
+  const estimated = $derived(
+    reference && ['ambiguous', 'likely'].includes(reference.decoding.evidence),
+  );
+  // Both forms advance the same translation epoch. Only reset the submitted
+  // fields during our serialized action. A new target resets the whole panel.
+  let applying: 'offset' | 'languages' | null = null;
   let slowQuery = $state(false);
   $effect(() => {
     // A quick selection should not flash a progress message over the count.
@@ -56,14 +70,31 @@
   });
   let offsetText = $state('0'),
     offsetError = $state('');
-  const context = $derived(`${doc.generation}/${doc.translation?.epoch ?? 0}`);
-  let previousContext = '';
+  let previousEpoch = -1;
+  let previousGeneration = -1;
   $effect(() => {
-    if (context !== previousContext) {
-      previousContext = context;
-      offsetText = String(reference?.offsetMs ?? 0);
-      offsetError = '';
-      options = false;
+    const epoch = doc.translation?.epoch ?? 0;
+    const replaced = previousGeneration !== doc.generation;
+    if (replaced || epoch !== previousEpoch) {
+      previousGeneration = doc.generation;
+      previousEpoch = epoch;
+      if (replaced || applying === 'languages') languageDraft = null;
+      else if (applying !== 'offset' && languageDraft) {
+        // The reference changed within the same target. Keep the target edit
+        // verbatim (even an empty input), never the previous source draft.
+        languageDraft =
+          languageDraft.target !== (languages?.target ?? null)
+            ? {
+                source: languages?.source ?? null,
+                target: languageDraft.target,
+              }
+            : null;
+      }
+      if (replaced || applying !== 'languages') {
+        offsetText = String(reference?.offsetMs ?? 0);
+        offsetError = '';
+        options = applying === 'offset' && !!languageDraft;
+      }
     }
     session.show(doc, subtitles.cue, !disabled);
   });
@@ -80,18 +111,53 @@
     if (session.encoding) session.cancel();
     session.request(subtitles.snapshot, null, 0, null, false);
   });
-  function applyOffset() {
+  async function applyLanguages(value: TranslationLanguages) {
+    applying = 'languages';
+    try {
+      // A case-only change can succeed without advancing the epoch.
+      if (await onlanguages(value)) languageDraft = null;
+    } finally {
+      applying = null;
+    }
+  }
+  async function applyOffset() {
     const value = Number(offsetText);
     if (!/^[+-]?\d+$/.test(offsetText.trim()) || !Number.isSafeInteger(value)) {
       offsetError = t('wholeNumber');
       return;
     }
     offsetError = '';
-    if (value === reference?.offsetMs) options = false;
-    else onoffset(value);
+    const before = document.activeElement;
+    const target = doc.generation;
+    if (value === reference?.offsetMs) options = !!languageDraft;
+    else {
+      applying = 'offset';
+      try {
+        await onoffset(value);
+      } finally {
+        applying = null;
+      }
+    }
+    await tick();
+    if (
+      target === doc.generation &&
+      (document.activeElement === document.body ||
+        document.activeElement === before)
+    )
+      (options ? offsetSubmit : optionsButton)?.focus();
   }
   const time = (ms: number) => (ms < 0 ? '−' : '') + formatTime(Math.abs(ms));
 </script>
+
+{#snippet languageFields()}
+  <LanguageFields
+    {disabled}
+    {languages}
+    hasReference={!!reference}
+    bind:draft={languageDraft}
+    onapply={applyLanguages}
+  />
+{/snippet}
 
 {#snippet files()}
   <div class="actions">
@@ -117,21 +183,23 @@
           value: (reference.offsetMs > 0 ? '+' : '') + reference.offsetMs,
         })}
       </span>
-      {#if ['ambiguous', 'likely'].includes(reference.decoding.evidence)}
-        <button class="warning" {disabled} onclick={onencoding}>
-          {t('guessed', {
-            codec: reference.decoding.codec.toUpperCase(),
-          })}
-        </button>
-      {/if}
-      {#if doc.translation?.dirty}<span
-          class="warning"
-          title={t('unsavedHelp')}
-        >
-          {t('unsaved')}
-        </span>{/if}
+    {/if}
+    {#if estimated || doc.translation?.dirty}
+      <div class="warnings">
+        {#if estimated && reference}
+          <button class="warning" {disabled} onclick={onencoding}>
+            {t('guessed', { codec: reference.decoding.codec.toUpperCase() })}
+          </button>
+        {/if}
+        {#if doc.translation?.dirty}
+          <span class="warning" title={t('unsavedHelp')}>{t('unsaved')}</span>
+        {/if}
+      </div>
+    {/if}
+    {#if reference}
       <button
         {disabled}
+        bind:this={optionsButton}
         aria-expanded={options}
         onclick={() => (options = !options)}
       >
@@ -150,13 +218,32 @@
     </button>
   </header>
 
+  {#if doc.loaded}
+    <div
+      class={[
+        'direction',
+        { 'sr-only': !languages?.source && !languages?.target },
+      ]}
+      role="status"
+      aria-atomic="true"
+    >
+      <span class="sr-only">{t('sourceLanguage')}</span>
+      {languages?.source ?? t('unset')} →
+      <span class="sr-only">{t('targetLanguage')}</span>
+      {languages?.target ?? t('unset')}
+    </div>
+  {/if}
   {#if session.encoding}
-    <ReferenceEncoding choice={session.encoding} />
+    <ReferenceEncoding
+      choice={session.encoding}
+      hasSourceLanguage={!!languages?.source}
+    />
   {:else if !reference}
     {@render files()}
     <p>
       {t('intro')}
     </p>
+    {#if doc.loaded}{@render languageFields()}{/if}
   {:else if options}
     {const reading = $derived(reference.decoding)}
     <div class="settings">
@@ -167,7 +254,7 @@
       <form
         onsubmit={(event) => {
           event.preventDefault();
-          applyOffset();
+          void applyOffset();
         }}
       >
         <label>
@@ -179,12 +266,13 @@
             {disabled}
           />
         </label>
-        <button {disabled}>{t('apply')}</button>
+        <button {disabled} bind:this={offsetSubmit}>{t('apply')}</button>
       </form>
       {#if offsetError}<p role="alert">{offsetError}</p>{/if}
       <p class="hint">
         {t('offsetHelp')}
       </p>
+      {@render languageFields()}
       {@render files()}
       <p class="hint">{t('saveHelp')}</p>
       <p>
@@ -263,8 +351,10 @@
               <strong>
                 #{row.index + 1} · {time(row.startMs)} → {time(row.endMs)}
               </strong>
-              <span lang="">
-                {row.truncated ? t('excerpt', { text }) : text}
+              <span>
+                <span lang={languages?.source ?? ''}>
+                  {text}
+                </span>{#if row.truncated}{t('excerpt')}{/if}
               </span>
             </button>
             {#if selected && session.page.selected?.index === row.index}
@@ -287,9 +377,10 @@
                 <pre
                   lang={detail.reading == null
                     ? undefined
-                    : ''}>{detail.reading ?? t('unavailable')}</pre>
+                    : (languages?.source ?? '')}>{detail.reading ??
+                    t('unavailable')}</pre>
                 <h4>{t('raw')}</h4>
-                <pre lang="">{detail.raw}</pre>
+                <pre lang={languages?.source ?? ''}>{detail.raw}</pre>
                 {#if detail.truncated}<p>
                     {t('truncated')}
                   </p>{/if}
@@ -400,8 +491,18 @@
     white-space: nowrap;
     color: var(--text-muted);
   }
+  .direction {
+    font-weight: 600;
+  }
   .offset {
     font-variant-numeric: tabular-nums;
+  }
+  .warnings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+    min-width: 0;
   }
   .warning {
     color: var(--warn);
@@ -434,7 +535,7 @@
       display: flex;
       align-items: center;
     }
-    header .warning {
+    header .warnings {
       grid-area: warning;
     }
     header button[aria-expanded] {
@@ -449,8 +550,8 @@
       grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
       grid-template-areas: 'name close' 'file warning' 'offset options';
     }
-    header .warning {
-      text-align: right;
+    header .warnings {
+      justify-content: flex-end;
     }
   }
   .sr-only {

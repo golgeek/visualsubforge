@@ -6,6 +6,11 @@ use crate::project::{absolute, portable};
 #[derive(Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectContext {
+    #[serde(
+        default,
+        skip_serializing_if = "engine::TranslationLanguages::is_empty"
+    )]
+    languages: engine::TranslationLanguages,
     reference: Option<ProjectReference>,
     copied_from: Option<ProjectOrigin>,
 }
@@ -17,6 +22,9 @@ struct ProjectReference {
     sha256: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     codec: Option<vsf_application::encoding::Codec>,
+    // Detect drift without promoting a detector guess to a user choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    guessed_codec: Option<Codec>,
     offset_ms: SafeI64,
 }
 #[derive(Clone, Serialize, Deserialize, specta::Type)]
@@ -72,10 +80,11 @@ impl ProjectOrigin {
 }
 impl Context {
     pub(crate) fn project_description(&self, base: &Path) -> Result<Option<ProjectContext>> {
-        if self.reference.is_none() && self.copied_from.is_none() {
+        if self.reference.is_none() && self.copied_from.is_none() && self.languages.is_empty() {
             return Ok(None);
         }
         Ok(Some(ProjectContext {
+            languages: self.languages.clone(),
             reference: self
                 .reference
                 .as_ref()
@@ -88,6 +97,9 @@ impl Context {
                             .reference
                             .legacy_codec()
                             .filter(|_| !file.reference.decoding().guessed()),
+                        guessed_codec: file.reference.legacy_codec().filter(|_| {
+                            self.languages.source.is_some() && file.reference.decoding().guessed()
+                        }),
                         offset_ms: file.offset.get().try_into()?,
                     })
                 })
@@ -106,6 +118,9 @@ impl Context {
     }
 }
 impl ProjectContext {
+    pub(crate) fn has_languages(&self) -> bool {
+        !self.languages.is_empty()
+    }
     pub(crate) fn identifies(&self, path: &str, sha256: &str) -> bool {
         self.reference
             .as_ref()
@@ -113,6 +128,13 @@ impl ProjectContext {
     }
     pub(crate) fn validate(&self) -> Result<()> {
         if let Some(reference) = &self.reference {
+            if let Some(codec) = reference.guessed_codec
+                && (reference.codec.is_some()
+                    || self.languages.source.is_none()
+                    || !encoding::LEGACY.contains(&codec))
+            {
+                return Err("Invalid translation language encoding evidence".into());
+            }
             validate_path(&reference.path)?;
             subtitle_formats::Format::from_extension(&reference.format)
                 .ok_or("Unknown project reference format")?;
@@ -127,6 +149,8 @@ impl ProjectContext {
                 );
             }
             engine::Offset::new(reference.offset_ms.get())?;
+        } else if self.languages.source.is_some() {
+            return Err("Project source language requires a reference".into());
         }
         if let Some(origin) = &self.copied_from {
             validate_path(&origin.path)?;
@@ -183,17 +207,15 @@ impl ProjectContext {
             .map(|o| o.restore(base))
             .transpose()
             .map_err(|e| issue(e, FileIssueReason::ReferenceUnavailable))?;
+        let mut languages = self.languages.clone();
         let mut dirty = false;
         let reference = match (&self.reference, path.as_ref()) {
             (Some(expected), Some(path)) => {
                 let mut file =
                     loader(path).map_err(|e| issue(e, FileIssueReason::ReferenceUnavailable))?;
-                let changed = file.reference.fingerprint() != expected.sha256
-                    || file.reference.format().extension() != expected.format;
-                if changed && !overrides.reload {
-                    return Err(issue("The reference content changed. Explicitly reload it or choose the expected reference file.".into(), FileIssueReason::ReferenceChanged));
-                }
-                if !changed
+                let same_file = file.reference.fingerprint() == expected.sha256
+                    && file.reference.format().extension() == expected.format;
+                if same_file
                     && expected.codec.is_some()
                     && (expected.codec != file.reference.legacy_codec()
                         || file.reference.decoding().guessed())
@@ -208,12 +230,28 @@ impl ProjectContext {
                 }
                 file.offset = engine::Offset::new(expected.offset_ms.get())
                     .map_err(|e| issue(e, FileIssueReason::ReferenceUnavailable))?;
-                dirty = changed || overrides.path.is_some();
+                // A different reading can change the original dialogue even
+                // with identical bytes. Ask before dropping its language.
+                let reading_changed = languages.source.is_some()
+                    && file.reference.legacy_codec() != expected.codec.or(expected.guessed_codec);
+                if !same_file || reading_changed {
+                    if !overrides.reload {
+                        return Err(issue(
+                            "Reference contents or decoding changed. Reload explicitly or choose the expected reference.".into(),
+                            FileIssueReason::ReferenceChanged,
+                        ));
+                    }
+                    languages.source = None;
+                    dirty = true;
+                } else {
+                    dirty = overrides.path.is_some();
+                }
                 Some(file)
             }
             _ => None,
         };
         Ok(Context {
+            languages,
             reference,
             copied_from,
             dirty,

@@ -3,11 +3,17 @@
   import { interfaceText } from '../i18n/interface.svelte';
   import type { TranslationSession } from './translation-session.svelte';
 
-  let { choice }: { choice: NonNullable<TranslationSession['encoding']> } =
-    $props();
+  let {
+    choice,
+    hasSourceLanguage,
+  }: {
+    choice: NonNullable<TranslationSession['encoding']>;
+    hasSourceLanguage: boolean;
+  } = $props();
   const t = $derived(interfaceText().getFixedT(null, 'translation'));
   let selected = $state(untrack(() => choice.current));
   let picker: HTMLSelectElement;
+  const warningId = $props.id();
   const lines = $derived(
     choice.samples.find((s) => s.codec === selected)?.lines,
   );
@@ -29,7 +35,11 @@
     })}
   </strong>
   <div>{t('encodingHint')}</div>
+  {#if hasSourceLanguage}
+    <div id={warningId}>{t('sourceReset')}</div>
+  {/if}
   <select
+    aria-describedby={hasSourceLanguage ? warningId : undefined}
     bind:this={picker}
     aria-label={t('encodingReview')}
     bind:value={selected}
