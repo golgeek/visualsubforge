@@ -1,4 +1,4 @@
-//! Coordinates project and subtitle writers across atomic file replacement.
+//! Coordinates project, subtitle and translation memory writers across atomic file replacement.
 //! Callers resolve the destination's canonical parent/existing symlink first and
 //! hold the returned lease through comparison, replacement and state publication.
 //! Advisory locking excludes cooperating VSF instances, not external editors.
@@ -47,6 +47,20 @@ impl From<String> for AcquireError {
 }
 
 pub fn acquire_detailed(path: &Path, wait: Duration) -> Result<SaveLease, AcquireError> {
+    acquire_checked(path, wait, |_| Ok(()))
+}
+
+/// Check each actual sidecar name before opening or creating it, including
+/// the compatibility name used for long destinations.
+pub(crate) fn acquire_checked(
+    path: &Path,
+    wait: Duration,
+    check: impl Fn(&Path) -> std::io::Result<()>,
+) -> Result<SaveLease, AcquireError> {
+    let open_checked = |lock_path: &Path| {
+        check(lock_path)?;
+        open(lock_path)
+    };
     match fs::metadata(path) {
         Ok(metadata) if !metadata.is_file() => {
             return Err(AcquireError::Other(
@@ -73,7 +87,7 @@ pub fn acquire_detailed(path: &Path, wait: Duration) -> Result<SaveLease, Acquir
     let mut legacy_name = std::ffi::OsString::from(".");
     legacy_name.push(name);
     legacy_name.push(".vsf-lock");
-    let open_legacy = || open(&path.with_file_name(&legacy_name));
+    let open_legacy = || open_checked(&path.with_file_name(&legacy_name));
     let lock_error = |e| format!("Cannot lock file for saving: {e}");
     if folded.chars().count() <= (255 - 10) / 4 {
         let file = open_legacy().map_err(lock_error)?;
@@ -85,8 +99,8 @@ pub fn acquire_detailed(path: &Path, wait: Duration) -> Result<SaveLease, Acquir
 
     let started = Instant::now();
     let digest = Sha256::digest(folded.as_bytes());
-    let file =
-        open(&path.with_file_name(format!(".vsf-long-{digest:x}.lock"))).map_err(lock_error)?;
+    let file = open_checked(&path.with_file_name(format!(".vsf-long-{digest:x}.lock")))
+        .map_err(lock_error)?;
     let primary = lock(file, path, wait)?;
     // Older instances use the decorated basename. Coordinate with them when
     // their lock can exist. Both lockfiles stay in place across replacements.

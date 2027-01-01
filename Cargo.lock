@@ -4760,6 +4760,7 @@ dependencies = [
  "caseless",
  "chardetng",
  "encoding_rs",
+ "getrandom 0.4.3",
  "icu_locale_core",
  "media-analysis",
  "regex",
@@ -4777,6 +4778,7 @@ dependencies = [
  "unicode-normalization",
  "unicode-segmentation",
  "web_atoms 0.2.6",
+ "winapi-util",
 ]
 
 [[package]]

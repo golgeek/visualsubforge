@@ -15,6 +15,18 @@ impl Prepared {
         self.temp.as_file()
     }
 
+    pub(crate) fn temporary_path(&self) -> &Path {
+        self.temp.path()
+    }
+
+    /// Obtain a separate handle for validating a completed private stream.
+    pub(crate) fn reopen(&self) -> Result<fs::File> {
+        self.temp
+            .as_file()
+            .try_clone()
+            .map_err(|_| "Cannot reopen staged file".into())
+    }
+
     /// Publish complete bytes only if the destination is still absent. The
     /// no-clobber operation, not a prior existence check, arbitrates writers.
     /// Some filesystems can leave the temporary hard link after a crash; neither
@@ -64,6 +76,39 @@ pub fn prepare(path: &Path, bytes: &[u8]) -> Result<Prepared> {
 /// Application bookkeeping can contain document text and local paths.
 pub fn prepare_private(path: &Path, bytes: &[u8]) -> Result<Prepared> {
     prepare_bytes(path, bytes, NewFile::Private)
+}
+
+/// Stream private data to a new sibling without ever widening its permissions.
+/// Successful completion of the writer and sync are both required for handoff.
+pub(crate) fn stage_private<T>(
+    path: &Path,
+    write: impl FnOnce(&mut fs::File) -> Result<T>,
+) -> Result<(Prepared, T)> {
+    let parent = path.parent().ok_or("Save path has no parent directory")?;
+    let mut temp = sibling_tempfile(parent, false).map_err(|_| "Cannot stage private file")?;
+    let result = write(temp.as_file_mut())?;
+    temp.as_file()
+        .sync_all()
+        .map_err(|_| "Cannot sync staged file")?;
+    // Close the writer before recording a modification time. In particular
+    // Windows can defer that update until the last write handle closes.
+    let reader = fs::File::open(temp.path()).map_err(|_| "Cannot reopen staged file")?;
+    let identity = |file: &fs::File| {
+        file.try_clone()
+            .and_then(same_file::Handle::from_file)
+            .map_err(|_| "Cannot identify staged file")
+    };
+    if identity(&reader)? != identity(temp.as_file())? {
+        return Err("Staged file changed".into());
+    }
+    let temp = tempfile::NamedTempFile::from_parts(reader, temp.into_temp_path());
+    Ok((
+        Prepared {
+            temp,
+            path: path.to_owned(),
+        },
+        result,
+    ))
 }
 
 pub fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
