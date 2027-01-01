@@ -25,10 +25,12 @@ can hide another. The checker offers no edits.
 ## Try the package from the repository root
 
 Use the [pinned tools](../CONTRIBUTING.md) and a UTF-8 terminal.
-Build the CLI once for these shell examples.
+Build the CLI and install the catalog validator’s dependencies once.
+The checker itself runs offline without Node.
 
 ```sh
 cargo build --locked -p vsf-cli
+npm ci
 rule=examples/plugins/spanish-question/manifest.json
 sample=tests/fixtures/plugins/spanish-question.srt
 target/debug/vsf plugin check --package "$rule" --subtitles "$sample" --json
