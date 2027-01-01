@@ -102,3 +102,46 @@ encode_luma("scene-dense.mkv", 64, 64,
             ((shades[i % 2], 8) for i in range(2401)), gop=160)
 
 generate_demux_fixtures(output, ffmpeg)
+
+# Local search: nonzero origin, irregular PTS and two real layout changes.
+# A three-picture reversal, a uniform exposure step and a gradual fade are controls.
+# The same pictures with a single GOP must fail a late bounded seek.
+for name, gop in [("local", 20), ("deep", 1000)]:
+    graph = ",".join([
+        "drawbox=x=0:y=0:w=48:h=64:color=white:t=fill",
+        "negate=enable='between(n,320,359)'",
+        "negate=enable='between(n,340,342)'",
+        "eq=brightness=0.15:enable='between(n,100,139)'",
+        "fade=t=out:start_frame=180:nb_frames=30:enable='lt(n,211)'",
+        "select='not(eq(mod(n,4),3))'",
+        "setpts=PTS+5/TB",
+    ])
+    subprocess.run([
+        ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=96x64:r=20:d=20",
+        "-vf", graph, "-fps_mode", "passthrough", "-c:v", "libx264", "-threads", "1",
+        "-g", str(gop), "-sc_threshold", "0", str(output / f"scene-{name}.mkv"),
+    ], check=True)
+
+# A uniform gain on colored material changes chroma as well as luma.
+subprocess.run([
+    ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x700000:s=96x64:r=25:d=2",
+    "-vf", "drawbox=color=0xe00000:t=fill:enable='gte(n,25)'", "-c:v", "ffv1",
+    str(output / "scene-color-gain.mkv"),
+], check=True)
+
+# Audio leads the first picture by one frame. The incoming cut is at 2.04 s.
+subprocess.run([
+    ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=96x64:r=25:d=4",
+    "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=4",
+    "-vf", "drawbox=w=48:h=64:color=white:t=fill,negate=enable='gte(n,50)',setpts=PTS+1",
+    "-fps_mode", "passthrough", "-c:v", "ffv1", "-c:a", "pcm_s16le",
+    str(output / "scene-audio-first.mkv"),
+], check=True)
+
+# A TS seek can land on the first picture of a 200 ms flash at a keyframe.
+subprocess.run([
+    ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=96x64:r=25:d=12",
+    "-vf", "drawbox=w=48:h=64:color=white:t=fill,negate=enable='between(n,200,204)'",
+    "-c:v", "libx264", "-threads", "1", "-g", "100", "-sc_threshold", "0",
+    str(output / "scene-flash.ts"),
+], check=True)

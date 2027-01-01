@@ -272,6 +272,8 @@ jobs:
       - name: Exercise desktop proposal ownership with actual FFmpeg (no native player)
         run: cargo test --locked -p visualsubforge resync::tests::actual_analysis -- --ignored --nocapture --test-threads=1
       - run: python scripts/scene-fixtures.py
+      - name: Check selected scene search on each desktop platform
+        run: cargo test --locked -p media-analysis --test scenes selected_search -- --ignored --nocapture
       - name: Verify Quick publication and saved corrections through a real rescan
         run: cargo test --locked -p visualsubforge scenes::scan_tests -- --ignored --test-threads=1
       - name: Check optional desktop test instrumentation
