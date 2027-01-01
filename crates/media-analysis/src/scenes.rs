@@ -4,6 +4,7 @@
 mod completion_tests;
 pub mod frame_target;
 mod quick;
+pub mod selection;
 mod spatial;
 pub mod visual;
 
