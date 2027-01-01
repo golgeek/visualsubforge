@@ -58,6 +58,24 @@ impl Prepared {
             .map_err(|e| format!("Cannot replace document file: {e}"))
     }
 
+    /// Translation memory readers retain their old snapshot across a save.
+    /// On Windows tempfile's persist stops at MoveFileExW, which can deny
+    /// replacement of an open file. Rust's rename also tries FileRenameInfoEx
+    /// with POSIX semantics. Never remove the destination to make room.
+    pub(crate) fn replace_open_snapshot(self) -> Result<()> {
+        // Clear the temporary attribute before renaming on Windows. Once
+        // keep succeeds we own cleanup of the sibling on rename failure.
+        let staged =
+            self.temp.into_temp_path().keep().map_err(|e| {
+                format!("Cannot prepare translation memory replacement: {}", e.error)
+            })?;
+        if let Err(error) = fs::rename(&staged, &self.path) {
+            let _ = fs::remove_file(staged);
+            return Err(format!("Cannot replace translation memory: {error}"));
+        }
+        Ok(())
+    }
+
     /// Keep OS error codes available to callers with a specific recovery policy.
     pub fn commit_checked(self) -> std::io::Result<()> {
         self.temp

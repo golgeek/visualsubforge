@@ -239,7 +239,7 @@ impl Version {
         checkpoint()?;
         self.check_writable(protected)?;
         memory.version.check_stage(&pending)?;
-        pending.commit()?;
+        pending.replace_open_snapshot()?;
         Ok(memory)
     }
 }
@@ -337,6 +337,23 @@ fn link_count(_: &File) -> Result<u64> {
 mod tests {
     use super::*;
     use std::io::{self, Write};
+
+    #[test]
+    fn failed_snapshot_rename_discards_the_stage_and_preserves_the_destination() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("existing");
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("source"), b"original").unwrap();
+        let (pending, ()) = atomic_file::stage_private(&path, |file| {
+            file.write_all(b"private").map_err(|e| e.to_string())
+        })
+        .unwrap();
+        let reader = pending.reopen().unwrap();
+        assert!(pending.replace_open_snapshot().is_err());
+        drop(reader);
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+        assert_eq!(fs::read(path.join("source")).unwrap(), b"original");
+    }
 
     #[test]
     fn a_failed_flush_discards_even_a_decodable_staged_file() {
