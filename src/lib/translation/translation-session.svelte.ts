@@ -57,6 +57,7 @@ export class TranslationSession {
   scrollTop = 0;
   private viewKey = '';
   private memoryAction = $state(false);
+  private cancellingMemory: Promise<number | null> | undefined;
   private actionError = $state.raw<DiagnosticError | null>(null);
   private queryError = $state.raw<DiagnosticError | null>(null);
   get error() {
@@ -272,8 +273,15 @@ export class TranslationSession {
     ++this.serial;
     this.page = null;
     this.published = this.desiredName;
-    if (this.id !== null)
-      void this.send({ kind: 'cancel', id: this.id }).catch(() => {});
+    if (this.id !== null) {
+      const cancelled = this.send({ kind: 'cancel', id: this.id }).catch(
+        () => null,
+      );
+      if (this.mutation && this.memoryAction)
+        this.cancellingMemory ??= cancelled.then((reply) =>
+          reply?.job?.phase === 'cancelling' ? reply.job.id : null,
+        );
+    }
   }
   private async change(
     operation: (
@@ -326,6 +334,7 @@ export class TranslationSession {
               );
       return false;
     } finally {
+      this.cancellingMemory = undefined;
       this.loading = this.mutation = false;
       this.published = '';
       if (this.alive) this.startPump();
@@ -428,12 +437,19 @@ export class TranslationSession {
         throw new Error(
           ready?.error ?? interfaceText().t('translation:missingLoad'),
         );
-      const accepted = await this.document.changeTranslation(
-        { kind: 'accept', id: ready.id, discard: false },
-        expected,
-      );
-      this.id = null;
-      return accepted;
+      try {
+        const accepted = await this.document.changeTranslation(
+          { kind: 'accept', id: ready.id, discard: false },
+          expected,
+        );
+        this.id = null;
+        return accepted;
+      } catch (error) {
+        // Only a Cancel acknowledged while this job was still running
+        // prevents acceptance. A failed write can also end in 'cancelled'.
+        if ((await this.cancellingMemory) === ready.id) return false;
+        throw error;
+      }
     }, operation);
   }
   setLanguages(languages: TranslationLanguages) {

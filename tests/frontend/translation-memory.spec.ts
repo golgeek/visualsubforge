@@ -136,3 +136,53 @@ test('cancel memory picker and worker, then retry after a refused file', async (
   await detach.click();
   await expect(summary).not.toContainText('.vsftm');
 });
+
+test('cancel memory acceptance without hiding an unconfirmed creation', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/projects/?referenceTrial=translation');
+  const panel = page.getByRole('region', { name: 'Translation reference' });
+  const summary = panel.locator('summary');
+  const alert = panel.getByRole('alert');
+  const cancel = panel.getByRole('button', { name: 'Cancel memory operation' });
+  await summary.click();
+  const pause = async (stage: 'before' | 'after' | 'failure') => {
+    await page.evaluate((stage) => {
+      document.body.dataset.pauseAcceptance = stage;
+    }, stage);
+  };
+  await pause('before');
+  const attach = panel.getByRole('button', { name: 'Attach memory…' });
+  await attach.click();
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-acceptance-paused',
+    'before',
+  );
+  await cancel.click();
+  await expect(attach).toBeEnabled();
+  await expect(summary).not.toContainText('.vsftm');
+  await expect(alert).toHaveCount(0);
+
+  // Real failure followed by Cancel during the status refresh.
+  await pause('failure');
+  await panel.getByRole('button', { name: 'Create memory…' }).click();
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-acceptance-paused',
+    'failure',
+  );
+  await cancel.click();
+  await expect(alert).toContainText('Creation unconfirmed');
+  await expect(summary).not.toContainText('.vsftm');
+  await panel.getByRole('button', { name: 'Dismiss' }).click();
+
+  // The write won the race. Refresh the link, but keep the warning about the lost reply.
+  await pause('after');
+  await panel.getByRole('button', { name: 'Create memory…' }).click();
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-acceptance-paused',
+    'after',
+  );
+  await cancel.click();
+  await expect(summary).toContainText('Série.vsftm');
+  await expect(alert).toContainText('Creation unconfirmed');
+});

@@ -721,9 +721,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           } else if (
             action.kind === 'cancel' &&
             translationJob?.id === action.id
-          )
-            translationJob.phase = 'cancelled';
-          else if (
+          ) {
+            if (translationJob.phase !== 'accepted')
+              translationJob.phase =
+                translationJob.phase === 'accepting'
+                  ? 'cancelling'
+                  : 'cancelled';
+            document.dispatchEvent(
+              new Event('cancel-translation-' + action.id),
+            );
+          } else if (
             action.kind === 'view' &&
             translationJob?.id === action.id &&
             translationJob.phase === 'working' &&
@@ -741,6 +748,27 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           ) {
             if (translationJob.phase !== 'ready')
               throw new Error('Memory is not ready');
+            const waitForCancel = () =>
+              new Promise<void>((resolve) =>
+                document.addEventListener(
+                  'cancel-translation-' + action.id,
+                  () => resolve(),
+                  { once: true },
+                ),
+              );
+            const stage = document.body.dataset.pauseAcceptance;
+            if (stage === 'failure') {
+              translationJob.phase = 'cancelled';
+              document.body.dataset.publicationFailed = '1';
+              throw new Error('Destination occupied');
+            }
+            if (stage === 'before') {
+              translationJob.phase = 'accepting';
+              document.body.dataset.acceptancePaused = stage;
+              await waitForCancel();
+              translationJob.phase = 'cancelled';
+              throw new Error('Memory acceptance stopped');
+            }
             doc.translation = {
               reference: null,
               languages: { source: null, target: null },
@@ -750,6 +778,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               memoryPath: memoryJob.path,
             };
             translationJob.phase = 'accepted';
+            if (stage === 'after') {
+              document.body.dataset.acceptancePaused = stage;
+              await waitForCancel();
+              throw new Error('Lost acceptance reply');
+            }
           } else if (
             action.kind === 'accept' &&
             translationJob?.id === action.id
@@ -952,6 +985,20 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return [{ codec: 'windows-1252', lines: ['Café'] }];
         case 'document_action': {
           const action = args.action as DocumentAction;
+          if (
+            action.kind === 'status' &&
+            document.body.dataset.publicationFailed
+          ) {
+            delete document.body.dataset.publicationFailed;
+            document.body.dataset.acceptancePaused = 'failure';
+            await new Promise<void>((resolve) =>
+              document.addEventListener(
+                'cancel-translation-' + translationId,
+                () => resolve(),
+                { once: true },
+              ),
+            );
+          }
           if (action.kind === 'status' && startupFailure === 'status')
             throw new Error('Status • 東京');
           if (action.kind === 'open') {
