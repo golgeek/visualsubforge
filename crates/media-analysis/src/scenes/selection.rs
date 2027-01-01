@@ -5,7 +5,7 @@ use super::{
 };
 use std::{
     collections::VecDeque,
-    io::{BufReader, Read},
+    io::{BufRead, BufReader, Read},
     ops::Range,
     path::Path,
     time::{Duration, Instant},
@@ -124,12 +124,18 @@ pub fn candidates(
         return Err(Error::Cancelled);
     }
     remaining()?;
-    Ok(result)
+    result.ok_or_else(|| Error::Message(UNSUPPORTED.into()))
 }
 
 impl Window {
-    fn read(&self, reader: impl Read) -> Result<Vec<Candidate>> {
+    fn read(&self, reader: impl Read) -> Result<Option<Vec<Candidate>>> {
         let mut input = reader.take(MAX_BYTES + 1);
+        let mut buffered = BufReader::new(&mut input);
+        if buffered.fill_buf()?.is_empty() {
+            // No keyframe in the window, or FFmpeg failed. Let the process
+            // supervisor check the exit status before reporting missing context.
+            return Ok(None);
+        }
         let mut count = 0;
         let mut last = None;
         let mut header = |pts: i64| {
@@ -151,7 +157,7 @@ impl Window {
             Ok(())
         };
         let mut frames = Vec::new();
-        spatial::measurements(BufReader::new(&mut input), Some(&mut header), |m| {
+        spatial::measurements(buffered, Some(&mut header), |m| {
             if !m
                 .mean
                 .is_some_and(|values| values.iter().all(|v| (0.0..=255.0).contains(v)))
@@ -184,7 +190,7 @@ impl Window {
         {
             return Err(Error::Message(UNSUPPORTED.into()));
         }
-        self.rank(&frames)
+        self.rank(&frames).map(Some)
     }
 
     fn rank(&self, frames: &[spatial::Measurement]) -> Result<Vec<Candidate>> {
@@ -293,7 +299,7 @@ mod tests {
                 if i == 50 { 100 } else { 0 },
             );
         }
-        let hits = w.read(data.as_bytes()).unwrap();
+        let hits = w.read(data.as_bytes()).unwrap().unwrap();
         assert_eq!(
             hits.iter().map(|h| h.at_us).collect::<Vec<_>>(),
             [
@@ -321,7 +327,7 @@ mod tests {
                 99,
             );
         }
-        assert!(w.read(data.as_bytes()).unwrap().is_empty());
+        assert!(w.read(data.as_bytes()).unwrap().unwrap().is_empty());
     }
 
     #[test]
@@ -337,9 +343,21 @@ mod tests {
             if pictures <= 5 {
                 assert_eq!(result.unwrap_err().to_string(), UNSUPPORTED);
             } else {
-                assert_eq!(result.unwrap()[0].at_us, 8_200_000);
+                assert_eq!(result.unwrap().unwrap()[0].at_us, 8_200_000);
             }
         }
+    }
+
+    #[test]
+    fn no_keyframe_is_insufficient_context_but_a_partial_frame_is_malformed() {
+        let w = window(5_500_000..5_700_000);
+        assert!(w.read(&b""[..]).unwrap().is_none());
+        assert_eq!(
+            w.read(&b"frame:0 pts:4000000\n"[..])
+                .unwrap_err()
+                .to_string(),
+            "Incomplete spatial scene evidence"
+        );
     }
 
     #[test]
@@ -363,7 +381,7 @@ mod tests {
         }
         assert!(w.read(data.as_bytes()).is_err());
         sample(&mut data, w.origin + 550_000, 0., 80, 0);
-        assert!(w.read(data.as_bytes()).is_ok());
+        assert!(w.read(data.as_bytes()).unwrap().is_some());
         for corrupt in [
             data.replace("YAVG=80", "YAVG=NaN"),
             data.replace("YAVG=", "other="),
