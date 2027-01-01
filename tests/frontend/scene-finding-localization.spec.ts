@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { layoutLocales, localeText } from './locale-cases';
-import { expectStableLayout } from './stable-layout';
+import { expectStableLayout, waitForWorkspaceResize } from './stable-layout';
 
 for (const language of layoutLocales) {
   const t = localeText(language).getFixedT(null, 'findings');
@@ -106,7 +106,16 @@ for (const language of layoutLocales) {
         '/tests/frontend/cue-editor/?explanations&provisional&language=' +
           query,
       );
-      await page.locator('[data-cue-id="35"]').click();
+      // The table can move while the first quality result fills the editor.
+      // Pending coverage is shared by all cues, so verify the clicked row too.
+      await expect(strip.locator('.detail span')).toHaveText(/\S/);
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+      await waitForWorkspaceResize(page);
+      const cue = page.locator('[data-cue-id="35"]');
+      await cue.click();
+      await expect(cue).toHaveAttribute('aria-pressed', 'true');
       await expect(strip.locator('.pending')).toBeVisible();
       for (const scale of ['normal', 'large']) {
         if (scale === 'large') await enlarge();
