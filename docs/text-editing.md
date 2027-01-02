@@ -22,7 +22,9 @@ remove the color without undoing that typing. Save as usual.
   when the edit is accepted. `\n` only starts a line when the active wrap
   mode is 2 (`WrapStyle: 2` or `\q2`). Automatic wrapping to fit the screen
   does not create another editable line.
-- In SRT, check **Use extended SRT** before choosing a color. The tags are
+- In plain SRT, check **Use extended SRT** before choosing a color. The box
+  starts checked on cues with recognized tags. In an imported STL working copy,
+  line color is available directly. The tags are
   saved in the cue, and some players show or ignore them. Physical line
   breaks separate lines. An existing complete override also enables ASS
   escapes in that cue. If adding a tag would reinterpret literal text such

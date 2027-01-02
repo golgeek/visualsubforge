@@ -117,6 +117,63 @@ fn reopen_binary_stl_edit_undo_and_reexport_without_binding_the_master() {
     assert_eq!(fs::read(master).unwrap(), bytes);
 }
 
+// Optional private acceptance test. Copy the reference before opening it so
+// that even a regression in the save path cannot write into the corpus.
+#[test]
+#[ignore = "requires VSF_STL_SAMPLE and VSF_STL_EXPECTED (new export reference)"]
+fn private_stl_delivery_through_editor() {
+    let (root, docs, _) = fixture("srt");
+    let master = root.path().join("master.stl");
+    let original = fs::read(std::env::var_os("VSF_STL_SAMPLE").unwrap()).unwrap();
+    let expected = fs::read(std::env::var_os("VSF_STL_EXPECTED").unwrap()).unwrap();
+    fs::write(&master, &original).unwrap();
+    let opened = action(
+        &docs,
+        Action::Open {
+            path: master.to_string_lossy().into_owned(),
+            discard: true,
+        },
+    );
+    let wire = serde_json::to_value(&opened).unwrap();
+    let source = &wire["stlSource"];
+    assert_eq!(source["name"], "master.stl");
+    let attributes = source["openAttributes"].as_u64().unwrap();
+    assert_eq!(opened.cues.len(), (original.len() - 1024) / 128);
+    let destination = root.path().join("new.stl");
+    for normalize in [false, true] {
+        let request = serde_json::from_value(serde_json::json!({
+          "settings":source["settings"],"profile":r#"{"schema_version":1,"fps":25}"#,
+          "lastPicture":"", "normalizeOpenAttributes":normalize
+        }))
+        .unwrap();
+        let id = docs
+            .conversion_start(
+                opened.generation,
+                opened.revision,
+                ConversionOptions {
+                    target: ConversionFormat::Stl25,
+                    precision: ConversionPrecision::Exact,
+                },
+                Some(request),
+            )
+            .unwrap();
+        assert_eq!(ready(&docs, id).phase, ConversionPhase::Reviewing);
+        let proof = docs.stl_proof(id).unwrap();
+        assert_eq!(proof.frames.len(), opened.cues.len());
+        assert_eq!(proof.passed, attributes == 0 || normalize);
+        let result = docs.conversion_publish(id, destination.to_str().unwrap());
+        if proof.passed {
+            result.unwrap();
+            assert_eq!(ready(&docs, id).phase, ConversionPhase::Published);
+            assert!(fs::read(&destination).unwrap() == expected);
+            break;
+        }
+        assert!(result.is_err() && !destination.exists());
+        docs.conversion_cancel(id).unwrap();
+    }
+    assert!(destination.exists() && fs::read(master).unwrap() == original);
+}
+
 #[test]
 fn extended_srt_uses_the_same_placement_in_controls_preview_and_file() {
     let (root, docs, _) = fixture("srt");

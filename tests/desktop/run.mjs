@@ -99,6 +99,7 @@ const { values } = parseArgs({
     styles: { type: 'boolean', default: false },
     fonts: { type: 'boolean', default: false },
     conversion: { type: 'boolean', default: false },
+    stl: { type: 'boolean', default: false },
     webvtt: { type: 'boolean', default: false },
     translation: { type: 'boolean', default: false },
     plugins: { type: 'boolean', default: false },
@@ -126,6 +127,7 @@ if (
 )
   throw new Error('Choose --extraction=accept or --extraction=cancel.');
 for (const lane of [
+  'stl',
   'live-performance',
   'typography-performance',
   'localization',
@@ -483,6 +485,20 @@ async function runIndexBudgets() {
 }
 
 async function runWorkflows() {
+  if (values.stl) {
+    const { stlWorkflow } = await import('./stl.mjs');
+    await stlWorkflow({
+      root,
+      launch,
+      menu,
+      documentIs,
+      samePath,
+      until,
+      record,
+    });
+    await quitNormally();
+    return;
+  }
   if (values['index-only']) {
     const lane = values.scenes ? 'scenes' : 'performance';
     if (

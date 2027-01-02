@@ -188,7 +188,9 @@ history when a caller applies the replacement plan.
 
 The pure `ass_transfer` module converts selected ASS/SSA events in accepted document order using the conversion text encoder. It validates canonical bytes through the SRT transfer reader and returns typed losses before the desktop writes its clipboard. The desktop captures selected cues and the shared source under the version lock, then converts and writes on the blocking worker.
 
-`vsf-application::conversion` owns [EBU STL exchange](docs/format-conversion.md#ebu-stl-25-fps). A reviewed proposal owns either text or binary data. The desktop worker publishes its byte view through the same revision, cancellation and no-replace checks. For STL the worker checks the same immutable proposal with the delivery profile and refuses publication unless it passes. A separate, one-shot proof query supplies the row projection and diagnostics without transferring binary payloads on every status poll. Export settings are transient per open document; explicitly saved presets exclude cue positions and last picture. An export target need not be an editable `subtitle-formats` source; desktop Open projects supported STL into detached SRT cues, with an immutable Rust-side origin keyed by cue ID. Snapshot exposes metadata and placements but not binary payloads. Save As and recovery use the text representation only; only a reviewed STL export retains the binary context.
+`vsf-application::conversion` owns text and binary proposals. The desktop and
+CLI share the encoder but not the review session. [EBU STL exchange](#ebu-stl-exchange)
+uses an editable text document, not a second binary editor.
 
 The pure `ass_transfer_input` reader selects one grammar at the leading record and checks external ASS/SSA transfer budgets before cloning event text. Full scripts use the format parser. Fragments resolve a declared schema or validate canonical positional Dialogue records. All inputs reach the same SRT paste plan and version-checked editor operation.
 
@@ -1103,6 +1105,8 @@ Format adapters preserve supported source information; application policy owns
 bounded reads and serialization limits. Subtitle, quality, project JSON, media
 identity and timing-preset readers check the path is a regular file before
 opening it, then verify the opened handle. Symlinks to regular files are accepted.
+The [STL master reference](#ebu-stl-exchange) is stricter: it must name a
+regular file beside the working subtitles, not a symlink.
 `vsf-application::document_save` owns
 loaded-editor Save/Save As eligibility and publication, borrowing the existing
 editor, path, byte baseline and protection flags exclusively. The desktop supplies
@@ -1333,11 +1337,11 @@ reconciles custom slots; if a revealed tool cannot fit, it selects the correspon
 standard preset. No floating surface or additional worker is created.
 
 WorkspaceLayout keeps user defaults separate from the optional project override.
-Project version 3 stores a validated layout snapshot through the existing atomic
-project writer. Without a layout, saves retain version 1 for media projects or
-version 2 for subtitle-only/translation projects, including quit/view saves;
-removing the layout returns to that compatible version. Versions 1/2 remain
-readable and are not rewritten on open.
+A layout snapshot requires at least project version 3. `Project::version_for_save`
+selects the oldest version that can represent **all** saved data, including on
+quit. Removing the layout can restore version 1 or 2 only if no other feature
+requires a later version, such as the [STL workspace](#ebu-stl-exchange).
+Versions 1/2 remain readable and are not rewritten on open.
 Restoring project options awaits guarded hide/render/bounds completion before
 publishing the frontend attachment. Old projects restore user defaults. Explicit
 Save project layout reuses the guarded view-save path without saving subtitle
@@ -1979,6 +1983,57 @@ Availability is advisory since embedded faces and native renderer fallback
 may differ. Counting direct assignments and collecting five examples depends
 on the accepted cue list and selected style, independent of keystrokes.
 
+## EBU STL exchange
+
+**Open and edit.** For a [supported master](docs/format-conversion.md#ebu-stl-25-fps),
+desktop Open reads the bytes and calls `conversion::import_stl`. The Rust editor
+gets SRT cues without a save path, so Save cannot target the binary input.
+`ImportedMaster` keeps the protected path, digest and immutable origin in Rust.
+`repropose_stl` matches cues by stable ID, reusing encoded fields for unchanged
+cues and checking for loss when re-encoding edits. The snapshot exposes
+settings and placements, not the master bytes.
+
+**Save and reopen.** `stlLive` owns the draft and its last saved baseline for
+one document generation. These three lifetimes are distinct:
+
+- A named local preset holds header fields and a delivery profile, not cue
+  positions or the last useful picture.
+- A [version 12 project](docs/projects.md#stl-workspace) stores `StlProjectData`:
+  header fields, delivery profile, last picture, placement exceptions and an
+  optional master reference with the original record mapping. Projects without
+  STL data keep the existing version selection.
+- Preview, placement Undo and permission to strip open-subtitle attributes stay
+  in the session. Neither the working text file nor text recovery embeds the master.
+
+On project save, `document::studio` checks the submitted generation and revision
+against the accepted document and the saved subtitle bytes against disk. It maps
+cue IDs to one-based ordinals because IDs need not survive reopening. On open,
+`project::stl` verifies the working file's SHA-256, placement bounds and, when
+present, the sibling master's SHA-256 and record mapping. A mismatch prevents
+restoration rather than applying positions to different cues. `stlLive` maps the
+verified ordinals back to current cue IDs.
+
+**Review and export.** `ConversionSession` requests a proposal through the typed
+client. The desktop conversion worker checks the exact proposed bytes against
+the delivery profile, independently of the [editing profile](docs/studio-profiles.md).
+`stl_proof` returns rows and diagnostics separately from status polling. `stl_save`
+can write a JSON report even for a refusal. Only a passing check permits STL
+publication, still subject to the reviewed revision, cancellation and new-file
+checks. Export neither saves the project nor changes subtitle history.
+
+`vsf export` instead uses `export_files` to recompute the proposal from text
+input. Losses require `--accept` with a review ID binding the input, destination,
+options, findings and output digest. Acceptance cannot override a blocker.
+Use `vsf check` separately to inspect a file against a delivery profile.
+
+**Preview and placement.** `TeletextEditor` requests a fresh projection for a
+move or local Undo, without editing cue text or carrying forward approval.
+The media worker checks the document generation and revision. `subtitle_preview::teletext`
+matches rows to cue IDs and builds a timed ASS track using accepted cue times,
+not a second clock from the webview. This simulation replaces the ordinary
+subtitle track in the same slot. Leaving preview invalidates the cached revision
+so reconciliation can restore the ordinary track even without a text edit.
+
 ## Selection formatting
 
 The dialog holds a cue draft and its captured document revision. Rust takes
@@ -1988,6 +2043,12 @@ named properties and splices only the requested override. The UI discards
 late responses and commits through the ordinary ungrouped cue edit. Closing
 restores the editor focus and selection. No selection lookup runs during
 playback or ordinary typing.
+
+[Line color](docs/text-editing.md#color-one-line) first commits pending typing.
+`cue-actions.ts` remaps the UTF-16 selection if ASS line breaks became `\N`.
+Rust's `text::line_color` resolves the logical line and restores the surrounding
+color. The UI rejects stale results and applies the change as a separate Rust
+Undo step, unlike a teletext placement override.
 
 ## Paused placement picture
 

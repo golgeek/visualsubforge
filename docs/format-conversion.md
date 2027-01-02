@@ -1,10 +1,8 @@
 # Deliberate subtitle conversion
 
-Stage5 is complete within the recorded Mac runtime scope. Shared proposals, the
-desktop review/export dialog and protected new-file publication pass native,
-actual macOS chooser and desktop 10k acceptance. Ordinary Save keeps its
-same-format restriction. Windows/Linux feature execution and physical-device
-acceptance remain separate gates.
+The macOS chooser, native and 10k results below cover the original text
+conversions, not EBU STL. Ordinary Save keeps its same-format restriction.
+See [current coverage and remaining checks](status.md#feature-and-platform-matrix).
 
 ## Export variants
 
@@ -62,7 +60,24 @@ select **Review conversion**. Exact timing is the default. Read the loss and
 blocking findings before choosing a new output filename; blocked reviews cannot
 export. Changing options requires another review. Export completion shows the new
 path and leaves the original document open, with its saved state and Undo/Redo
-history unchanged. Only the text formats can be reopened for editing.
+history unchanged. Text files reopen directly. Supported STL files open as
+working copies, never for in-place binary editing.
+
+### Command line
+
+`vsf export` reads SRT, ASS or SSA, not a project or binary master. The new
+filename selects the target format. For example:
+
+```sh
+vsf export --subtitles captions.srt --output delivery.stl --preview
+```
+
+A preview never writes the output. For a clean conversion, repeat without
+`--preview`. For a loss, inspect the report first. To accept it, repeat without
+`--preview` and add `--accept <ID>` using the returned review ID. A changed
+input or destination needs a new review. Acceptance cannot bypass a blocker.
+The CLI uses default STL settings. To apply delivery rules to the written
+file, run [the binary checker](stl-check.md) separately.
 
 ### EBU STL (25 fps)
 
@@ -149,7 +164,8 @@ A name replaces the previous entry. Presets are local, not part of the project.
 **Position by cue** overrides the default placement. Select a first row and
 left, centre, right or manual alignment. In manual mode use an indent per
 line for dialogue. Indents and teletext commands consume cell space. These
-export overrides are transient, keyed by source cue, not edits to SRT/ASS.
+overrides do not edit the subtitle text. Save the [whole project](projects.md#stl-workspace)
+to retain them and the last useful picture. Neither is part of a named preset.
 
 In **Quality profile**, keep the structural defaults, choose the example or
 load/edit a [CLI profile](stl-check.md). For `min_tail_frames`, enter the
@@ -252,7 +268,9 @@ joining the current exiting thread. Ordinary blocking filesystem calls cannot be
 interrupted mid-call; checkpoints run between them. Crashes may leave an orphan
 temporary, and atomic publication does not promise directory power-loss durability.
 
-`ConversionSession` owns options, the report projection and request epochs only.
+`ConversionSession` manages options, review results and request epochs. For STL,
+`stlLive` keeps the document's draft across dialog openings. See the
+[project and preview lifetimes](../ARCHITECTURE.md#ebu-stl-exchange).
 Snapshot identity, unapplied drafts and option changes disable export immediately;
 Rust additionally checks its captured policy epoch and source path. The native
 picker rechecks the captured frontend state before dispatch. The dialog remains

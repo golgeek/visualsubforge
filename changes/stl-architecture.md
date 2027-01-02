@@ -1,0 +1,1 @@
+Internal: Document which STL settings survive a project save and how review, preview and subtitle edits interact.
