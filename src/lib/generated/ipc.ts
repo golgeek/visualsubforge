@@ -3228,7 +3228,15 @@ export type visualsubforge_font_review_FontReview_Serialize = {
 };
 
 export type vsf_application_text_formatting_Format =
-  'bold' | 'italic' | 'underline';
+  | 'bold'
+  | 'italic'
+  | 'underline'
+  | {
+      lineColor: {
+        rgb: [number, number, number];
+        extended: boolean;
+      };
+    };
 
 export type visualsubforge_document_FormatView = {
   name: string;

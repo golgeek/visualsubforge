@@ -1,8 +1,10 @@
 <script lang="ts">
   import { fromAction } from 'svelte/attachments';
   import SubtitleTools from './SubtitleTools.svelte';
+  import LineColor from './LineColor.svelte';
   import { interfaceText } from '../i18n/interface.svelte';
-  import { getContext } from 'svelte';
+  import { getContext, tick } from 'svelte';
+  import { acceptedSelection } from './cue-actions';
   import { LiveFeedback } from '../authoring/live-feedback.svelte';
   import ChangeDetail from '../review/ChangeDetail.svelte';
   import type { ReviewChange } from '../client';
@@ -105,6 +107,42 @@
   const cue = $derived(subtitles.cue);
   const selected = $derived(subtitles.selected);
   const draftDirty = $derived(subtitles.dirty);
+  // An automatic commit can finish before the user opens a formatting tool
+  // or while its palette has focus. Capture before bind:value moves the caret.
+  $effect.pre(() => {
+    const editor = textEditor;
+    if (
+      !editor ||
+      !subtitles.styled ||
+      !subtitles.committing ||
+      editing.composing
+    )
+      return;
+    const accepted = subtitles.text;
+    if (editor.value === accepted) return;
+    const { selectionStart, selectionEnd, selectionDirection } = editor;
+    const range = acceptedSelection(
+      editor.value,
+      accepted,
+      subtitles.styled,
+      selectionStart,
+      selectionEnd,
+    );
+    if (!range) return;
+    const generation = doc.generation;
+    const id = selected;
+    void tick().then(() => {
+      if (
+        editor === textEditor &&
+        editor.value === accepted &&
+        generation === doc.generation &&
+        id === selected &&
+        !editing.composing
+      ) {
+        editor.setSelectionRange(...range, selectionDirection);
+      }
+    });
+  });
   let retrying = $state(false);
   async function retryEdit() {
     if (busy || subtitles.committing || retrying) return;
@@ -579,6 +617,19 @@
     >
       {t('underline')}
     </button>
+    {#if doc.loaded && doc.format?.name !== 'vtt'}
+      {#key `${doc.generation}:${cue?.id}`}
+        <LineColor
+          disabled={!cue ||
+            busy ||
+            confirming ||
+            editing.composing ||
+            editing.discarding}
+          srt={!subtitles.styled}
+          format={actions.formatText}
+        />
+      {/key}
+    {/if}
     {#if subtitles.styled}
       <button
         disabled={!cue ||
