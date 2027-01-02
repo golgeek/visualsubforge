@@ -161,6 +161,14 @@ impl Memory {
         self.snapshot.publication()
     }
 
+    /// Compare proposed groups with this captured version on a worker.
+    pub fn review_index(
+        &mut self,
+        checkpoint: impl FnMut() -> Result<()>,
+    ) -> Result<crate::translation_memory::review::Index> {
+        self.snapshot.review_index(checkpoint)
+    }
+
     pub fn record_count(&self) -> usize {
         self.snapshot.record_count()
     }

@@ -1763,6 +1763,14 @@ and atomic publication. Callers supply protected sources and cancellation.
 They own approval and must keep document and attachment state current
 through the commit.
 
+On a worker, `translation_memory::review` copies explicitly selected cue
+groups from the accepted target and immutable reference. It uses Translation
+Reference speaker evidence and the snapshot’s group validation. Its disposable
+index holds hashes of raw wording and stable provenance for one publication.
+A proposal shares the pair fields but has no record ID. Comparison cannot
+authorize an entry. The application returns a record only on a separate
+approval call. No desktop approval command or automatic publication is wired.
+
 The desktop translation context owns a logical memory link. Its selected
 path and stable memory ID travel with project v11. Recovery v12 also retains
 the resolved path for source protection. Neither retains a publication or
