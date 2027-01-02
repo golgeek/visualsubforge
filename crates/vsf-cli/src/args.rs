@@ -36,7 +36,7 @@ pub enum Command {
     /// Prepare or accept reviewed subtitle fixes.
     #[command(subcommand)]
     Fix(Fix),
-    /// Check subtitle authoring rules without changing the file.
+    /// Check subtitle authoring rules or binary EBU STL without changing the file.
     Check(Check),
     /// Summarize accepted subtitle metrics without changing the file.
     Stats(Stats),
@@ -189,18 +189,18 @@ fn parse_review_id(text: &str) -> Result<String, String> {
 
 #[derive(Args)]
 #[command(
-    after_help = "Use vsf-default, an SW pack ID (sw{2,3,4}-{uk,us}-{fr,en}-subset, e.g. sw4-us-fr-subset), or a version-2 .vsfpreset path.\nSW profiles report partial coverage. The old sw3-uk-vo-subset ID selects sw3-uk-en-subset.\nNo media tools, GUI, or desktop settings are required. Input files are never modified.\nExit codes: 0 no findings and complete coverage, 1 findings, 2 invalid input/limit, 3 incomplete coverage (possibly with findings), 5 IO, 130 cancelled."
+    after_help = "Text: use vsf-default, an SW pack ID (sw{2,3,4}-{uk,us}-{fr,en}-subset, e.g. sw4-us-fr-subset), or a version-2 .vsfpreset path.\nSW profiles report partial coverage. The old sw3-uk-vo-subset ID selects sw3-uk-en-subset.\n.stl (case-insensitive): single-disk STL25.01 or STL30.01, Level-1 teletext, Latin table 00.\nSTL: omit --profile for a structural check.\nNo media tools, GUI, or desktop settings are required. Input files are never modified.\nExit codes: 0 no findings and complete coverage, 1 findings, 2 invalid input/limit, 3 incomplete coverage (possibly with findings), 5 IO, 130 cancelled."
 )]
 pub struct Check {
-    /// Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252, iso-8859-15 or cp932.
+    /// Text only. Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252, iso-8859-15 or cp932.
     #[arg(long, value_name = "CODEC")]
     pub encoding: Option<vsf_application::encoding::Codec>,
-    /// SRT, ASS, SSA or WebVTT to check.
+    /// SRT, ASS, SSA, WebVTT or binary EBU STL (.stl), up to 16 MiB.
     #[arg(long, value_name = "FILE")]
     pub subtitles: PathBuf,
-    /// Explicit built-in ID or quality-preset path. Prefix a colliding filename with ./.
+    /// Text: required built-in ID or preset path (use ./ for a colliding name). Not used for STL.
     #[arg(long, value_name = "ID_OR_FILE")]
-    pub profile: String,
+    pub profile: Option<PathBuf>,
     /// Emit the complete versioned report as JSON instead of human-readable text.
     #[arg(long)]
     pub json: bool,

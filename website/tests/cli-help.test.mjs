@@ -87,6 +87,17 @@ test('generated command pages cover every runnable command', () => {
     review: ['review', 'review merge', 'review show'],
     stats: ['stats'],
   };
+  assert.match(entries.check.synopsis, /--subtitles <FILE>/);
+  assert.ok(
+    entries.check.options.some(({ description }) =>
+      description.includes('.stl'),
+    ),
+  );
+  const check = readFileSync(
+    new URL('../src/content/docs/cli/check.mdx', import.meta.url),
+    'utf8',
+  );
+  assert.match(check, /vsf check --subtitles captions\.stl/);
   const runnable = Object.keys(entries)
     .filter((command) => command !== 'fix')
     .sort();

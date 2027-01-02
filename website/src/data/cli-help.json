@@ -29,7 +29,7 @@
       },
       {
         "name": "check",
-        "description": "Check subtitle authoring rules without changing the file"
+        "description": "Check subtitle authoring rules or binary EBU STL without changing the file"
       },
       {
         "name": "stats",
@@ -676,21 +676,21 @@
       "notes": "Review timing changes or write a previously reviewed selection to a new file\nPreview writes nothing. Nonzero shot buffers require a scene file or --without-scenes."
     },
     "check": {
-      "synopsis": "vsf check [OPTIONS] --subtitles <FILE> --profile <ID_OR_FILE>",
+      "synopsis": "vsf check [OPTIONS] --subtitles <FILE>",
       "arguments": [],
       "commands": [],
       "options": [
         {
           "name": "--encoding <CODEC>",
-          "description": "Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252, iso-8859-15 or cp932"
+          "description": "Text only. Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252, iso-8859-15 or cp932"
         },
         {
           "name": "--subtitles <FILE>",
-          "description": "SRT, ASS, SSA or WebVTT to check"
+          "description": "SRT, ASS, SSA, WebVTT or binary EBU STL (.stl), up to 16 MiB"
         },
         {
           "name": "--profile <ID_OR_FILE>",
-          "description": "Explicit built-in ID or quality-preset path. Prefix a colliding filename with ./"
+          "description": "Text: required built-in ID or preset path (use ./ for a colliding name). Not used for STL"
         },
         {
           "name": "--json",
@@ -727,7 +727,7 @@
           "description": "cancelled"
         }
       ],
-      "notes": "Check subtitle authoring rules without changing the file\nUse vsf-default, an SW pack ID (sw{2,3,4}-{uk,us}-{fr,en}-subset, e.g. sw4-us-fr-subset), or a version-2 .vsfpreset path.\nSW profiles report partial coverage. The old sw3-uk-vo-subset ID selects sw3-uk-en-subset.\nNo media tools, GUI, or desktop settings are required. Input files are never modified."
+      "notes": "Check subtitle authoring rules or binary EBU STL without changing the file\nText: use vsf-default, an SW pack ID (sw{2,3,4}-{uk,us}-{fr,en}-subset, e.g. sw4-us-fr-subset), or a version-2 .vsfpreset path.\nSW profiles report partial coverage. The old sw3-uk-vo-subset ID selects sw3-uk-en-subset.\n.stl (case-insensitive): single-disk STL25.01 or STL30.01, Level-1 teletext, Latin table 00.\nSTL: omit --profile for a structural check.\nNo media tools, GUI, or desktop settings are required. Input files are never modified."
     },
     "stats": {
       "synopsis": "vsf stats [OPTIONS] --subtitles <FILE> --profile <ID_OR_FILE>",
