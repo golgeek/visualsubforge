@@ -2,6 +2,7 @@
   import { fromAction } from 'svelte/attachments';
   import { interfaceText } from '../i18n/interface.svelte';
   import ReferenceEncoding from './ReferenceEncoding.svelte';
+  import { watchMemoryCollapse } from './memory-focus';
   import LanguageFields from './LanguageFields.svelte';
   import { onMount, tick } from 'svelte';
   import type { TranslationLanguages } from '../client';
@@ -63,6 +64,8 @@
   // Both forms advance the same translation epoch. Only reset the submitted
   // fields during our serialized action. A new target resets the whole panel.
   let applying: 'offset' | 'languages' | 'memory' | null = $state(null);
+  const memoryErrorId = $props.id();
+  let stopWatching: (() => void) | undefined;
   let memoryTitle: HTMLButtonElement;
   let memoryDismiss = $state<HTMLButtonElement>();
   function revealMemoryFeedback(row: HTMLElement) {
@@ -193,7 +196,17 @@
       type="button"
       bind:this={memoryTitle}
       aria-expanded={expanded}
-      onclick={() => (expanded = !expanded)}
+      {@attach () => () => stopWatching?.()}
+      onclick={(event) => {
+        stopWatching?.();
+        expanded = !expanded;
+        if (
+          !expanded &&
+          event.detail === 0 &&
+          document.activeElement === memoryTitle
+        )
+          stopWatching = watchMemoryCollapse(memoryTitle);
+      }}
     >
       {t('memory')}{#if path}
         · <bdi>{path.split(/[\\/]/).pop()}</bdi>{/if}
@@ -504,13 +517,19 @@
   {/if}
   {#if session.error}
     <div
-      role="alert"
+      class="feedback"
+      role={session.memoryFailed ? undefined : 'alert'}
       {@attach session.memoryFailed ? revealMemoryFeedback : undefined}
     >
-      <span title={session.detail}>{session.error}</span>
       {#if session.memoryFailed}
+        <!-- Keep the alert out of the button's ancestors. Orca otherwise
+             reads both the ancestor and the description on focus. -->
+        <span role="alert" title={session.detail}>
+          <span id={memoryErrorId}>{session.error}</span>
+        </span>
         <button
           bind:this={memoryDismiss}
+          aria-describedby={memoryErrorId}
           {disabled}
           onclick={() => {
             session.dismissMemoryError();
@@ -520,6 +539,7 @@
           {interfaceText().t('workspace:dismiss')}
         </button>
       {:else}
+        <span title={session.detail}>{session.error}</span>
         <button {disabled} onclick={() => session.retry()}>{t('retry')}</button>
       {/if}
     </div>
@@ -599,6 +619,7 @@
     border-top: 1px solid var(--line-strong);
   }
   .memory > button {
+    scroll-margin-block: 4px;
     text-align: start;
     font-weight: 600;
   }
@@ -705,7 +726,7 @@
   }
   /* Leave room for the focus outline at the panel's scroll edge. */
   .translation > .actions,
-  .translation > [role='alert'] {
+  .translation > .feedback {
     scroll-margin-block: 4px;
   }
   [role='alert'] {

@@ -173,9 +173,12 @@ test('refused memory names explain how to retry before publication', async ({
     await expect(alert).toBeInViewport({ ratio: 1 });
     await expect(alert).toContainText('Memory not created');
     await expect(alert).toContainText('new .vsftm');
-    await expect(alert.locator('span')).toHaveAttribute('title', reason);
+    const dismiss = panel.getByRole('button', { name: 'Dismiss' });
+    await expect(dismiss).toBeInViewport({ ratio: 1 });
+    await expect(dismiss).toHaveAccessibleDescription(await alert.innerText());
+    await expect(alert).toHaveAttribute('title', reason);
     await expect(summary).not.toContainText('.vsftm');
-    await panel.getByRole('button', { name: 'Dismiss' }).click();
+    await dismiss.click();
     await expect(summary).toBeFocused();
   }
 });
@@ -234,4 +237,53 @@ test('cancel memory acceptance without hiding an unconfirmed creation', async ({
   await expect(summary).toContainText('Série.vsftm');
   await expect(alert).toContainText('Creation unconfirmed');
   await expect(alert).toBeInViewport({ ratio: 1 });
+});
+
+test('memory collapse recovers a delayed scroll once and yields to user input', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 400, height: 300 });
+  await page.goto('/tests/frontend/projects/?referenceTrial=translation');
+  const panel = page.getByRole('region', { name: 'Translation reference' });
+  const button = panel.locator('.memory > button');
+  const collapse = async () => {
+    await button.scrollIntoViewIfNeeded();
+    await button.press('Enter');
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Space');
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+    await expect(button).toBeFocused();
+  };
+  // Model the late nested-pane scroll observed through AT-SPI. The button
+  // keeps focus. Check that the injected movement really clipped it first.
+  const clip = async (wheel: boolean) => {
+    const clipped = await panel.evaluate(async (pane, wheel) => {
+      const frame = () =>
+        new Promise<void>((done) => requestAnimationFrame(() => done()));
+      await frame();
+      await frame();
+      if (wheel)
+        pane.dispatchEvent(
+          new WheelEvent('wheel', { bubbles: true, deltaY: -120 }),
+        );
+      pane.scrollTop = 0;
+      const hidden =
+        pane.querySelector('.memory > button')!.getBoundingClientRect().top >=
+        pane.getBoundingClientRect().bottom;
+      await frame();
+      await frame();
+      return hidden;
+    }, wheel);
+    expect(clipped).toBe(true);
+  };
+  await collapse();
+  await clip(false);
+  await expect(button).toBeInViewport({ ratio: 1 });
+  await expect(button).toBeFocused();
+  await clip(false);
+  await expect(button).not.toBeInViewport();
+  await collapse();
+  await clip(true);
+  await expect(button).not.toBeInViewport();
+  await expect(button).toBeFocused();
 });
