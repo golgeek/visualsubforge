@@ -7,6 +7,8 @@ historical-host comparison below. This is not a claim
 of complete VisualSubSync compatibility. The [host guide](plugin-host.md) records
 runtime limits and remaining physical-platform and broader compatibility gates.
 
+Start with the [Spanish checker tutorial](spanish-checker.md) for a read-only rule with a configurable exemption.
+
 ## VSS general plugins
 
 Choose a trusted package explicitly. General plugins run on demand with the

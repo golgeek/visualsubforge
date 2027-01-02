@@ -144,6 +144,8 @@ flags so the two binaries are siblings. The desktop never searches PATH for a
 plugin runner. See the [desktop plugin workflow](docs/plugin-desktop.md) for
 current controls and remaining acceptance gates.
 
+[Write a local Spanish checker](docs/spanish-checker.md) with a JavaScript package, synthetic subtitles and a translated finding.
+
 ## Focused validation
 
 Choose checks for the changed behavior; a zero-test harness or successful build

@@ -8,6 +8,8 @@ Mac and ARM64 VM workflows. The bounded historical checker/fix comparison also
 passes with [documented differences](plugin-api.md#historical-vss-comparison--2026-10-18).
 Physical platform acceptance remains open. See [desktop evidence](plugin-desktop.md).
 
+Try the [Spanish checker tutorial](spanish-checker.md) for a sample file, expected findings and an optional setting.
+
 ## Check, review and publish
 
 ```sh

@@ -12,6 +12,7 @@ import {
 export async function pluginLanguage({
   root,
   launch,
+  invoke,
   evidence,
   status,
   documentIs,
@@ -20,16 +21,18 @@ export async function pluginLanguage({
   record,
   quit,
 }) {
-  const original = 'Été 東京   ';
   for (const locale of ['en', 'fr', 'fr-CA']) {
     const language = resolveLanguage(locale, []);
     const t = createTranslator(language).t;
-    for (const kind of ['general', 'checker']) {
+    for (const kind of ['general', 'checker', 'spanish']) {
+      const original = kind === 'spanish' ? 'Vienes mañana?' : 'Été 東京   ';
       const profile = join(root, locale + '-' + kind);
       await mkdir(profile);
       const subtitle = join(profile, 'Sous-titres.srt');
       const plugin = join(profile, 'plugin');
-      await cp('examples/plugins/localized-' + kind, plugin, {
+      const example =
+        kind === 'spanish' ? 'spanish-question' : 'localized-' + kind;
+      await cp(join('examples/plugins', example), plugin, {
         recursive: true,
       });
       // Exercise the alternate filename through Rust capture as well as JS.
@@ -117,6 +120,13 @@ export async function pluginLanguage({
           picker.value = 'TrimLines';
           picker.dispatchEvent(new Event('change', { bubbles: true }));
         });
+      } else if (kind === 'spanish') {
+        await expectResult(
+          'dialog[open] ol',
+          fr
+            ? 'Vérifiez le signe ¿ dans le sous-titre 1'
+            : 'Check for a missing ¿ in cue 1',
+        );
       } else {
         await expectResult(
           'dialog[open] ol',
@@ -132,6 +142,69 @@ export async function pluginLanguage({
           ?.scrollIntoView({ block: 'center' }),
       );
       await browser.saveScreenshot(join(evidence, screenshot));
+      if (kind === 'spanish') {
+        assert.deepEqual(await invoke('automatic_choices'), []);
+        const toggle = 'dialog[open] .automatic label:first-child input';
+        for (const enabled of [true, false]) {
+          if (!enabled) await menu('plugins');
+          await until('automatic option', () => browser.$(toggle).isExisting());
+          const automatic = browser.$(toggle);
+          assert.equal(await automatic.isSelected(), !enabled);
+          await automatic.click();
+          await until(
+            'persist automatic ' + enabled,
+            async () =>
+              (await invoke('automatic_choices')).length === Number(enabled),
+          );
+          assert.equal(await automatic.isSelected(), enabled);
+          if (enabled) {
+            const [grant] = await invoke('automatic_choices');
+            assert.equal(grant.name, 'Spanish opening question mark');
+            assert.equal(grant.suggest, false);
+            assert.equal(grant.include, false);
+          }
+          await click(t('plugins:close'));
+          if (!(await browser.$('.review-dock .apply-all').isExisting()))
+            await menu('problems');
+          if (enabled) {
+            await expectResult(
+              '.review-dock .finding',
+              'Spanish opening question mark',
+            );
+            await expectResult('.review-dock .finding', '¿');
+          } else {
+            // The native list can be empty while the automatic checks reload.
+            // Wait for the completed batch alongside the empty message.
+            await expectResult(
+              '.review-dock .findings .breakdown ~ .empty',
+              t('findings:empty'),
+            );
+            assert.equal(
+              await browser.$('.review-dock .finding').isExisting(),
+              false,
+            );
+          }
+          assert.equal(
+            await browser
+              .$('.review-dock .findings [role="alert"]')
+              .isExisting(),
+            false,
+          );
+        }
+        const after = await status();
+        assert.deepEqual(after.cues, before.cues);
+        assert.equal(after.revision, before.revision);
+        assert.equal(after.dirty, before.dirty);
+        await record({
+          step: 'read-only Spanish checker, automatic opt-in and disable',
+          language,
+          locale,
+          kind,
+          screenshot,
+        });
+        await quit();
+        continue;
+      }
       await click(
         t(
           kind === 'general' ? 'plugins:previewAction' : 'plugins:previewFixes',

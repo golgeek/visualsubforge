@@ -28,6 +28,8 @@ by either action caption. Package names, subtitle edits, shortcuts and
 saved column widths stay the same. Run the checker again after editing
 a translation file.
 
+Follow the [Spanish checker tutorial](spanish-checker.md) to try a local advisory and a separate fix with Undo.
+
 ### Import a VSS folder
 
 A [timing INI](timing-presets.md#vss-compatibility) only transfers supported
