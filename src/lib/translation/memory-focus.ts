@@ -4,7 +4,9 @@
 export function watchMemoryCollapse(button: HTMLButtonElement) {
   const events = new AbortController();
   const observer = new IntersectionObserver(
-    ([entry]) => {
+    (entries) => {
+      // Only the latest observation describes the current clipping.
+      const entry = entries.at(-1);
       if (!entry || events.signal.aborted || entry.intersectionRatio === 1)
         return;
       stop();
