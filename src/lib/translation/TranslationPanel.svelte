@@ -64,7 +64,7 @@
   // fields during our serialized action. A new target resets the whole panel.
   let applying: 'offset' | 'languages' | 'memory' | null = $state(null);
   let memoryTitle: HTMLButtonElement;
-  let memoryDismiss: HTMLButtonElement | undefined;
+  let memoryDismiss = $state<HTMLButtonElement>();
   function revealMemoryFeedback(row: HTMLElement) {
     row.scrollIntoView({ block: 'nearest' });
   }
