@@ -421,4 +421,199 @@ fn season_review() {
         bytes.len(),
         start.elapsed() - indexed
     );
+
+    let batch: Vec<_> = (0..10_000).map(propose).collect();
+    let start = Instant::now();
+    let rows = index.compare_batch(&batch, || Ok(())).unwrap();
+    let elapsed = start.elapsed();
+    assert_eq!(rows.len(), 10_000);
+    for (i, row) in rows.iter().enumerate() {
+        assert!(row.earlier.is_none());
+        let saved = row.saved.as_ref().unwrap();
+        let expected = if (2000..3000).contains(&i) {
+            Duplicate
+        } else {
+            SameWording
+        };
+        assert_eq!(saved.comparison, expected);
+        assert_eq!(
+            snapshot.reviewed_pair(&saved.first).unwrap().id,
+            format!("{:032x}", i + 1)
+        );
+    }
+    eprintln!(
+        "10k batch {elapsed:?}, with saved evidence {:?}",
+        start.elapsed()
+    );
+
+    let repeated = || std::iter::repeat_n(&batch[0], MAX_RECORDS);
+    let at_limit = index.compare_batch(repeated(), || Ok(())).unwrap();
+    assert_eq!(at_limit.len(), MAX_RECORDS);
+    assert_eq!(at_limit.last().unwrap().earlier.as_ref().unwrap().first, 0);
+    drop(at_limit);
+    let unknown_size = repeated().chain([&batch[0]]).filter(|_| true);
+    assert!(index.compare_batch(unknown_size, || Ok(())).is_err());
+}
+
+#[test]
+fn show_first_strongest_saved_and_pending_matches_independently() {
+    let source = read(ORIGINAL, "vtt");
+    let target = read(TRANSLATION, "ass").copy_target();
+    let languages = languages();
+    let review = review(&source, &target, &languages);
+    let propose = |episode, positions: &[usize]| {
+        Review { episode, ..review }
+            .propose(&[0], positions, || Ok(()))
+            .unwrap()
+    };
+    let saved = |episode, positions: &[usize], id| {
+        propose(episode, positions)
+            .approve(format!("{id:032x}"))
+            .unwrap()
+    };
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("series.vsftm");
+    let original = Memory::create(&path, &[], || Ok(())).unwrap();
+    let mut memory = original
+        .version()
+        .replace(
+            [
+                term(),
+                saved("One", &[0], 1),
+                saved("Two", &[0, 1], 2),
+                saved("Three", &[0, 1], 3),
+                saved("Three", &[0, 1], 4),
+            ]
+            .into_iter()
+            .map(Ok),
+            &[],
+            || Ok(()),
+        )
+        .unwrap();
+    let index = memory.review_index(|| Ok(())).unwrap();
+    let alternative = propose("One", &[2]);
+    let other = propose("Four", &[0, 1]);
+    let repeat = propose("Three", &[0, 1]);
+    let new = review.propose(&[1], &[2], || Ok(())).unwrap();
+    let selected = [&alternative, &other, &repeat, &repeat, &repeat, &new, &new];
+    let results = index.compare_batch(selected, || Ok(())).unwrap();
+    let expected = [
+        (Some((Alternative, 1)), None),
+        (Some((SameWording, 2)), Some((Alternative, 0))),
+        (Some((Duplicate, 3)), Some((SameWording, 1))),
+        (Some((Duplicate, 3)), Some((Duplicate, 2))),
+        (Some((Duplicate, 3)), Some((Duplicate, 2))),
+        (None, None),
+        (None, Some((Duplicate, 5))),
+    ];
+    assert_eq!(results.len(), expected.len());
+    for (row, (stored, pending)) in results.iter().zip(expected) {
+        let saved = row.saved.as_ref().map(|m| {
+            let pair = memory.reviewed_pair(&m.first).unwrap();
+            (m.comparison, u32::from_str_radix(&pair.id, 16).unwrap())
+        });
+        assert_eq!(saved, stored);
+        assert_eq!(
+            row.earlier.as_ref().map(|m| (m.comparison, m.first)),
+            pending
+        );
+    }
+
+    // Removing earlier choices only changes pending evidence.
+    let fewer = index.compare_batch([&repeat, &new], || Ok(())).unwrap();
+    assert_eq!(fewer[0].saved, results[2].saved);
+    assert!(fewer.iter().all(|r| r.earlier.is_none()));
+    assert_eq!(memory.record_count(), 5);
+    assert_eq!(memory.publication(), index.publication());
+}
+
+#[test]
+fn saved_evidence_rejects_reused_publication_ids_and_edited_bytes() {
+    let source = read(ORIGINAL, "vtt");
+    let target = read(TRANSLATION, "ass").copy_target();
+    let languages = languages();
+    let review = review(&source, &target, &languages);
+    let proposal = || review.propose(&[0], &[0, 1], || Ok(())).unwrap();
+    let bytes = stage(vec![proposal().approve("1".repeat(32)).unwrap()]).unwrap();
+    let mut snapshot = Snapshot::open(Cursor::new(bytes.clone()), || Ok(())).unwrap();
+    let index = snapshot.review_index(|| Ok(())).unwrap();
+    let rows = index.compare_batch([&proposal()], || Ok(())).unwrap();
+    let row = &rows[0].saved.as_ref().unwrap().first;
+    let changed = stage(vec![proposal().approve("2".repeat(32)).unwrap()]).unwrap();
+    let mut other = open(&changed).unwrap();
+    assert_eq!(index.publication(), other.publication());
+    assert!(other.reviewed_pair(row).is_err());
+    assert_eq!(
+        open(&bytes).unwrap().reviewed_pair(row).unwrap().id,
+        "1".repeat(32)
+    );
+    *snapshot.reader.get_mut() = changed;
+    assert!(snapshot.reviewed_pair(row).is_err());
+}
+
+#[test]
+fn cancelled_batch_keeps_no_partial_matches_or_positions() {
+    let source = read(ORIGINAL, "vtt");
+    let target = read(TRANSLATION, "ass").copy_target();
+    let languages = languages();
+    let review = review(&source, &target, &languages);
+    let a = review.propose(&[0], &[0], || Ok(())).unwrap();
+    let b = review.propose(&[0], &[1], || Ok(())).unwrap();
+    let bytes = stage(vec![term()]).unwrap();
+    let index = open(&bytes).unwrap().review_index(|| Ok(())).unwrap();
+    for stop in 1..=4 {
+        let mut calls = 0;
+        assert_eq!(
+            index
+                .compare_batch([&a, &b, &a], || {
+                    calls += 1;
+                    if calls == stop {
+                        return Err("cancel".into());
+                    }
+                    Ok(())
+                })
+                .unwrap_err(),
+            "cancel"
+        );
+    }
+    assert!(index.compare_batch([], || Err("cancel".into())).is_err());
+    let oversized = std::iter::repeat_n(&a, MAX_RECORDS + 1);
+    assert!(
+        index
+            .compare_batch(oversized, || panic!("count known"))
+            .is_err()
+    );
+    let rows = index.compare_batch([&a], || Ok(())).unwrap();
+    assert!(rows[0].saved.is_none() && rows[0].earlier.is_none());
+}
+
+#[test]
+fn earlier_matches_respect_language_variants_and_direction() {
+    let source = read(ORIGINAL, "vtt");
+    let target = read(TRANSLATION, "ass").copy_target();
+    let languages = languages();
+    let review = review(&source, &target, &languages);
+    let propose = |from: &str, to: &str| {
+        let languages = TranslationLanguages {
+            source: Some(from.parse().unwrap()),
+            target: Some(to.parse().unwrap()),
+        };
+        Review {
+            languages: &languages,
+            ..review
+        }
+        .propose(&[0], &[0], || Ok(()))
+        .unwrap()
+    };
+    let bytes = stage(vec![]).unwrap();
+    let index = open(&bytes).unwrap().review_index(|| Ok(())).unwrap();
+    let ca = propose("en-US", "fr-CA");
+    let fr = propose("en-US", "fr-FR");
+    let reverse = propose("fr-CA", "en-US");
+    let rows = index
+        .compare_batch([&ca, &fr, &reverse, &fr], || Ok(()))
+        .unwrap();
+    assert!(rows[..3].iter().all(|r| r.earlier.is_none()));
+    let repeated = rows[3].earlier.as_ref().unwrap();
+    assert_eq!((repeated.comparison, repeated.first), (Duplicate, 1));
 }

@@ -122,8 +122,24 @@ when identifying repeats. For example, splitting an earlier target cue moves
 later cues without changing their translations. Two identical target groups
 at the same times with the same speakers can therefore count as a repeat
 for the same source occurrence. Comparison hints never replace or remove
-entries. Review multiple proposals against the same
-snapshot separately from checking for repeats within a batch.
+entries.
+
+Pass the current ordered selection to `Index::compare_batch` on a worker.
+Each result describes two independent comparisons. One checks the saved
+snapshot. The other checks only earlier proposals in this selection. A
+missing match means new source wording in that collection. For example,
+if two identical groups have never been saved, both are new to the memory.
+The second also points to the first proposal as a duplicate.
+
+Each comparison returns one example. A duplicate takes priority over the
+same wording from another occurrence, which takes priority over an
+alternative. Ties use the first matching entry in file or selection order.
+Use `reviewed_pair` on the captured memory to read the saved example,
+including its ID. It checks the snapshot digest and rereads the indexed
+row. The earlier proposal position is zero-based. Recompute the batch
+after skipping, reordering or regrouping proposals. Cancellation discards
+the entire result. Review at most 200,000 proposals at once. The size and
+record limits for the resulting file still apply separately.
 
 A proposal has no record ID. After explicit approval, `Proposal::approve`
 takes a new ID and returns a record without writing it. The caller must

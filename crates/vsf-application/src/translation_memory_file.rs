@@ -3,7 +3,7 @@
 //! the caller. A save lease coordinates VSF writers across file replacement.
 use crate::{
     Result, atomic_file, new_output, regular_file, save_lease,
-    translation_memory::{MAX_BYTES, Publication, Record, Snapshot, write_snapshot},
+    translation_memory::{MAX_BYTES, Pair, Publication, Record, Snapshot, review, write_snapshot},
 };
 use same_file::Handle;
 use std::{
@@ -165,8 +165,13 @@ impl Memory {
     pub fn review_index(
         &mut self,
         checkpoint: impl FnMut() -> Result<()>,
-    ) -> Result<crate::translation_memory::review::Index> {
+    ) -> Result<review::Index> {
         self.snapshot.review_index(checkpoint)
+    }
+
+    /// Read the matching saved evidence from this captured file only.
+    pub fn reviewed_pair(&mut self, row: &review::SavedRow) -> Result<Pair> {
+        self.snapshot.reviewed_pair(row)
     }
 
     pub fn record_count(&self) -> usize {
