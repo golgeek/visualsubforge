@@ -1766,7 +1766,12 @@ through the commit.
 On a worker, `translation_memory::review` copies explicitly selected cue
 groups from the accepted target and immutable reference. It uses Translation
 Reference speaker evidence and the snapshot’s group validation. Its disposable
-index holds hashes of raw wording and stable provenance for one publication.
+index maps hashes of raw wording and stable provenance to the first matching
+record in one publication. The worker compares each selection with that
+index and a separate index of earlier proposals. Saved matches carry the
+snapshot digest and row position so the file adapter can retrieve one
+verified example without caching private dialogue. Earlier proposal positions
+apply only to the selection in that order.
 A proposal shares the pair fields but has no record ID. Comparison cannot
 authorize an entry. The application returns a record only on a separate
 approval call. No desktop approval command or automatic publication is wired.

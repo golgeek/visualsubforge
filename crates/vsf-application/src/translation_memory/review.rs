@@ -12,7 +12,7 @@ use crate::{
 };
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     io::{Read, Seek},
 };
 use subtitle_core::Cue;
@@ -231,36 +231,87 @@ impl Keys {
     }
 }
 
+/// First row with the strongest relationship. The saved row belongs to
+/// one snapshot. Earlier positions count only the proposals supplied.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Match<T> {
+    pub comparison: Comparison,
+    pub first: T,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct SavedRow {
+    digest: Key,
+    position: usize,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Assessment {
+    pub saved: Option<Match<SavedRow>>,
+    pub earlier: Option<Match<usize>>,
+}
+
+#[derive(Default)]
+struct Positions {
+    sources: HashMap<Key, usize>,
+    wording: HashMap<Key, usize>,
+    occurrences: HashMap<Key, usize>,
+}
+
+impl Positions {
+    fn insert(&mut self, keys: Keys, position: usize) {
+        self.sources.entry(keys.source).or_insert(position);
+        self.wording.entry(keys.wording).or_insert(position);
+        self.occurrences.entry(keys.occurrence).or_insert(position);
+    }
+
+    fn find(&self, keys: &Keys) -> Option<Match<usize>> {
+        let (comparison, &first) = if let Some(i) = self.occurrences.get(&keys.occurrence) {
+            (Comparison::Duplicate, i)
+        } else if let Some(i) = self.wording.get(&keys.wording) {
+            (Comparison::SameWording, i)
+        } else {
+            (Comparison::Alternative, self.sources.get(&keys.source)?)
+        };
+        Some(Match { comparison, first })
+    }
+}
+
 /// Disposable comparison index for one validated memory. Build once per
 /// review, independent of the number of proposed groups.
 pub struct Index {
     publication: Publication,
     digest: Key,
-    sources: HashSet<Key>,
-    wording: HashSet<Key>,
-    occurrences: HashSet<Key>,
+    positions: Positions,
 }
 
 impl<R: Read + Seek> Snapshot<R> {
     pub fn review_index(&mut self, mut checkpoint: impl FnMut() -> Result<()>) -> Result<Index> {
-        let mut index = Index {
-            publication: self.publication().clone(),
-            digest: self.digest(),
-            sources: HashSet::new(),
-            wording: HashSet::new(),
-            occurrences: HashSet::new(),
-        };
+        let mut positions = Positions::default();
         for i in 0..self.record_count() {
             checkpoint()?;
             if let Record::Pair(pair) = self.get(i)? {
-                let keys = Keys::new(&pair)?;
-                index.sources.insert(keys.source);
-                index.wording.insert(keys.wording);
-                index.occurrences.insert(keys.occurrence);
+                positions.insert(Keys::new(&pair)?, i);
             }
         }
         checkpoint()?;
-        Ok(index)
+        Ok(Index {
+            publication: self.publication().clone(),
+            digest: self.digest(),
+            positions,
+        })
+    }
+
+    /// Reread one example for display. A captured row cannot address a
+    /// different snapshot even if someone reused both publication IDs.
+    pub fn reviewed_pair(&mut self, row: &SavedRow) -> Result<Pair> {
+        if row.digest != self.digest() {
+            return Err("Translation memory changed. Review the pairs again.".into());
+        }
+        match self.get(row.position)? {
+            Record::Pair(pair) => Ok(pair),
+            Record::Term(_) => Err("Expected a translation pair".into()),
+        }
     }
 }
 
@@ -275,14 +326,48 @@ impl Index {
 
     pub fn compare(&self, proposal: &Proposal) -> Result<Comparison> {
         let keys = Keys::new(proposal.evidence())?;
-        Ok(if self.occurrences.contains(&keys.occurrence) {
-            Comparison::Duplicate
-        } else if self.wording.contains(&keys.wording) {
-            Comparison::SameWording
-        } else if self.sources.contains(&keys.source) {
-            Comparison::Alternative
-        } else {
-            Comparison::New
-        })
+        Ok(self
+            .positions
+            .find(&keys)
+            .map_or(Comparison::New, |m| m.comparison))
+    }
+
+    /// Recompute for the current ordered selection after a skip or regrouping.
+    /// No match in either collection means new wording in that collection.
+    /// A pending group never changes the saved classification.
+    pub fn compare_batch<'a>(
+        &self,
+        proposals: impl IntoIterator<Item = &'a Proposal>,
+        mut checkpoint: impl FnMut() -> Result<()>,
+    ) -> Result<Vec<Assessment>> {
+        const TOO_MANY: &str = "Review at most 200,000 translation pairs at once";
+        let proposals = proposals.into_iter();
+        if proposals.size_hint().0 > super::MAX_RECORDS {
+            return Err(TOO_MANY.into());
+        }
+        let mut earlier = Positions::default();
+        let mut results = Vec::new();
+        for proposal in proposals {
+            checkpoint()?;
+            if results.len() == super::MAX_RECORDS {
+                return Err(TOO_MANY.into());
+            }
+            let keys = Keys::new(proposal.evidence())?;
+            let saved = self.positions.find(&keys).map(|m| Match {
+                comparison: m.comparison,
+                first: SavedRow {
+                    digest: self.digest,
+                    position: m.first,
+                },
+            });
+            let pending = earlier.find(&keys);
+            earlier.insert(keys, results.len());
+            results.push(Assessment {
+                saved,
+                earlier: pending,
+            });
+        }
+        checkpoint()?;
+        Ok(results)
     }
 }
