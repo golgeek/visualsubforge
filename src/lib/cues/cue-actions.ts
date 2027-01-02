@@ -181,6 +181,22 @@ export async function runCueAction(
   });
 }
 
+// Textarea boundaries and JS string lengths both use UTF-16. Only accept the
+// exact LF → \N expansion performed by Source::prepare_text for ASS/SSA.
+export function acceptedSelection(
+  draft: string,
+  accepted: string,
+  styled: boolean,
+  start: number,
+  end: number,
+): [number, number] | null {
+  if (draft === accepted) return [start, end];
+  if (!styled || draft.replaceAll('\n', '\\N') !== accepted) return null;
+  const offset = (at: number) =>
+    draft.slice(0, at).replaceAll('\n', '\\N').length;
+  return [offset(start), offset(end)];
+}
+
 export async function formatCueText(
   owners: {
     workspace: Workspace;
@@ -195,24 +211,31 @@ export async function formatCueText(
   const textEditor = owners.editor();
   if (workspace.busy || workspace.confirming || !cue || !textEditor) return;
   const editor = textEditor;
-  const before = subtitles.text;
+  const before = editor.value;
   const beforeStyle = subtitles.style;
   const generation = subtitles.snapshot.generation;
   const id = subtitles.selected;
-  const start = textEditor.selectionStart;
-  const end = textEditor.selectionEnd;
+  const { selectionStart, selectionEnd, selectionDirection } = editor;
   await workspace.task(async () => {
     if (!(await subtitles.apply())) return;
     if (
       !owners.alive() ||
       subtitles.snapshot.generation !== generation ||
       subtitles.selected !== id ||
-      subtitles.text !== before ||
       subtitles.style !== beforeStyle
     )
       return;
+    const accepted = subtitles.text;
+    const range = acceptedSelection(
+      before,
+      accepted,
+      subtitles.styled,
+      selectionStart,
+      selectionEnd,
+    );
+    if (!range) return;
     const snapshot = subtitles.snapshot;
-    const result = await textFormat(before, start, end, style, {
+    const result = await textFormat(accepted, ...range, style, {
       generation: snapshot.generation,
       revision: snapshot.revision,
       cueId: cue.id,
@@ -223,7 +246,7 @@ export async function formatCueText(
       subtitles.snapshot !== snapshot ||
       subtitles.selected !== id ||
       subtitles.style !== beforeStyle ||
-      subtitles.text !== before
+      subtitles.text !== accepted
     )
       return;
     subtitles.text = result.text;
@@ -231,8 +254,15 @@ export async function formatCueText(
     // formatted result its own Rust history entry.
     if (!(await subtitles.apply(null)) || !owners.alive()) return;
     await tick();
+    if (
+      editor !== owners.editor() ||
+      editor.value !== result.text ||
+      subtitles.selected !== id ||
+      subtitles.snapshot.generation !== generation
+    )
+      return;
     editor.focus();
-    editor.setSelectionRange(result.start, result.end);
+    editor.setSelectionRange(result.start, result.end, selectionDirection);
     workspace.notice = interfaceText().t('operations:formatted');
   });
 }

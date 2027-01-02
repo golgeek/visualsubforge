@@ -2,6 +2,158 @@ use super::*;
 use subtitle_core::{CueId, Editor, Milliseconds};
 
 #[test]
+fn line_color_uses_source_caret_and_keeps_other_lines_and_emphasis() {
+    let style: Format = serde_json::from_str(r#"{"lineColor":{"rgb":[255,0,0],"extended":true}}"#)
+        .expect("the editor's line color command");
+    let text = "😀\n<i>déjà</i>\nend";
+    let result = format_selection(text, 7, 7, style).unwrap();
+    assert_eq!(result.text, "😀\n<i>{\\1c&H0000FF&}déjà{\\1c}</i>\nend");
+    assert_eq!(result.start, result.end);
+    assert_eq!(result.start, 7 + r"{\1c&H0000FF&}".len() as u32);
+}
+
+fn line_color(rgb: [u8; 3]) -> Format {
+    Format::LineColor {
+        rgb,
+        extended: true,
+    }
+}
+
+#[test]
+fn line_color_does_not_depend_on_an_uppercase_ass_reset() {
+    let red = line_color([255, 0, 0]);
+    let result = format_ass_selection(r"A{\1C}\NB", 0, 0, red, false).unwrap();
+    assert_eq!(result.text, r"{\1c&H0000FF&}A{\1c}{\1C}\NB");
+    let source = r"{\1C&HABCDEF&}A\NB\NC";
+    let at = source.find("B\\N").unwrap() as u32;
+    let result = format_ass_selection(source, at, at, red, false).unwrap();
+    assert_eq!(result.text, r"{\1C&HABCDEF&}A\N{\1c&H0000FF&}B{\1c}\NC");
+
+    let source = r"{\c&H123456&}A\N{\1C&HABCDEF&\i1}B{\C}\NC";
+    let at = source.find("B{").unwrap() as u32;
+    let result = format_ass_selection(source, at, at, red, false).unwrap();
+    assert_eq!(
+        result.text,
+        r"{\c&H123456&}A\N{\1C&HABCDEF&\i1}{\1c&H0000FF&}B{\1c&H123456&}{\C}\NC"
+    );
+    let again = format_ass_selection(&result.text, result.start, result.end, red, false).unwrap();
+    assert_eq!(again.text, result.text);
+}
+
+#[test]
+fn line_color_soft_break_uses_ass_wrapping() {
+    let red = line_color([255, 0, 0]);
+    let result = format_ass_selection(r"A\nB\NC", 3, 3, red, false).unwrap();
+    assert_eq!(result.text, r"{\1c&H0000FF&}A\nB{\1c}\NC");
+    let source = r"{\q2}A\nB{\q1}\nC\ND";
+    let at = source.find('C').unwrap() as u32;
+    let result = format_ass_selection(source, at, at, red, false).unwrap();
+    assert_eq!(result.text, r"{\q2}A\n{\1c&H0000FF&}B{\q1}\nC{\1c}\ND");
+    let source = r"{\q2}A{\rTitle}\nB\NC";
+    let at = source.find('B').unwrap() as u32;
+    let result = format_ass_selection(source, at, at, red, false).unwrap();
+    assert_eq!(result.text, r"{\q2}A{\rTitle}\n{\1c&H0000FF&}B{\1c}\NC");
+    let source = r"{\i1}A\nB\NC";
+    let result = format_selection(source, 8, 8, red).unwrap();
+    assert_eq!(result.text, r"{\i1}{\1c&H0000FF&}A\nB{\1c}\NC");
+    let result = format_selection(r"{\q2}A\nB\NC", 8, 8, red).unwrap();
+    assert_eq!(result.text, r"{\q2}A\n{\1c&H0000FF&}B{\1c}\NC");
+}
+
+#[test]
+fn line_color_replaces_its_span_without_stacking_or_recoloring_neighbors() {
+    let source = r"{\an8\i1}One{\i0}\NDeux\N三";
+    let red = format_ass_selection(source, 0, 0, line_color([255, 0, 0]), false).unwrap();
+    let at = red.text.find("Deux").unwrap() as u32;
+    let yellow =
+        format_ass_selection(&red.text, at, at + 2, line_color([255, 255, 0]), false).unwrap();
+    assert_eq!(
+        yellow.text,
+        r"{\an8\i1}{\1c&H0000FF&}One{\1c}{\i0}\N{\1c&H00FFFF&}Deux{\1c}\N三"
+    );
+    let blue = format_ass_selection(
+        &yellow.text,
+        yellow.start,
+        yellow.end,
+        line_color([0, 0, 255]),
+        false,
+    )
+    .unwrap();
+    assert_eq!(blue.text, yellow.text.replace("00FFFF", "FF0000"));
+    assert_eq!((blue.start, blue.end), (yellow.start, yellow.end));
+    let again = format_ass_selection(
+        &blue.text,
+        blue.start,
+        blue.end,
+        line_color([0, 0, 255]),
+        false,
+    )
+    .unwrap();
+    assert_eq!(again.text, blue.text);
+}
+
+#[test]
+fn line_color_restores_inherited_primary_color_and_honors_named_resets() {
+    let source = r"{\1C&h3aB4ef&\i1}One\NDeux{\b1}!\N三";
+    let at = source.find("Deux").unwrap() as u32;
+    let green = line_color([0, 255, 0]);
+    let colored = format_selection(source, at, at, green).unwrap();
+    assert_eq!(
+        colored.text,
+        r"{\1C&h3aB4ef&\i1}One\N{\1c&H00FF00&}Deux{\b1}!{\1c&H3AB4EF&}\N三"
+    );
+    let source = r"{\c&HFF00FF&}One\N{\rTitle\u1}Deux\N三";
+    let at = source.find("Deux").unwrap() as u32;
+    let colored = format_ass_selection(source, at, at, green, false).unwrap();
+    assert_eq!(
+        colored.text,
+        r"{\c&HFF00FF&}One\N{\rTitle\u1}{\1c&H00FF00&}Deux{\1c}\N三"
+    );
+}
+
+#[test]
+fn line_color_refuses_ambiguous_srt_escapes_and_protected_content() {
+    let white = line_color([255; 3]);
+    assert!(format_webvtt_selection("one", 0, 0, white).is_err());
+    assert!(
+        format_selection(
+            "one",
+            0,
+            0,
+            Format::LineColor {
+                rgb: [255; 3],
+                extended: false
+            }
+        )
+        .is_err()
+    );
+    for literal in [r"C:\New", r"a\nb", r"a\hb", r"\{literal\}", r"a\}"] {
+        let source = format!("One\n{literal}");
+        assert!(format_selection(&source, 0, 0, white).is_err(), "{source}");
+    }
+    for source in [
+        r"{\1c&HXYFFFF&}One",
+        r"{\c&H0000ff&\1c&Habcdef&}One",
+        r"ab{\1c}cd",
+        r"ab{\rTitle}cd",
+        r"{\fad(50,50)}One",
+        r"{\p1}m 1 2 l 3 4",
+        r"{\t(\c&HFFFFFF&)}One",
+        r"{\i1",
+        "<i>One",
+        "  ",
+        "<b></b>",
+        r"tail\",
+    ] {
+        assert!(format_selection(source, 0, 0, white).is_err(), "{source}");
+    }
+    assert!(format_selection("One\nTwo", 0, 6, white).is_err());
+    assert!(format_ass_selection(r"a\Nb", 2, 2, white, false).is_err());
+    assert!(format_selection("😀", 1, 1, white).is_err());
+    assert!(format_selection(&"x".repeat(MAX_CUE_BYTES), 0, 0, white).is_err());
+}
+
+#[test]
 fn ass_search_protects_escapes_and_comments_but_treats_html_as_visible_text() {
     let doc = document(&[r"First\N世界{translator note}<i>literal</i>"]);
     let format = subtitle_formats::Format::Ass;

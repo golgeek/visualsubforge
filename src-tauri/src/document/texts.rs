@@ -279,7 +279,7 @@ impl Documents {
         style: text::Format,
         context: Option<&crate::text_review::FormattingContext>,
     ) -> Result<text::Formatted> {
-        let (format, inherited) = {
+        let (format, script) = {
             let store = self.0.lock().map_err(|_| "Document state unavailable")?;
             let loaded = store.loaded.as_ref();
             if let Some(context) = context
@@ -299,42 +299,29 @@ impl Documents {
             let format = loaded.map_or(subtitle_formats::Format::Srt, |loaded| {
                 loaded.source().format()
             });
+            if matches!(style, text::Format::LineColor { .. }) && context.is_none() {
+                return Err("Line color requires a current cue; select the cue again".into());
+            }
             if format == subtitle_formats::Format::WebVtt && context.is_none() {
                 return Err(
                     "WebVTT formatting requires a current cue; select the cue again".into(),
                 );
             }
-            let inherited = if let Some(source) = loaded.and_then(|loaded| loaded.source().ass()) {
-                let context = context
-                    .ok_or("ASS/SSA formatting requires a current cue and assigned style")?;
-                let definition = source.styles().iter().find(|style| style.name == context.style_name)
-                    .ok_or("The assigned style is undefined; choose an existing style before formatting")?;
-                let field = match style {
-                    text::Format::Bold => "Bold",
-                    text::Format::Italic => "Italic",
-                    text::Format::Underline => "Underline",
-                };
-                let value = definition
-                    .fields
-                    .iter()
-                    .find(|(name, _)| name.eq_ignore_ascii_case(field))
-                    .map(|(_, value)| value.trim())
-                    .unwrap_or("0");
-                Some(
-                    value.parse::<i32>().map_err(|_| {
-                        format!("Style {field} is not a valid integer; edit tags manually")
-                    })? != 0,
-                )
-            } else {
-                None
-            };
-            (format, inherited)
+            // The immutable script is Arc-backed. Resolve styles and wrapping outside the lock.
+            (
+                format,
+                loaded.and_then(|loaded| loaded.source().ass()).cloned(),
+            )
         };
-        match (format, inherited) {
+        match (format, script) {
             (subtitle_formats::Format::WebVtt, _) => {
                 text::format_webvtt_selection(text, start, end, style)
             }
-            (_, Some(inherited)) => text::format_ass_selection(text, start, end, style, inherited),
+            (_, Some(script)) => {
+                let context = context
+                    .ok_or("ASS/SSA formatting requires a current cue and assigned style")?;
+                text::format_ass_draft(text, start, end, style, &script, &context.style_name)
+            }
             (_, None) => text::format_selection(text, start, end, style),
         }
         .map_err(|error| error.to_string())
