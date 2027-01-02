@@ -5,6 +5,8 @@ pub mod profile;
 mod text;
 mod tti;
 
+pub(crate) use text::{italic_toggle, row_span};
+
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 

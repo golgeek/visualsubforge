@@ -4,6 +4,7 @@ export const fields = [
   'language',
   'country',
   'originalTitle',
+  'episodeTitle',
   'translatedTitle',
   'translator',
   'publisher',
@@ -38,6 +39,7 @@ export function blank(): Draft {
       language: '',
       country: '',
       originalTitle: '',
+      episodeTitle: '',
       translatedTitle: '',
       translator: '',
       publisher: '',
@@ -49,6 +51,7 @@ export function blank(): Draft {
     },
     profile: basic,
     lastPicture: '',
+    normalizeOpenAttributes: false,
   };
 }
 export function place(
@@ -126,13 +129,14 @@ export function readPresets(raw: string): Preset[] {
         new TextEncoder().encode(item.profile).byteLength > 65536 ||
         !fields.every(
           (f) =>
-            typeof item.settings?.[f] === 'string' &&
-            item.settings[f].length <= 128,
+            (f === 'episodeTitle' && item.settings?.[f] === undefined) ||
+            (typeof item.settings?.[f] === 'string' &&
+              item.settings[f].length <= 128),
         )
       )
         continue;
       const settings = blank().settings;
-      for (const field of fields) settings[field] = item.settings[field];
+      for (const field of fields) settings[field] = item.settings[field] ?? '';
       result.push({ name: item.name, profile: item.profile, settings });
     }
     return result;

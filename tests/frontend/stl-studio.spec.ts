@@ -1,4 +1,64 @@
 import { expect, test } from '@playwright/test';
+test('STL import: retain settings and opt in to removal of incompatible attributes', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/conversion/?language=fr&studio&master');
+  const box = page.locator('dialog');
+  await expect(box.getByText(/demo.stl/)).toBeVisible();
+  await box.getByText('Programme et livraison', { exact: true }).click();
+  await expect(box.getByLabel('Titre original', { exact: true })).toHaveValue(
+    'Mire',
+  );
+  await expect(
+    box.getByLabel('Titre de l’épisode', { exact: true }),
+  ).toHaveValue('Essai');
+  const control = box.getByRole('checkbox', {
+    name: /Retirer les 2 commandes/,
+  });
+  await expect(control).not.toBeChecked();
+  await control.check();
+  await box.getByText('Vérifier la conversion', { exact: true }).click();
+  await expect(page.locator('#test')).toHaveAttribute(
+    'data-studio',
+    /normalizeOpenAttributes/,
+  );
+  const request = JSON.parse(
+    (await page.locator('#test').getAttribute('data-studio'))!,
+  );
+  expect(request.normalizeOpenAttributes).toBe(true);
+  expect(request.settings.placements[0]).toEqual({
+    cueId: '1',
+    row: 3,
+    align: 0,
+    offsets: [5],
+  });
+});
+test('STL SME: identify both missing inputs before review and focus the correct fields', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/conversion/?language=fr&studio');
+  const box = page.locator('dialog');
+  await box.locator('select').first().selectOption('stl25');
+  await box.getByText('Profil de contrôle', { exact: true }).first().click();
+  await box
+    .locator('select')
+    .filter({ has: page.locator('option[value="delivery"]') })
+    .selectOption('delivery');
+  const fix = box.getByRole('button', { name: 'Renseigner le titre original' });
+  await fix.click();
+  const title = box.getByLabel('Titre original', { exact: true });
+  await expect(title).toBeFocused();
+  await title.fill('Mire');
+  await expect(fix).toHaveCount(0);
+  const last = box.getByRole('button', {
+    name: 'Indiquer la dernière image utile',
+  });
+  await last.click();
+  const input = box.getByLabel('Dernière image utile', { exact: true });
+  await expect(input).toBeFocused();
+  await input.fill('00:00:05:24');
+  await expect(last).toHaveCount(0);
+});
 for (const width of [400, 1100])
   test(`STL ${width}: profile, cue placement, proof, invalidation`, async ({
     page,

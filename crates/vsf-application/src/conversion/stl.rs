@@ -1,6 +1,8 @@
-//! Export-only EBU Tech 3264-E (§4). GSI is decimal text, TTI times are binary.
+//! Binary EBU Tech 3264-E (§4). GSI is decimal text, TTI times are binary.
 mod cct00;
 mod gsi;
+mod import;
+pub use import::{StlImport, StlOrigin, import_stl};
 mod layout;
 mod lines;
 use super::{
@@ -14,12 +16,14 @@ use subtitle_core::{Cue, Document};
 use subtitle_formats::Source;
 
 /// Empty fields preserve the original STL25 export defaults.
-#[derive(Default, Clone, Debug, Deserialize, Serialize)]
+#[derive(Default, Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StlSettings {
     pub language: String,
     pub original_title: String,
+    #[serde(default)]
+    pub episode_title: String,
     pub translated_title: String,
     pub translator: String,
     pub publisher: String,
@@ -32,7 +36,7 @@ pub struct StlSettings {
     pub placements: Vec<StlPlacement>,
 }
 
-#[derive(Default, Clone, Debug, Deserialize, Serialize)]
+#[derive(Default, Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StlPlacement {
@@ -78,6 +82,7 @@ pub(super) fn propose(
     source: &Source,
     mut report: ConversionReport,
     settings: &StlSettings,
+    origin: Option<&StlOrigin>,
     mut frames: Option<&mut Vec<StlFrame>>,
     checkpoint: &mut impl FnMut() -> Result<()>,
 ) -> Result<Proposal> {
@@ -98,6 +103,7 @@ pub(super) fn propose(
     }
 
     let mut bytes = gsi::header(count, settings, &mut report);
+    let (group, first_number) = origin.map_or((0, 1), |o| o.header(&mut bytes, settings, count));
     if source.ass().is_some() {
         report.issue("stl_script",Severity::Loss,"Script metadata, attachments, styles (including their colors), layers, margins and actor names are omitted. Unmarked lines use white.",1,None,"");
         super::script::omitted_records(document, source, &mut report, checkpoint)?;
@@ -145,13 +151,17 @@ pub(super) fn propose(
         let id = cue.id().0.to_string();
         let placement = placements.remove(id.as_str());
         let mut rows = Vec::new();
-        let field = layout::text_field(
-            cue,
-            source,
-            placement,
-            &mut report,
-            frames.as_ref().map(|_| &mut rows),
-        );
+        let field = match origin {
+            Some(o) => o.text_field(cue, source, placement, &mut report, &mut rows)?,
+            None => layout::text_field(
+                cue,
+                source,
+                placement,
+                None,
+                &mut report,
+                frames.as_ref().map(|_| &mut rows),
+            ),
+        };
         if let Some(frames) = frames.as_deref_mut() {
             frames.push(StlFrame { cue_id: id, rows });
         }
@@ -165,8 +175,19 @@ pub(super) fn propose(
             continue;
         };
         let mut block = [0x8f; TTI];
-        let [lo, hi] = ((index + 1) as u16).to_le_bytes();
-        block[..5].copy_from_slice(&[0, lo, hi, 0xff, 0]);
+        let Some(number) = first_number.checked_add(index as u16) else {
+            report.issue(
+                "stl_number",
+                Severity::Blocked,
+                "Subtitle numbering exceeds 65,535.",
+                1,
+                Some(cue),
+                &first_number.to_string(),
+            );
+            continue;
+        };
+        let [lo, hi] = number.to_le_bytes();
+        block[..5].copy_from_slice(&[group, lo, hi, 0xff, 0]);
         block[5..9].copy_from_slice(&start);
         block[9..13].copy_from_slice(&end);
         block[13..16].copy_from_slice(&[vp, align, 0]);

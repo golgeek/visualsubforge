@@ -32,6 +32,32 @@
   const draft = $derived(session.draft);
   const settings = $derived(draft.settings);
   const cue = $derived(cues[index]);
+  let programme: HTMLDetailsElement;
+  let rules: HTMLDetailsElement;
+  function focusInput(group: HTMLDetailsElement, key: string) {
+    group.open = true;
+    const input = group.querySelector<HTMLInputElement>(`input[name="${key}"]`);
+    input?.focus();
+    input?.scrollIntoView({ block: 'center' });
+  }
+  function required(profile: string, key: string) {
+    try {
+      return JSON.parse(profile)?.[key] === true;
+    } catch {
+      return false;
+    }
+  }
+  const needTitle = $derived(
+    required(draft.profile, 'require_programme_title') &&
+      !settings.originalTitle.trim(),
+  );
+  const needEpisode = $derived(
+    required(draft.profile, 'require_episode_title') &&
+      !settings.episodeTitle?.trim(),
+  );
+  const needLast = $derived(
+    usesLastPicture(draft.profile) && !draft.lastPicture.trim(),
+  );
   const placement = $derived(
     settings.placements.find((p) => p.cueId === String(cue?.id)),
   );
@@ -133,7 +159,42 @@
 
 <fieldset disabled={!session.canConfigure}>
   <legend>EBU STL · 25</legend>
-  <details>
+  {#if session.master}
+    <p class="master">{t('masterCopy', { name: session.master.name })}</p>
+    {#if session.master.openAttributes}
+      <label class="normalize">
+        <input
+          type="checkbox"
+          checked={!!draft.normalizeOpenAttributes}
+          onchange={(e) =>
+            session.edit({
+              ...draft,
+              normalizeOpenAttributes: e.currentTarget.checked,
+            })}
+        />{t('normalizeSpot', { total: session.master.openAttributes })}
+      </label>
+      <p>{t('attributeHint')}</p>
+    {/if}
+  {/if}
+  {#if needTitle || needEpisode || needLast}
+    <div class="required-fields">
+      <strong>{t('beforeCheck')}</strong>
+      {#if needTitle}<button
+          onclick={() => focusInput(programme, 'originalTitle')}
+        >
+          {t('enterTitle')}
+        </button>{/if}
+      {#if needEpisode}<button
+          onclick={() => focusInput(programme, 'episodeTitle')}
+        >
+          {t('enterEpisode')}
+        </button>{/if}
+      {#if needLast}<button onclick={() => focusInput(rules, 'lastPicture')}>
+          {t('enterLast')}
+        </button>{/if}
+    </div>
+  {/if}
+  <details bind:this={programme}>
     <summary>{t('programme')}</summary>
     <div class="fields">
       <label>
@@ -164,6 +225,7 @@
     <div class="fields">
       {#each fields as key (key)}<label>
           {t(key)}<input
+            name={key}
             type={key.endsWith('Date') ? 'date' : 'text'}
             placeholder={key === 'programmeStart' ? 'HH:MM:SS:FF' : ''}
             maxlength={limits[key] ?? 32}
@@ -266,7 +328,7 @@
       <p>{t('positionHelp')}</p>
     {/if}
   </details>
-  <details>
+  <details bind:this={rules}>
     <summary>{t('stlProfile')}</summary>
     <div class="fields">
       <label>
@@ -288,6 +350,7 @@
       </label>
       <label>
         {t('lastPicture')}<input
+          name="lastPicture"
           placeholder="HH:MM:SS:FF"
           disabled={!usesLastPicture(draft.profile)}
           maxlength="11"
@@ -317,6 +380,29 @@
 </fieldset>
 
 <style>
+  .master {
+    overflow-wrap: anywhere;
+  }
+  .required-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    padding: 8px 0;
+  }
+  .required-fields strong {
+    width: 100%;
+  }
+  label.normalize {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  label.normalize input {
+    width: auto;
+    flex: none;
+  }
+
   fieldset,
   details,
   label,

@@ -729,11 +729,12 @@ pub async fn choose_file(
             FileChoice::ReviewScenes => dialog
                 .add_filter(filter, &["scenechange"])
                 .blocking_pick_file(),
-            FileChoice::ReviewOriginal | FileChoice::ReviewRevised | FileChoice::Subtitles => {
-                dialog
-                    .add_filter(filter, &["srt", "ass", "ssa", "vtt"])
-                    .blocking_pick_file()
-            }
+            FileChoice::Subtitles => dialog
+                .add_filter(filter, &["srt", "ass", "ssa", "vtt", "stl"])
+                .blocking_pick_file(),
+            FileChoice::ReviewOriginal | FileChoice::ReviewRevised => dialog
+                .add_filter(filter, &["srt", "ass", "ssa", "vtt"])
+                .blocking_pick_file(),
             FileChoice::SaveSubtitles
             | FileChoice::ExportSrt
             | FileChoice::ExportAss

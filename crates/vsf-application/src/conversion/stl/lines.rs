@@ -25,17 +25,50 @@ fn primary(value: &str) -> Result<Option<u8>, Problem> {
         .and_then(|hex| hex.strip_suffix('&'))
         .filter(|hex| hex.len() == 6 && hex.bytes().all(|c| c.is_ascii_hexdigit()))
         .ok_or(Problem::Color)?;
-    let code = match bgr.to_ascii_uppercase().as_str() {
-        "0000FF" => 1,
-        "00FF00" => 2,
-        "00FFFF" => 3,
-        "FF0000" => 4,
-        "FF00FF" => 5,
-        "FFFF00" => 6,
-        "FFFFFF" => 7,
-        _ => return Err(Problem::Color),
-    };
-    Ok(Some(code))
+    let index = PALETTE
+        .iter()
+        .position(|v| v.eq_ignore_ascii_case(bgr))
+        .ok_or(Problem::Color)?;
+    Ok(Some(index as u8 + 1))
+}
+
+const PALETTE: [&str; 7] = [
+    "0000FF", "00FF00", "00FFFF", "FF0000", "FF00FF", "FFFF00", "FFFFFF",
+];
+
+pub(super) fn editable(rows: &[super::StlRow]) -> String {
+    let mut text = String::new();
+    let mut previous = 7;
+    for row in rows {
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        if previous != row.color {
+            if row.color == 7 {
+                text.push_str(r"{\1c}");
+            } else {
+                text.push_str(&format!(
+                    r"{{\1c&H{}&}}",
+                    PALETTE[usize::from(row.color - 1)]
+                ));
+            }
+            previous = row.color;
+        }
+        text.push_str(&row.text);
+    }
+    text
+}
+
+// A literal STL tag or escape must never turn into formatting in the editor.
+pub(super) fn unchanged(cue: &Cue, source: &Source, rows: &[super::StlRow]) -> bool {
+    parse(cue, source).is_ok_and(|(lines, styled)| {
+        !styled
+            && lines.len() == rows.len()
+            && lines
+                .iter()
+                .zip(rows)
+                .all(|(line, row)| line.text == row.text && line.color.unwrap_or(7) == row.color)
+    })
 }
 
 /// Count the rows used by manual placement with exactly the export parser.

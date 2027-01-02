@@ -63,6 +63,7 @@ impl Documents {
         let document = loaded.editor.document().clone();
         let source = loaded.source().clone();
         let source_path = loaded.path.clone();
+        let origin = loaded.stl.as_ref().map(|master| Arc::clone(&master.origin));
         let profile = store.quality.context().profile;
         store
             .texts
@@ -70,17 +71,37 @@ impl Documents {
                 let start = Instant::now();
                 let (proposal, studio) = if options.target == engine::ConversionFormat::Stl25 {
                     let request = studio.unwrap_or_else(|| StlRequest {
-                        settings: Default::default(),
+                        settings: origin
+                            .as_ref()
+                            .map(|o| o.settings.clone())
+                            .unwrap_or_default(),
+                        normalize_open_attributes: false,
                         profile: r#"{"schema_version":1,"fps":25}"#.to_owned(),
                         last_picture: String::new(),
                     });
-                    let (proposal, frames) = engine::propose_stl(
-                        &document,
-                        &source,
-                        options,
-                        &request.settings,
-                        || checkpoint(&cancel, start),
-                    )?;
+                    let stop = || checkpoint(&cancel, start);
+                    let (proposal, frames) = if let Some(original) = origin.as_deref() {
+                        let normalized;
+                        let selected = if request.normalize_open_attributes {
+                            normalized = original.normalize_open_attributes();
+                            &normalized
+                        } else {
+                            original
+                        };
+                        engine::repropose_stl(
+                            &document,
+                            &source,
+                            options,
+                            &request.settings,
+                            selected,
+                            stop,
+                        )?
+                    } else {
+                        if request.normalize_open_attributes {
+                            return Err("No STL master to normalize".into());
+                        }
+                        engine::propose_stl(&document, &source, options, &request.settings, stop)?
+                    };
                     let studio = prepare_studio(request, &proposal, frames, &cancel)?;
                     checkpoint(&cancel, start)?;
                     (proposal, Some(Arc::new(studio)))
@@ -135,6 +156,9 @@ impl Documents {
         if let Some(path) = path {
             if let Some(source) = &loaded.path {
                 new_output::protect_source(path, source).map_err(|e| e.to_string())?;
+            }
+            if let Some(master) = &loaded.stl {
+                new_output::protect_source(path, &master.path).map_err(|e| e.to_string())?;
             }
             if let Some(origin) = &loaded.extracted_from {
                 new_output::protect_source(path, &origin.media_path).map_err(|e| e.to_string())?;
@@ -373,6 +397,9 @@ impl Documents {
                     );
                 }
                 if let Some(loaded) = &store.loaded {
+                    if let Some(master) = &loaded.stl {
+                        new_output::protect_source(&path, &master.path).map_err(protected_error)?;
+                    }
                     loaded.translation.protect(&path).map_err(protected_error)?;
                     if let Some(origin) = &loaded.extracted_from {
                         vsf_application::new_output::protect_source(&path, &origin.media_path)

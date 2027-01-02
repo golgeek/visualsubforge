@@ -57,7 +57,8 @@
     >
       <strong>{t(workspace.dropFailed ? 'pickFile' : 'drop')}</strong>
       <span>
-        MP4, MKV, MOV · SRT, ASS, SSA, VTT · .vsfproject · VisualSubSync .vssprj
+        MP4, MKV, MOV · SRT, ASS, SSA, VTT, STL · .vsfproject · VisualSubSync
+        .vssprj
       </span>
       <span>
         {workspace.dropFailed

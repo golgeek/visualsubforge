@@ -64,7 +64,28 @@ export. Changing options requires another review. Export completion shows the ne
 path and leaves the original document open, with its saved state and Undo/Redo
 history unchanged. Only the text formats can be reopened for editing.
 
-### EBU STL (25 fps, export only)
+### EBU STL (25 fps)
+
+**Desktop Open** accepts a supported `.stl` master (CP850, STL25.01, DSC 1,
+Latin CCT 00, one complete block per cue). It creates an unsaved text copy
+with absolute times and line colours. Unsupported structures or ambiguous
+markup are rejected instead of silently flattening them. The original is
+protected. Use **Export subtitles** to write to a **new** STL destination.
+Save As, project files and text recovery are not binary backups: they do not
+preserve the STL origin. Reopen the exported STL to continue in a later session.
+
+The export draft starts with the original metadata and positions. Unchanged
+cues reuse their encoded fields. Text and placement edits may change control
+sequences or spacing; review the reported losses. Open-subtitle italics
+(80/81) block teletext delivery. Only select the removal option if losing
+these italics on the exported copy is intended. Review again after any edit.
+
+A required original programme title (OPT) is distinct from an episode title
+(OET). Enter the real titles: neither is inferred from filenames. The last
+useful picture is an independent input, not the end of the last subtitle.
+Missing data prevents a complete margin check. For example, at 25 fps a
+six-second zero-based clip ends at 00:00:05:24; with a final subtitle out at
+00:00:04:20 the difference is 29 frames.
 
 From SRT, ASS or SSA select **EBU STL · 25 fps**. Keep the original as the
 editable master. The new `.stl` file is a binary exchange copy, not a project
@@ -96,7 +117,7 @@ or a Save As destination. This profile does not certify broadcast readiness.
   extension block, truncation or partial export.
 - **Header:** STL25.01, level 1 teletext, code page 850, one disk and
   group, 1–65,535 sequential cues. The desktop editor can set the language
-  (hexadecimal, default `00`), original and translated titles, translator,
+  (hexadecimal, default `00`), original, episode and translated titles, translator,
   publisher, country, dates, revision number and absolute programme start.
   The CLI retains the original defaults.
 

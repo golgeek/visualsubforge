@@ -60,6 +60,7 @@
   const status = $derived(media.status);
   const documentName = $derived(
     doc.path?.split(/[\\/]/).pop() ??
+      doc.stlSource?.name ??
       doc.extractedFrom?.suggested_name ??
       (doc.loaded ? interfaceText().t('recovery:untitled') : t('noSubtitles')),
   );

@@ -760,6 +760,7 @@ impl Documents {
                     store.loaded = Some(Loaded {
                         decoding: None,
                         groups: Default::default(),
+                        stl: None,
                         extracted_from: None,
                         editor: Editor::with_properties(target.document, target.source),
                         path: None,

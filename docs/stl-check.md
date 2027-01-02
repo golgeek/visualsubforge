@@ -156,7 +156,11 @@ For example, `0D 03 45 74 C2 65` encodes double-height yellow **Eté**:
 six bytes, three characters, five cells and two display rows. `01`–`07` select
 alpha colours. `0C` and `0D` select normal and double height. `80`–`85` are
 open-subtitle attributes, not teletext controls. They count as bytes, not
-cells. Each still fails QC at its original byte offset.
+cells. Each still fails QC at its original byte offset. The editor can retain
+`80`/`81` (italics) for review. It ignores these toggles when trimming justified
+margins and previewing placement; removing them requires an explicit choice.
+For example, `0D 80` followed by 38 letters and `81` takes 41 bytes but only
+39 cells. A genuine overflow above 40 cells still blocks import.
 
 VSF uses these presentation conventions when checking an exchange file:
 

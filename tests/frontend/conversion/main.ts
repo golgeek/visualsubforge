@@ -68,9 +68,24 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
+import { blank } from '../../../src/lib/authoring/stl-draft';
 function snapshot(): DocumentSnapshot {
   return {
     ...structuredClone(emptyDocument),
+    ...(new URLSearchParams(location.search).has('master')
+      ? {
+          stlSource: {
+            name: 'demo.stl',
+            openAttributes: 2,
+            settings: {
+              ...blank().settings,
+              originalTitle: 'Mire',
+              episodeTitle: 'Essai',
+              placements: [{ cueId: '1', row: 3, align: 0, offsets: [5] }],
+            },
+          },
+        }
+      : {}),
     loaded: true,
     generation: 1,
     revision: 2,
@@ -809,8 +824,8 @@ async function run() {
         String(suggested) === '/fixture/source.converted.stl' &&
         host.textContent!.includes('/fixture/export.stl') &&
         !host.textContent!.includes('Use Open Subtitles') &&
-        host.textContent!.includes('STL is export only'),
-      'STL receipt must identify a separate, non-editable binary file',
+        host.textContent!.includes('Reopen the exported STL'),
+      'STL receipt must explain how to open the new binary copy',
     );
     await hide();
     passed('STL uses its own destination and keeps the original for editing');

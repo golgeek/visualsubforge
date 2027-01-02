@@ -9,6 +9,18 @@ import {
   updateDraft,
 } from './stl-draft.ts';
 
+test('old presets retain their titles when episode support is added', () => {
+  const previous = blank();
+  previous.settings.originalTitle = 'Mire';
+  const legacy = JSON.stringify(
+    savePreset([], 'Old', previous),
+    (key, value) => (key === 'episodeTitle' ? undefined : value),
+  );
+  const restored = readPresets(legacy)[0];
+  assert.equal(restored?.settings.originalTitle, 'Mire');
+  assert.equal(restored?.settings.episodeTitle, '');
+});
+
 test('export presets are explicit, bounded and never carry cue positions or the last picture', () => {
   const draft = blank();
   draft.settings.language = '0F';

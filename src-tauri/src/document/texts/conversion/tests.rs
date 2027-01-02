@@ -21,6 +21,7 @@ fn studio_checks_the_reviewed_bytes_and_refuses_failed_delivery() {
             settings: engine::StlSettings { language:"0F".into(), original_title:"Essai".into(), ..Default::default() },
             profile:r#"{"schema_version":1,"fps":25,"language":"0F","min_tail_frames":25,"require_programme_title":true}"#.into(),
             last_picture:last.into(),
+            normalize_open_attributes:false,
         };
         let id = docs
             .conversion_start(
@@ -62,6 +63,58 @@ fn studio_checks_the_reviewed_bytes_and_refuses_failed_delivery() {
     docs.conversion_publish(id, path.to_str().unwrap()).unwrap();
     assert_eq!(ready(&docs, id).phase, ConversionPhase::Published);
     assert_eq!(&fs::read(path).unwrap()[14..21], b"0FEssai");
+}
+
+#[test]
+fn reopen_binary_stl_edit_undo_and_reexport_without_binding_the_master() {
+    let (root, docs, _) = fixture("srt");
+    let cue = snapshot(&docs).cues[0].id;
+    action(
+        &docs,
+        Action::Edit {
+            cue_id: cue,
+            start_ms: 1000,
+            end_ms: 2000,
+            text: "Café".into(),
+        },
+    );
+    let publish = |file: &str| {
+        let id = start(&docs, ConversionFormat::Stl25);
+        assert_eq!(ready(&docs, id).phase, ConversionPhase::Reviewing);
+        assert!(docs.stl_proof(id).unwrap().passed);
+        let path = root.path().join(file);
+        docs.conversion_publish(id, path.to_str().unwrap()).unwrap();
+        assert_eq!(ready(&docs, id).phase, ConversionPhase::Published);
+        fs::read(&path).unwrap()
+    };
+    let mut bytes = publish("master.STL");
+    bytes[16..20].copy_from_slice(b"TEST");
+    let master = root.path().join("master.STL");
+    fs::write(&master, &bytes).unwrap();
+    let opened = action(
+        &docs,
+        Action::Open {
+            path: master.to_string_lossy().into_owned(),
+            discard: true,
+        },
+    );
+    assert!(opened.dirty && opened.requires_save_as && opened.path.is_none());
+    let first = opened.cues[0].id;
+    action(
+        &docs,
+        Action::Edit {
+            cue_id: first,
+            start_ms: 1000,
+            end_ms: 2000,
+            text: "Autre".into(),
+        },
+    );
+    let changed = publish("changed.stl");
+    assert_ne!(changed, bytes);
+    assert_eq!(&changed[16..20], b"TEST");
+    action(&docs, Action::Undo);
+    assert_eq!(publish("restored.stl"), bytes);
+    assert_eq!(fs::read(master).unwrap(), bytes);
 }
 
 fn fixture(extension: &str) -> (tempfile::TempDir, Documents, String) {
@@ -681,6 +734,7 @@ pub(crate) fn ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Valu
                         serde_json::json!({"schema_version":1,"fps":25,"max_characters":limit})
                             .to_string(),
                     last_picture: String::new(),
+                    normalize_open_attributes: false,
                 }),
             )
             .unwrap();

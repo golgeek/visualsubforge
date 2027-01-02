@@ -253,7 +253,21 @@ struct Store {
     review: review::State,
     plugins: plugins::State,
 }
+struct ImportedMaster {
+    path: PathBuf,
+    origin: Arc<vsf_application::conversion::StlOrigin>,
+}
+
+#[derive(Serialize, Debug, specta::Type)]
+#[serde(rename_all = "camelCase")]
+struct StlSourceView {
+    name: String,
+    settings: vsf_application::conversion::StlSettings,
+    open_attributes: u32,
+}
+
 struct Loaded {
+    stl: Option<ImportedMaster>,
     decoding: Option<Decoding>,
     groups: assignments::Baseline,
     editor: Editor<Source>,
@@ -375,6 +389,8 @@ pub enum Action {
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
+    stl_source: Option<StlSourceView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     decoding: Option<Decoding>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     groups_dirty: bool,
@@ -445,6 +461,38 @@ struct StyleView {
 
 impl Loaded {
     fn read(path: &Path) -> std::result::Result<Self, CommandError> {
+        if path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
+        {
+            // Never bind binary input to the editor's text Save command. Keep the
+            // master out of the webview and out of the text recovery payload.
+            let path = path.canonicalize().map_err(|e| e.to_string())?;
+            let bytes = vsf_application::subtitle_file::read(&path)?;
+            let imported = vsf_application::conversion::import_stl(&bytes)?;
+            let parsed = imported.parsed;
+            let saved_bytes = parsed
+                .source
+                .serialize(&parsed.document)
+                .map_err(|e| e.to_string())?
+                .into_bytes();
+            return Ok(Self {
+                stl: Some(ImportedMaster {
+                    path,
+                    origin: Arc::new(imported.origin),
+                }),
+                editor: Editor::with_properties(parsed.document, parsed.source),
+                path: None,
+                saved_bytes,
+                decoding: None,
+                groups: Default::default(),
+                recovered: false,
+                resynced: false,
+                translation: Default::default(),
+                extracted_from: None,
+                review: Default::default(),
+            });
+        }
         Self::read_as(path, None)
     }
     fn read_as(
@@ -501,6 +549,7 @@ impl Loaded {
             recovered: false,
             resynced: false,
             translation: translation::Context::default(),
+            stl: None,
             extracted_from: None,
             review: review::Context::default(),
         })
@@ -512,6 +561,7 @@ impl Loaded {
             || self.resynced
             || (self.path.is_none() && self.review.suggestion().is_some())
             || (self.path.is_none() && self.extracted_from.is_some())
+            || (self.path.is_none() && self.stl.is_some())
             || (self.path.is_none() && self.translation.copied_from.is_some())
     }
     fn save_subtitles(
@@ -524,6 +574,7 @@ impl Loaded {
             .translation
             .protected_paths()
             .chain(self.review.reference.protected_paths())
+            .chain(self.stl.iter().map(|master| master.path.as_path()))
             .chain(
                 self.extracted_from
                     .as_ref()
@@ -607,6 +658,18 @@ impl Store {
             .filter(|d| d.path.is_none())
             .and_then(|d| d.extracted_from.as_ref());
         Snapshot {
+            stl_source: loaded
+                .and_then(|doc| doc.stl.as_ref())
+                .map(|master| StlSourceView {
+                    name: master
+                        .path
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned(),
+                    settings: master.origin.settings.clone(),
+                    open_attributes: master.origin.open_attributes,
+                }),
             save_warning: self
                 .save_warning
                 .as_ref()
@@ -783,6 +846,7 @@ impl Store {
                 recovered: true,
                 resynced: record.resynced,
                 translation,
+                stl: None,
                 extracted_from: record.extracted_from,
                 review,
             });
@@ -915,6 +979,7 @@ impl Store {
                         recovered: false,
                         resynced: false,
                         translation: translation::Context::default(),
+                        stl: None,
                         extracted_from: None,
                         review: review::Context::default(),
                     })

@@ -81,9 +81,12 @@ export class ConversionSession {
   ) {
     this.draft = stlLive.forDocument(subtitles, subtitles.snapshot);
     this.options = {
-      target: this.source === 'srt' ? 'ass' : 'srt',
+      target: this.master ? 'stl25' : this.source === 'srt' ? 'ass' : 'srt',
       precision: 'exact',
     };
+  }
+  get master() {
+    return this.subtitles.snapshot.stlSource;
   }
   get source() {
     return (this.subtitles.snapshot.format?.name ?? 'srt').toLowerCase();

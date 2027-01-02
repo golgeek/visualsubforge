@@ -42,6 +42,7 @@ impl Documents {
             recovered: false,
             resynced: false,
             translation: translation::Context::default(),
+            stl: None,
             extracted_from: Some(prepared.provenance),
         });
         store.generation += 1;

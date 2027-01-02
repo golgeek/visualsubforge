@@ -515,6 +515,7 @@ export const commands = {
       settings: vsf_application_conversion_stl_StlSettings;
       profile: string;
       lastPicture: string;
+      normalizeOpenAttributes?: boolean;
     } | null,
   ) =>
     __TAURI_INVOKE<number>('conversion_start', {
@@ -5954,6 +5955,7 @@ export type vsf_application_review_package_threads_SnapshotCue = {
 };
 
 export type visualsubforge_document_Snapshot_Deserialize = {
+  stlSource: visualsubforge_document_StlSourceView | null;
   decoding: vsf_application_encoding_Decoding | null;
   groupsDirty: boolean;
   groupsConflict: boolean;
@@ -5976,6 +5978,7 @@ export type visualsubforge_document_Snapshot_Deserialize = {
 };
 
 export type visualsubforge_document_Snapshot_Serialize = {
+  stlSource?: visualsubforge_document_StlSourceView | null;
   decoding?: vsf_application_encoding_Decoding | null;
   groupsDirty?: boolean;
   groupsConflict?: boolean;
@@ -6200,6 +6203,7 @@ export type visualsubforge_conversion_review_StlRequest = {
   settings: vsf_application_conversion_stl_StlSettings;
   profile: string;
   lastPicture: string;
+  normalizeOpenAttributes?: boolean;
 };
 
 export type vsf_application_conversion_stl_StlRow = {
@@ -6218,6 +6222,7 @@ export type vsf_application_conversion_stl_StlRow = {
 export type vsf_application_conversion_stl_StlSettings = {
   language: string;
   originalTitle: string;
+  episodeTitle?: string;
   translatedTitle: string;
   translator: string;
   publisher: string;
@@ -6228,6 +6233,12 @@ export type vsf_application_conversion_stl_StlSettings = {
   /**  Absolute HH:MM:SS:FF, not an offset to apply to the cues. */
   programmeStart: string;
   placements: vsf_application_conversion_stl_StlPlacement[];
+};
+
+export type visualsubforge_document_StlSourceView = {
+  name: string;
+  settings: vsf_application_conversion_stl_StlSettings;
+  openAttributes: number;
 };
 
 export type vsf_application_authoring_styles_StyleFieldChange = {

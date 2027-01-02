@@ -97,6 +97,7 @@ pub(super) fn header(count: usize, s: &StlSettings, report: &mut ConversionRepor
     let mut configured = false;
     for (field, start, value) in [
         ("OPT", 16, &s.original_title),
+        ("OET", 48, &s.episode_title),
         ("TPT", 80, &s.translated_title),
         ("TN", 144, &s.translator),
         ("PUB", 277, &s.publisher),
@@ -175,4 +176,87 @@ pub(super) fn header(count: usize, s: &StlSettings, report: &mut ConversionRepor
         report.issue("stl_profile",Severity::Notice,"STL25.01, teletext level 1, CCT 00. Language unspecified, program timecode zero, no editorial metadata. Review with the recipient.",1,None,"");
     }
     bytes
+}
+
+// The structural reader already checked numeric fields, dates, and ASCII times.
+// Match its YY interpretation and normalize space-padded RN for the editor.
+pub(super) fn settings(header: &[u8]) -> StlSettings {
+    let decode = |bytes: &[u8]| {
+        bytes
+            .iter()
+            .map(|&b| match b {
+                0..=127 => char::from(b),
+                _ => HIGH
+                    .chars()
+                    .nth(usize::from(b - 128))
+                    .expect("complete CP850 table"),
+            })
+            .collect::<String>()
+            .trim_end_matches(' ')
+            .to_owned()
+    };
+    let date = |start| {
+        let ymd = decode(&header[start..start + 6]);
+        if ymd.is_empty() {
+            ymd
+        } else {
+            format!("20{}-{}-{}", &ymd[..2], &ymd[2..4], &ymd[4..])
+        }
+    };
+    let revision = decode(&header[236..238]);
+    StlSettings {
+        language: decode(&header[14..16]).to_ascii_uppercase(),
+        original_title: decode(&header[16..48]),
+        episode_title: decode(&header[48..80]),
+        translated_title: decode(&header[80..112]),
+        translator: decode(&header[144..176]),
+        creation_date: date(224),
+        revision_date: date(230),
+        revision_number: if revision.is_empty() {
+            revision
+        } else {
+            format!("{:0>2}", revision.trim())
+        },
+        programme_start: header[256..264]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| decode(pair))
+            .collect::<Vec<_>>()
+            .join(":"),
+        country: decode(&header[274..277]).to_ascii_uppercase(),
+        publisher: decode(&header[277..309]),
+        placements: Vec::new(),
+    }
+}
+
+/// Start from the validated original, replacing only changed fields. This also
+/// keeps unknown editorial metadata, user bytes and noncanonical padding intact.
+pub(super) fn merge(
+    encoded: &mut Vec<u8>,
+    original: &[u8],
+    current: &StlSettings,
+    count_changed: bool,
+) {
+    let old = settings(original);
+    let mut merged = original.to_vec();
+    for (range, changed) in [
+        (14..16, old.language != current.language),
+        (16..48, old.original_title != current.original_title),
+        (48..80, old.episode_title != current.episode_title),
+        (80..112, old.translated_title != current.translated_title),
+        (144..176, old.translator != current.translator),
+        (224..230, old.creation_date != current.creation_date),
+        (230..236, old.revision_date != current.revision_date),
+        (236..238, old.revision_number != current.revision_number),
+        (238..248, count_changed),
+        (256..264, old.programme_start != current.programme_start),
+        (274..277, old.country != current.country),
+        (277..309, old.publisher != current.publisher),
+    ] {
+        if changed {
+            merged[range.clone()].copy_from_slice(&encoded[range]);
+        }
+    }
+    *encoded = merged;
 }

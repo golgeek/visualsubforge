@@ -14,6 +14,7 @@ test('opening classifies supported files and orders subtitle protection before m
     ['a.vsfproject', 'project'],
     ['a.VSSPRJ', 'legacy'],
     ['a.ass', 'subtitles'],
+    ['programme.STL', 'subtitles'],
     ['a.flac', 'media'],
   ])
     assert.equal(classifyFiles([path!])[0]?.kind, kind);

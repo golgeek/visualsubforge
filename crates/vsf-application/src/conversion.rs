@@ -3,7 +3,9 @@ use crate::Result;
 pub mod release;
 mod script;
 mod stl;
-pub use stl::{StlFrame, StlPlacement, StlRow, StlSettings, stl_line_count};
+pub use stl::{
+    StlFrame, StlImport, StlOrigin, StlPlacement, StlRow, StlSettings, import_stl, stl_line_count,
+};
 mod text;
 pub mod variants;
 pub(crate) use text::ass_to_srt;
@@ -217,6 +219,34 @@ pub fn propose_stl(
         source,
         report,
         settings,
+        None,
+        Some(&mut frames),
+        &mut checkpoint,
+    )?;
+    Ok((proposal, frames))
+}
+
+/// Review a detached STL import. The ordinary timing, settings and publication
+/// checks apply even when all text fields can be retained verbatim.
+pub fn repropose_stl(
+    document: &Document,
+    source: &Source,
+    options: ConversionOptions,
+    settings: &StlSettings,
+    origin: &StlOrigin,
+    mut checkpoint: impl FnMut() -> Result<()>,
+) -> Result<(Proposal, Vec<StlFrame>)> {
+    if options.target != ConversionFormat::Stl25 || !matches!(source, Source::Srt(_)) {
+        return Err("STL re-export requires a detached SRT document and the STL25 target".into());
+    }
+    let report = prepare_report(document, source, options, &mut checkpoint)?;
+    let mut frames = Vec::new();
+    let proposal = stl::propose(
+        document,
+        source,
+        report,
+        settings,
+        Some(origin),
         Some(&mut frames),
         &mut checkpoint,
     )?;
@@ -236,6 +266,7 @@ pub fn propose(
             source,
             report,
             &StlSettings::default(),
+            None,
             None,
             &mut checkpoint,
         );

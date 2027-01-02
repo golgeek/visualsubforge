@@ -9,6 +9,8 @@ class Studio {
   revision = $state<number | null>(null);
   frames = $state.raw<StlFrame[]>([]);
   private draft = blank();
+  // Keep removed placements out of export, but restore them on Undo by stable ID.
+  private hidden = new Map<string, Draft['settings']['placements'][number]>();
   private owner: object | null = null;
   private document: number | null = null;
   setEnabled(enabled: boolean) {
@@ -25,7 +27,22 @@ class Studio {
     if (!keep || this.revision !== doc.revision) this.resetPreview();
     this.document = doc.generation;
     this.owner = owner;
-    this.draft = updateDraft(this.draft, doc.cues, keep);
+    if (!keep) {
+      this.hidden.clear();
+      this.draft = blank();
+      if (doc.stlSource) this.draft.settings = doc.stlSource.settings;
+    }
+    const present = new Set(doc.cues.map((cue) => String(cue.id)));
+    const settings = this.draft.settings;
+    const placements = [...settings.placements, ...this.hidden.values()];
+    this.hidden.clear();
+    for (const p of placements)
+      if (!present.has(p.cueId)) this.hidden.set(p.cueId, p);
+    this.draft = updateDraft(
+      { ...this.draft, settings: { ...settings, placements } },
+      doc.cues,
+      true,
+    );
     return this.draft;
   }
   remember(draft: Draft) {

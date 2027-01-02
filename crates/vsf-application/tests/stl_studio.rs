@@ -60,6 +60,7 @@ fn gsi_uses_padded_cp850_without_shifting_the_absolute_timeline() {
     let settings = StlSettings {
         language: "0f".into(),
         original_title: "Été".into(),
+        episode_title: String::new(),
         translated_title: "Ç".repeat(32),
         translator: "Noe\u{308}l".into(),
         publisher: "ÆØß".into(),

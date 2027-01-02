@@ -67,7 +67,14 @@
             <li class={{ refused: d.severity === 'error' }}>
               <b>{d.severity === 'warning' ? '⚠' : '✕'} {d.field} · {d.code}</b>
               {d.timecode ?? ''}
-              {d.line ? ` · L${d.line}` : ''} — {d.message}
+              {d.line ? ` · L${d.line}` : ''} — {d.code === 'missing_title' &&
+              d.field === 'OPT'
+                ? t('missingProgramme')
+                : d.code === 'missing_title' && d.field === 'OET'
+                  ? t('missingEpisode')
+                  : d.code === 'tail_margin' && q.delivery.tail_frames !== null
+                    ? t('shortTail', { frames: q.delivery.tail_frames })
+                    : d.message}
               {#if target && oncue}<button
                   disabled={!session.canConfigure}
                   onclick={() => oncue?.(Number(target.cueId))}

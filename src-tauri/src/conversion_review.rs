@@ -9,6 +9,8 @@ pub(crate) struct StlRequest {
     pub settings: vsf_application::conversion::StlSettings,
     pub profile: String,
     pub last_picture: String,
+    #[serde(default)]
+    pub normalize_open_attributes: bool,
 }
 
 // Retrieved once per review, never sent on the 400 ms status poll.

@@ -19,6 +19,7 @@ pub(super) fn text_field(
     cue: &Cue,
     source: &Source,
     placement: Option<&StlPlacement>,
+    breaks: Option<[u8; 2]>,
     report: &mut ConversionReport,
     mut rows: Option<&mut Vec<StlRow>>,
 ) -> Option<(u8, u8, Vec<u8>)> {
@@ -47,7 +48,10 @@ pub(super) fn text_field(
         return None;
     }
     let mut field = Vec::with_capacity(112);
-    let bottom = 24 - 2 * lines.len() as u8;
+    // Keep imported blank display rows separate from editable SRT line breaks.
+    let breaks = breaks.unwrap_or([0, 1]);
+    let starts = [breaks[0], breaks[0] + breaks[1].max(2)];
+    let bottom = 22_u8.saturating_sub(starts[lines.len() - 1]);
     let vp = placement.and_then(|p| p.row).unwrap_or(bottom);
     let align = placement.map_or(2, |p| p.align);
     let offsets = placement.map_or(&[][..], |p| &p.offsets);
@@ -73,9 +77,7 @@ pub(super) fn text_field(
     let mut fits = true;
     for (row, projected) in lines.into_iter().enumerate() {
         let line = projected.text;
-        if row == 1 {
-            field.push(0x8a);
-        }
+        field.extend(std::iter::repeat_n(0x8a, usize::from(breaks[row])));
         let from = field.len();
         let margin = offsets.get(row).copied().unwrap_or_default();
         field.extend(std::iter::repeat_n(b' ', usize::from(margin)));
@@ -109,16 +111,10 @@ pub(super) fn text_field(
         field.extend(std::iter::repeat_n(0x0a, closing));
         if let Some(rows) = rows.as_deref_mut() {
             let cells = cells + closing;
-            let remaining = 40_usize.saturating_sub(cells);
-            let shift = match align {
-                2 => remaining / 2,
-                3 => remaining,
-                _ => 0,
-            };
+
             rows.push(StlRow {
-                row: vp + 2 * row as u8,
-                // Only an invalid, overflowing margin can exceed u8.
-                column: u8::try_from(shift + prefix).unwrap_or(u8::MAX),
+                row: vp + starts[row],
+                column: column(align, cells, prefix),
                 text: if line.is_ascii() {
                     line
                 } else {
@@ -143,4 +139,14 @@ pub(super) fn text_field(
         return None;
     }
     fits.then_some((vp, align, field))
+}
+pub(super) fn column(align: u8, cells: usize, prefix: usize) -> u8 {
+    let remaining = 40_usize.saturating_sub(cells);
+    let shift = match align {
+        2 => remaining / 2,
+        3 => remaining,
+        _ => 0,
+    };
+    // Only an invalid, overflowing margin can exceed u8.
+    u8::try_from(shift + prefix).unwrap_or(u8::MAX)
 }
