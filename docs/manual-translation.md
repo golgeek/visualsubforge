@@ -49,6 +49,9 @@ leaves pending subtitle edits, cue timing, Undo and Redo intact.
 Open a target, then expand **Translation memory** in **View → Translation
 Reference**. If a reference is attached, open **Options** first. A memory is
 optional. You can use it without attaching a reference or choosing languages.
+Press Enter or Space on **Translation memory** to expand or collapse the
+controls. If a memory operation fails, **Dismiss** returns focus to that
+button so you can retry.
 
 1. Choose **Create memory…** and enter a new filename ending in `.vsftm`.
    Use a private, writable folder. VSF creates an empty file and links it to

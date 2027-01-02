@@ -173,11 +173,47 @@ test('refused memory names explain how to retry before publication', async ({
     await expect(alert).toBeInViewport({ ratio: 1 });
     await expect(alert).toContainText('Memory not created');
     await expect(alert).toContainText('new .vsftm');
-    await expect(alert.locator('span')).toHaveAttribute('title', reason);
+    const dismiss = panel.getByRole('button', { name: 'Dismiss' });
+    await expect(dismiss).toBeInViewport({ ratio: 1 });
+    await expect(dismiss).toHaveAccessibleDescription(await alert.innerText());
+    await expect(alert).toHaveAccessibleName('');
+    await expect(alert.locator('..')).toHaveAttribute('title', reason);
     await expect(summary).not.toContainText('.vsftm');
-    await panel.getByRole('button', { name: 'Dismiss' }).click();
+    await dismiss.click();
     await expect(summary).toBeFocused();
   }
+});
+
+test('opening another subtitle removes an undismissed private memory diagnostic', async ({
+  page,
+}) => {
+  await page.goto(
+    '/tests/frontend/projects/?referenceTrial=translation&releaseTrial',
+  );
+  const panel = page.getByRole('region', { name: 'Translation reference' });
+  const detail = 'Output already exists: /private/Série.vsftm';
+  await page.evaluate((reason) => {
+    document.body.dataset.memoryError = reason;
+  }, detail);
+  await panel.locator('.memory > button').click();
+  await panel.getByRole('button', { name: 'Create memory…' }).click();
+  await expect(panel.getByRole('alert')).toContainText('Memory not created');
+  await expect(page.getByTitle(detail)).toBeVisible();
+
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new CustomEvent('trial-action', { detail: 'openSubtitles' }),
+    );
+  });
+  await page.getByRole('button', { name: 'Use in project' }).click();
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-working-subtitle',
+    '/second.srt',
+  );
+  await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false');
+  await expect(panel.locator('.memory > button')).toBeVisible();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByTitle(detail)).toHaveCount(0);
 });
 
 test('cancel memory acceptance without hiding an unconfirmed creation', async ({
@@ -234,4 +270,166 @@ test('cancel memory acceptance without hiding an unconfirmed creation', async ({
   await expect(summary).toContainText('Série.vsftm');
   await expect(alert).toContainText('Creation unconfirmed');
   await expect(alert).toBeInViewport({ ratio: 1 });
+});
+
+test('memory collapse recovers a delayed scroll once and yields to user input', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 400, height: 300 });
+  await page.goto('/tests/frontend/projects/?referenceTrial=translation');
+  const panel = page.getByRole('region', { name: 'Translation reference' });
+  const button = panel.locator('.memory > button');
+  const collapse = async () => {
+    await button.scrollIntoViewIfNeeded();
+    await button.press('Enter');
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Space');
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+    await expect(button).toBeFocused();
+  };
+  // Model the late nested-pane scroll observed through AT-SPI. The button
+  // keeps focus. Check that the injected movement really clipped it first.
+  const clip = async (wheel: boolean) => {
+    const clipped = await panel.evaluate(async (pane, wheel) => {
+      const frame = () =>
+        new Promise<void>((done) => requestAnimationFrame(() => done()));
+      await frame();
+      await frame();
+      if (wheel)
+        pane.dispatchEvent(
+          new WheelEvent('wheel', { bubbles: true, deltaY: -120 }),
+        );
+      pane.scrollTop = 0;
+      const hidden =
+        pane.querySelector('.memory > button')!.getBoundingClientRect().top >=
+        pane.getBoundingClientRect().bottom;
+      await frame();
+      await frame();
+      return hidden;
+    }, wheel);
+    expect(clipped).toBe(true);
+  };
+  await collapse();
+  await clip(false);
+  await expect(button).toBeInViewport({ ratio: 1 });
+  await expect(button).toBeFocused();
+  await clip(false);
+  await expect(button).not.toBeInViewport();
+  await collapse();
+  await clip(true);
+  await expect(button).not.toBeInViewport();
+  await expect(button).toBeFocused();
+});
+
+test('memory focus recovery uses the latest observation and stops promptly', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2030-01-01T00:00:00Z') });
+  await page.goto('/tests/frontend/projects/?referenceTrial=translation');
+  const panel = page.getByRole('region', { name: 'Translation reference' });
+  const button = panel.locator('.memory > button');
+  await button.focus();
+  await page.clock.pauseAt(new Date('2030-01-01T00:01:00Z'));
+  // Deliver visibility records in batches, independently of the rendering clock.
+  const probe = await button.evaluateHandle((button) => {
+    const observers = new Set<IntersectionObserver>();
+    let scrolls = 0;
+    let report: (...ratios: number[]) => void;
+    button.scrollIntoView = () => scrolls++;
+    window.IntersectionObserver = class extends IntersectionObserver {
+      constructor(
+        private callback: IntersectionObserverCallback,
+        options?: IntersectionObserverInit,
+      ) {
+        super(callback, options);
+      }
+      override observe(node: Element) {
+        if (node !== button) return super.observe(node);
+        observers.add(this);
+        report = (...ratios) =>
+          this.callback(
+            ratios.map(
+              (intersectionRatio) =>
+                ({
+                  target: node,
+                  intersectionRatio,
+                }) as IntersectionObserverEntry,
+            ),
+            this,
+          );
+      }
+      override disconnect() {
+        observers.delete(this);
+        super.disconnect();
+      }
+    };
+    return {
+      active: () => observers.size > 0,
+      collapse: (detail = 0) => {
+        button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        button.dispatchEvent(
+          new MouseEvent('click', { bubbles: true, detail }),
+        );
+        return observers.size > 0;
+      },
+      report: (...ratios: number[]) => {
+        report(...ratios);
+        return scrolls;
+      },
+    };
+  });
+  const active = () => probe.evaluate((p) => p.active());
+  const collapse = () => probe.evaluate((p) => p.collapse());
+  expect(await probe.evaluate((p) => p.collapse(1))).toBe(false);
+  expect(await collapse()).toBe(true);
+  expect(await probe.evaluate((p) => p.report(0, 1))).toBe(0);
+  expect(await probe.evaluate((p) => p.report(1, 0))).toBe(1);
+  expect(await active()).toBe(false);
+  expect(await probe.evaluate((p) => p.report(0))).toBe(1);
+
+  expect(await collapse()).toBe(true);
+  await page.clock.runFor(1199);
+  expect(await active()).toBe(true);
+  await page.clock.runFor(1);
+  expect(await active()).toBe(false);
+  for (const type of [
+    'keydown',
+    'pointerdown',
+    'wheel',
+    'touchstart',
+    'resize',
+    'blur',
+  ]) {
+    expect(await collapse()).toBe(true);
+    if (type === 'keydown') await page.keyboard.press('Shift');
+    else
+      await page.evaluate(
+        (type) => window.dispatchEvent(new Event(type)),
+        type,
+      );
+    expect(await active(), type).toBe(false);
+  }
+  expect(await collapse()).toBe(true);
+  await button.blur();
+  expect(await active()).toBe(false);
+  expect(await collapse()).toBe(false);
+
+  await button.focus();
+  expect(await collapse()).toBe(true);
+  // Isolate component teardown from the blur listener.
+  await button.evaluate((el) =>
+    window.addEventListener(
+      'blur',
+      (event) => {
+        if (event.target === el) event.stopImmediatePropagation();
+      },
+      true,
+    ),
+  );
+  await page
+    .locator('header.toolbar')
+    .getByRole('button', { name: /issues$/ })
+    .dispatchEvent('click');
+  await expect(panel).toHaveCount(0);
+  expect(await active()).toBe(false);
 });

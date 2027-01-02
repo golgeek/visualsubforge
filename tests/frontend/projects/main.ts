@@ -1010,7 +1010,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               translation: null,
               loaded: true,
               path: action.path,
-              generation: 1,
+              generation: doc.generation + 1,
               cues: [
                 { id: 1, startMs: 1000, endMs: 2000, text: 'Project cue' },
               ],
