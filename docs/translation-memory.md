@@ -91,6 +91,44 @@ before assigning IDs. Preserve alternatives with distinct IDs, retain the
 chosen ID on correction and omit only selected IDs on removal. Never use
 the source wording alone as a unique key.
 
+## Reviewing groups in Rust
+
+The [pair review module](../crates/vsf-application/src/translation_memory/review.rs)
+prepares one proposal at a time. The desktop approval workflow is still pending.
+Give `Review::propose` an accepted target snapshot, its revision, the reference,
+confirmed offset, both subtitle languages and an episode or series label.
+Choose positions on each side in file order. A translator can combine a split
+or correct a match even when the times no longer overlap. The proposal keeps
+only the selected cues. It never follows another timing link or selects a speaker
+on the translator’s behalf. Ambiguous WebVTT markup leaves that cue’s speaker
+evidence unavailable and preserves the raw text.
+
+Build `review_index` once from a validated memory on a worker. It checks each
+row against the captured bytes and skips glossary terms. Compare the ordered
+raw cue texts, including markup, whitespace and cue boundaries. The source
+language and target language must both match, including regional variants.
+
+| Result | Meaning |
+| --- | --- |
+| New | No saved pair has the same source wording in this direction. |
+| Alternative | The source wording matches, but the proposed target wording is different from every saved choice for it. |
+| Same wording | Both sides match an existing pair, with different provenance. |
+| Duplicate | Both sides and their stable provenance match an existing pair. |
+
+Stable provenance includes the label, original reference digest and decoding,
+offset, formats, cue positions, original times and explicit speaker evidence.
+Retain cue IDs and target revision in the record. They can change on reopen
+or an unrelated edit, so they do not distinguish repeats. Comparison hints
+never replace or remove entries. Review multiple proposals against the same
+snapshot separately from checking for repeats within a batch.
+
+A proposal has no record ID. After explicit approval, `Proposal::approve`
+takes a new ID and returns a record without writing it. The caller must
+recheck the live document, revision, selected cues, reference, languages,
+offset and memory version before publication. Discard stale or cancelled
+reviews. Keep the existing file version guard for writes even if the
+comparison index has a matching publication ID.
+
 ## Limits and failure handling
 
 Allow at most 200,000 records, 128 MiB overall and 256 KiB per encoded line

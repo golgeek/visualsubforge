@@ -600,3 +600,5 @@ fn restoring_a_memory_keeps_grouped_evidence_and_terms_separate() {
     assert_eq!(restored.get(1).unwrap(), term());
     assert_eq!(Memory::open(&path, || Ok(())).unwrap().record_count(), 0);
 }
+
+mod review;

@@ -36,8 +36,8 @@ pub struct Term {
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Pair {
-    pub id: String,
+pub struct Pair<Id = String> {
+    pub id: Id,
     pub direction: Direction,
     /// User-supplied episode or series label.
     pub episode: String,
@@ -105,7 +105,7 @@ fn lower_hex(value: &str) -> bool {
         .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
-fn label(value: &str, limit: usize) -> bool {
+pub(super) fn label(value: &str, limit: usize) -> bool {
     value.len() <= limit && !value.trim().is_empty() && !value.contains(['\r', '\0'])
 }
 
@@ -144,9 +144,11 @@ impl Record {
     }
 }
 
+pub(super) const MAX_GROUP_CUES: usize = 64;
+
 impl Group {
-    fn validate(&self) -> Result<()> {
-        if !(1..=64).contains(&self.cues.len())
+    pub(super) fn validate(&self) -> Result<()> {
+        if !(1..=MAX_GROUP_CUES).contains(&self.cues.len())
             || self.cues.windows(2).any(|w| {
                 w[0].index >= w[1].index
                     || (self.format == Format::WebVtt && w[0].start_ms > w[1].start_ms)
