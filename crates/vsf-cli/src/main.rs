@@ -8,6 +8,7 @@ mod extract;
 mod plugins;
 pub(crate) mod review;
 mod stats;
+mod stl_check;
 mod timing;
 use args::{Cli, Command, Resync};
 use clap::Parser;
@@ -100,8 +101,7 @@ pub(crate) fn main() -> ExitCode {
         }),
         Command::Stats(args) => stats::run(args, &cancel)
             .map_err(|error| (check::error_code(&error), error.to_string())),
-        Command::Check(args) => check::run(args, &cancel)
-            .map_err(|error| (check::error_code(&error), error.to_string())),
+        Command::Check(args) => check::run(args, &cancel, &file_cancel),
     };
     match result {
         Ok(code) => ExitCode::from(code),

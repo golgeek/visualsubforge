@@ -28,6 +28,7 @@ mod review_files;
 pub mod review_package;
 pub mod save_lease;
 pub mod srt_limits;
+pub mod stl_check;
 pub mod subtitle_extraction;
 pub mod subtitle_file;
 mod subtitle_markup;

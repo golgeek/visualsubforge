@@ -60,6 +60,22 @@
     "affectedCues": 7,
     "sceneCoverage": "noMedia"
   },
+  "checkStl": {
+    "schema_version": 1,
+    "status": "passed",
+    "blocks": 1,
+    "subtitles": 1,
+    "groups": 1,
+    "fps": 25,
+    "max_row_bytes": 6,
+    "max_row_characters": 3,
+    "max_row_cells": 5,
+    "max_rows": 2,
+    "errors": 0,
+    "unsupported": 0,
+    "omitted": 0,
+    "diagnostics": []
+  },
   "stats": {
     "summary": {
       "schemaVersion": 1,
