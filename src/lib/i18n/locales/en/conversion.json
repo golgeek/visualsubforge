@@ -234,7 +234,7 @@
   "presetHelp": "Store metadata and profile locally, excluding positions and last picture. Reusing a name replaces the previous preset.",
   "presetError": "Local storage unavailable.",
   "position": "Position by cue",
-  "positionHelp": "Positions last only while this document is open. Each line uses two rows. Manual indentation precedes teletext controls.",
+  "positionHelp": "To restore positions when reopening, save the subtitles and then the project. Each line uses two rows. Manual indentation precedes teletext controls.",
   "cueIndex": "Cue number",
   "row": "Row (VP)",
   "alignment": "Alignment",

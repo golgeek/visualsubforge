@@ -22,6 +22,9 @@ pub struct StlOrigin {
     // The exported settings can be edited. Never use them as the baseline for
     // deciding if source bytes still represent an accepted cue.
     original: Arc<Original>,
+    // Imported cue IDs initially match TTI ordinals. Text companions allocate
+    // new IDs when reopened; never match a newly inserted cue by accident.
+    mapping: Option<Vec<Option<u32>>>,
     normalize: bool,
 }
 
@@ -55,6 +58,36 @@ impl Record {
 }
 
 impl StlOrigin {
+    pub fn record_for(&self, id: u64) -> Option<u32> {
+        let index = usize::try_from(id).ok()?.checked_sub(1)?;
+        match &self.mapping {
+            Some(ids) => *ids.get(index)?,
+            None => self.original.records.get(index).map(|_| id as u32),
+        }
+    }
+
+    /// Rebind a freshly imported, verified master to the saved working order.
+    pub fn rebind(mut self, ids: &[Option<u32>]) -> Option<Self> {
+        let mut used = std::collections::BTreeSet::new();
+        let mut placements = Vec::new();
+        for (index, id) in ids.iter().enumerate() {
+            let Some(id) = id else { continue };
+            if !used.insert(*id) {
+                return None;
+            }
+            let mut p = self
+                .original
+                .records
+                .get(id.checked_sub(1)? as usize)?
+                .placement
+                .clone();
+            p.cue_id = (index + 1).to_string();
+            placements.push(p);
+        }
+        self.settings.placements = placements;
+        self.mapping = Some(ids.to_vec());
+        Some(self)
+    }
     /// A separate review choice; neither the detached document nor the captured
     /// master changes. The resulting proposal still needs the ordinary QC pass.
     pub fn normalize_open_attributes(&self) -> StlOrigin {
@@ -90,10 +123,9 @@ impl StlOrigin {
         rows: &mut Vec<StlRow>,
     ) -> Result<Option<(u8, u8, Vec<u8>)>> {
         // Import IDs are one-based ordinals, not the file's (possibly zero-based) SN.
-        let record = usize::try_from(cue.id().0)
-            .ok()
-            .and_then(|id| id.checked_sub(1))
-            .and_then(|index| self.original.records.get(index));
+        let record = self
+            .record_for(cue.id().0)
+            .and_then(|id| self.original.records.get((id - 1) as usize));
         let rebuild = |breaks, report: &mut ConversionReport, rows: &mut Vec<StlRow>| {
             Ok(layout::text_field(
                 cue,
@@ -107,7 +139,12 @@ impl StlOrigin {
         let Some(record) = record else {
             return rebuild(None, report, rows);
         };
-        let unchanged = record.text == cue.text() && Some(&record.placement) == placement;
+        let same_position = placement.is_some_and(|p| {
+            p.row == record.placement.row
+                && p.align == record.placement.align
+                && p.offsets == record.placement.offsets
+        });
+        let unchanged = record.text == cue.text() && same_position;
         let attributes = record.field.iter().filter(|b| attribute(b)).count();
         if attributes > 0 {
             if self.normalize {
@@ -133,7 +170,7 @@ impl StlOrigin {
         }
         if !unchanged {
             report.issue("stl_reencoded", Severity::Loss, "Edited text or placement uses the standard teletext layout; source spacing and controls may change.", 1, Some(cue), cue.text());
-            let breaks = (Some(&record.placement) == placement).then(|| record.breaks());
+            let breaks = same_position.then(|| record.breaks());
             return rebuild(breaks, report, rows);
         }
         let mut field = record.field.clone();
@@ -221,6 +258,7 @@ pub fn import_stl(bytes: &[u8]) -> Result<StlImport> {
             settings,
             open_attributes: qc.errors as u32,
             normalize: false,
+            mapping: None,
             original: Arc::new(Original {
                 header: header.to_vec(),
                 group: data[0],

@@ -71,8 +71,8 @@ Latin CCT 00, one complete block per cue). It creates an unsaved text copy
 with absolute times and line colours. Unsupported structures or ambiguous
 markup are rejected instead of silently flattening them. The original is
 protected. Use **Export subtitles** to write to a **new** STL destination.
-Save As, project files and text recovery are not binary backups: they do not
-preserve the STL origin. Reopen the exported STL to continue in a later session.
+Save As and text recovery cannot retain the binary origin. A [Studio project](projects.md#stl-workspace)
+can refer to the original without copying it. Keep the master and working text together.
 
 The export draft starts with the original metadata and positions. Unchanged
 cues reuse their encoded fields. Text and placement edits may change control

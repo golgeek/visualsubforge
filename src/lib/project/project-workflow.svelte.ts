@@ -28,6 +28,7 @@ import {
   type ProjectMediaChoice,
   type ProjectReferenceOverride,
 } from '../client';
+import { stlLive } from '../authoring/stl-live.svelte';
 import type { ReplacementScope } from '../document/unsaved-changes';
 import type { DocumentSession } from '../document/document-session.svelte';
 import type {
@@ -124,6 +125,9 @@ export interface ProjectWorkspace {
 // Rust owns the attachment token/baseline. This projection is adopted only after
 // a complete restore/save. A failed open cannot autosave the old project path.
 export class ProjectWorkflow {
+  get studioDirty() {
+    return stlLive.changed(this.document, this.document.snapshot);
+  }
   private attachment = $state.raw<ProjectAttachment | null>(null);
   release = $state.raw<ProjectOptions['release']>(null);
   private savedRelease = $state.raw<ProjectOptions['release']>(null);
@@ -138,6 +142,15 @@ export class ProjectWorkflow {
     this.release = this.savedRelease;
   }
   private savedSubtitle = $state<string | null>(null);
+  private savedStudio = $state(false);
+  // The project verifies the working file's bytes, not just its placements.
+  get bindsStudioText() {
+    return (
+      !!this.path &&
+      this.savedStudio &&
+      this.document.snapshot.path === this.savedSubtitle
+    );
+  }
   get referenceChanged() {
     return (
       !!this.attachment &&
@@ -193,6 +206,7 @@ export class ProjectWorkflow {
       !saveProjectToReplace &&
       !markers?.dirty &&
       !this.document.snapshot.projectRulesDirty &&
+      !this.studioDirty &&
       !this.releaseDirty
     )
       return { discard: null };
@@ -541,6 +555,8 @@ export class ProjectWorkflow {
         this.check(operation, session),
       );
       this.check(operation, session);
+      stlLive.restore(this.document, this.document.snapshot, project.stl);
+      this.savedStudio = !!project.stl;
       this.savedSubtitle = project.subtitlePath;
       this.release = this.savedRelease = project.options.release ?? null;
       this.attachment = attached;
@@ -625,6 +641,7 @@ export class ProjectWorkflow {
       markers ||
       doc.projectRulesDirty ||
       doc.groupsDirty ||
+      this.studioDirty ||
       (includeRelease && this.releaseDirty) ||
       doc.translation?.dirty ||
       doc.review?.dirty
@@ -651,9 +668,26 @@ export class ProjectWorkflow {
     if (await this.document.apply()) await this.workspace.reviewEncoding();
     return true;
   }
-  async saveSubtitles(as: boolean) {
+  async saveSubtitles(as: boolean): Promise<boolean> {
     if (await this.needsEncodingReview()) return false;
-    if (!(await this.document.save(as))) return false;
+    if (this.savedStudio && this.token !== null) {
+      const token = this.token;
+      const plan = await this.document.prepareSave(as);
+      if (!plan || token !== this.token) return false;
+      const reference = await this.client.projectSubtitleReference(
+        token,
+        plan.destination,
+        null,
+      );
+      if (token !== this.token || plan.document !== this.document.snapshot)
+        return false;
+      if (!reference.changed) {
+        if (!this.bindsStudioText || plan.document.requiresSaveAs)
+          throw new Error(interfaceText().t('project:collision'));
+        return this.save(false);
+      }
+      if (!(await plan.publish())) return false;
+    } else if (!(await this.document.save(as))) return false;
     const { generation, path } = this.document.snapshot;
     if (
       this.path &&
@@ -735,12 +769,14 @@ export class ProjectWorkflow {
         )
           throw new Error(interfaceText().t('project:documentChanged'));
         expected = version;
+        const stl = stlLive.project(this.document, version);
         const outcome = await this.client.createProject({
           ...names,
           generation: opening.generation,
           revision: version.revision,
           workspace: {
             ...this.workspaceInput(session),
+            ...(stl ? { stl } : {}),
             omitMarkersFor: omitMarkersFor ?? null,
             subtitlePath: partial?.path ?? opening.path,
           },
@@ -751,6 +787,8 @@ export class ProjectWorkflow {
         if (outcome.kind !== 'nothingWritten') {
           if (outcome.kind === 'created') {
             this.attachment = outcome.attachment;
+            stlLive.published(this.document, version, stl);
+            this.savedStudio = !!stl;
             this.standalone = null;
           } else
             partial = {
@@ -909,7 +947,16 @@ export class ProjectWorkflow {
         );
       return false;
     };
+    // A discarded edit may have changed cue order. Never bind its draft to older bytes.
+    if (
+      purpose === 'discard' &&
+      doc.dirty &&
+      stlLive.project(this.document, doc)
+    )
+      return true;
+    const stl = stlLive.project(this.document, doc);
     const request: SaveProjectRequest = {
+      ...(stl ? { stl } : {}),
       ...this.workspaceInput(session),
       path,
       token,
@@ -936,6 +983,8 @@ export class ProjectWorkflow {
       }
       check();
       if (outcome.kind === 'saved') {
+        stlLive.published(this.document, doc, stl);
+        this.savedStudio = !!stl;
         this.savedSubtitle = request.subtitlePath;
         this.savedRelease = this.release;
         this.attachment = outcome.attachment;

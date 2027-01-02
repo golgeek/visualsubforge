@@ -4698,6 +4698,8 @@ export type visualsubforge_project_Project_Deserialize = {
   options: visualsubforge_project_Options_Deserialize;
   scenes: visualsubforge_scenes_Saved_Deserialize | null;
   manualMarkers?: visualsubforge_project_markers_ManualMarkers_Deserialize | null;
+  /**  Optional STL project metadata (placement exceptions, GSI, profile, last picture). */
+  stl?: visualsubforge_project_StlProjectData_Deserialize | null;
 };
 
 export type visualsubforge_project_Project_Serialize = {
@@ -4714,6 +4716,8 @@ export type visualsubforge_project_Project_Serialize = {
   options: visualsubforge_project_Options_Serialize;
   scenes: visualsubforge_scenes_Saved_Serialize | null;
   manualMarkers?: visualsubforge_project_markers_ManualMarkers_Serialize | null;
+  /**  Optional STL project metadata (placement exceptions, GSI, profile, last picture). */
+  stl?: visualsubforge_project_StlProjectData_Serialize | null;
 };
 
 export type vsf_application_text_selection_Property =
@@ -6183,6 +6187,15 @@ export type vsf_application_conversion_stl_StlFrame = {
   rows: vsf_application_conversion_stl_StlRow[];
 };
 
+export type visualsubforge_project_StlMasterRef = {
+  /**  One-based original record per working cue (None for new cues). */
+  records: (number | null)[];
+  /**  Filename of the master STL file. */
+  name: string;
+  /**  SHA-256 of the master STL file for verification. */
+  sha256: string;
+};
+
 export type vsf_application_conversion_stl_StlPlacement = {
   cueId: string;
   /**  First double-height row (one-based); omit for bottom placement. */
@@ -6191,6 +6204,57 @@ export type vsf_application_conversion_stl_StlPlacement = {
   align: number;
   /**  Spaces before the controls on each manually placed line. */
   offsets: number[];
+};
+
+/**
+ *  Persisted STL project metadata: placement exceptions (by cue ID verified
+ *  against the source subtitle SHA-256), GSI settings, conversion profile,
+ *  and the last picture timecode. No subtitle text or binary payload is stored.
+ */
+export type visualsubforge_project_StlProjectData =
+  | visualsubforge_project_StlProjectData_Serialize
+  | visualsubforge_project_StlProjectData_Deserialize;
+
+/**
+ *  Persisted STL project metadata: placement exceptions (by cue ID verified
+ *  against the source subtitle SHA-256), GSI settings, conversion profile,
+ *  and the last picture timecode. No subtitle text or binary payload is stored.
+ */
+export type visualsubforge_project_StlProjectData_Deserialize = {
+  /**
+   *  SHA-256 of the source subtitle file (SRT/ASS) used to verify cue IDs
+   *  for placement exceptions.
+   */
+  sha256: string;
+  /**  Conversion settings including placement exceptions. */
+  settings: vsf_application_conversion_stl_StlSettings;
+  /**  JSON profile used for conversion (e.g., fps, min_tail_frames). */
+  profile: string;
+  /**  Last picture timecode in HH:MM:SS:FF format. */
+  lastPicture: string;
+  /**  Optional reference to the local master STL file for rebinding. */
+  master?: visualsubforge_project_StlMasterRef | null;
+};
+
+/**
+ *  Persisted STL project metadata: placement exceptions (by cue ID verified
+ *  against the source subtitle SHA-256), GSI settings, conversion profile,
+ *  and the last picture timecode. No subtitle text or binary payload is stored.
+ */
+export type visualsubforge_project_StlProjectData_Serialize = {
+  /**
+   *  SHA-256 of the source subtitle file (SRT/ASS) used to verify cue IDs
+   *  for placement exceptions.
+   */
+  sha256: string;
+  /**  Conversion settings including placement exceptions. */
+  settings: vsf_application_conversion_stl_StlSettings;
+  /**  JSON profile used for conversion (e.g., fps, min_tail_frames). */
+  profile: string;
+  /**  Last picture timecode in HH:MM:SS:FF format. */
+  lastPicture: string;
+  /**  Optional reference to the local master STL file for rebinding. */
+  master?: visualsubforge_project_StlMasterRef | null;
 };
 
 export type visualsubforge_conversion_review_StlProof = {
@@ -6239,6 +6303,38 @@ export type visualsubforge_document_StlSourceView = {
   name: string;
   settings: vsf_application_conversion_stl_StlSettings;
   openAttributes: number;
+};
+
+/**
+ *  Incoming STL workspace data from the frontend (SaveRequest/workspace).
+ *  Carries generation/revision for concurrency control plus the editable subset.
+ */
+export type visualsubforge_project_StlWorkspaceInput =
+  | visualsubforge_project_StlWorkspaceInput_Serialize
+  | visualsubforge_project_StlWorkspaceInput_Deserialize;
+
+/**
+ *  Incoming STL workspace data from the frontend (SaveRequest/workspace).
+ *  Carries generation/revision for concurrency control plus the editable subset.
+ */
+export type visualsubforge_project_StlWorkspaceInput_Deserialize = {
+  generation: number;
+  revision: number;
+  settings: vsf_application_conversion_stl_StlSettings;
+  profile: string;
+  lastPicture: string;
+};
+
+/**
+ *  Incoming STL workspace data from the frontend (SaveRequest/workspace).
+ *  Carries generation/revision for concurrency control plus the editable subset.
+ */
+export type visualsubforge_project_StlWorkspaceInput_Serialize = {
+  generation: number;
+  revision: number;
+  settings: vsf_application_conversion_stl_StlSettings;
+  profile: string;
+  lastPicture: string;
 };
 
 export type vsf_application_authoring_styles_StyleFieldChange = {
@@ -6930,6 +7026,8 @@ export type visualsubforge_project_WorkspaceInput_Deserialize = {
   session: number;
   positionSeconds: number;
   options: visualsubforge_project_Options_Deserialize;
+  /**  Optional STL workspace input (generation, revision, settings, profile, lastPicture). */
+  stl?: visualsubforge_project_StlWorkspaceInput_Deserialize | null;
 };
 
 export type visualsubforge_project_WorkspaceInput_Serialize = {
@@ -6939,6 +7037,8 @@ export type visualsubforge_project_WorkspaceInput_Serialize = {
   session: number;
   positionSeconds: number;
   options: visualsubforge_project_Options_Serialize;
+  /**  Optional STL workspace input (generation, revision, settings, profile, lastPicture). */
+  stl: visualsubforge_project_StlWorkspaceInput_Serialize | null;
 };
 
 /* Tauri Specta runtime */

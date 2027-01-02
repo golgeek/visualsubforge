@@ -1,3 +1,4 @@
+import { stlLive } from '../authoring/stl-live.svelte';
 import { interfaceText } from '../i18n/interface.svelte';
 import { getQualitySettings, type TimingSettings } from '../client';
 import type { Workspace } from '../workspace/workspace.svelte';
@@ -8,6 +9,8 @@ export type ReplacementScope = 'media' | 'replace' | 'quit';
 export type UnsavedScope = {
   review: boolean;
   release: boolean;
+  studio: boolean;
+  bindsStudioText: boolean;
   markers: boolean;
   mediaOnly: boolean;
   unsent: number;
@@ -28,6 +31,7 @@ export class UnsavedChanges {
     private countUnsent: () => number,
     private recipe: {
       dirty(): boolean;
+      bindsStudioText(): boolean;
       discard(): void;
       saveSubtitles(): Promise<boolean>;
     },
@@ -47,7 +51,10 @@ export class UnsavedChanges {
     if (!this.alive) return 'cancel';
     const mediaOnly = scope === 'media';
     const unsent = mediaOnly ? 0 : this.countUnsent();
+    const studio = stlLive.changed(this.subtitles, this.subtitles.snapshot);
+    const bindsStudioText = this.recipe.bindsStudioText();
     const hasChanges =
+      studio ||
       review ||
       markers ||
       this.subtitles.snapshot.dirty ||
@@ -69,6 +76,8 @@ export class UnsavedChanges {
       this.decision.payload = {
         review,
         release,
+        studio,
+        bindsStudioText,
         markers,
         mediaOnly,
         unsent,
@@ -78,6 +87,7 @@ export class UnsavedChanges {
     });
     if (!this.alive) return 'cancel';
     if (choice === 'saveSubtitles') {
+      if (bindsStudioText) return 'cancel';
       await this.saveSubtitles();
       return 'cancel'; // Saving subtitles alone never authorizes replacement or quit.
     }
@@ -94,10 +104,14 @@ export class UnsavedChanges {
       this.restoreTiming(timing);
     }
     if (choice === 'discard' && release) this.recipe.discard();
+    if (choice === 'discard' && studio)
+      stlLive.discard(this.subtitles, this.subtitles.snapshot);
     if (choice !== 'save') return choice;
     const project =
       scope === 'quit' ||
+      bindsStudioText ||
       release ||
+      studio ||
       review ||
       markers ||
       this.subtitles.snapshot.projectRulesDirty ||

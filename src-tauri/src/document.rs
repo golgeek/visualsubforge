@@ -15,6 +15,7 @@ use vsf_application::subtitle_operations::GroupOperation;
 pub(crate) mod assignments;
 pub(crate) mod codecs;
 pub(crate) mod releases;
+pub(crate) mod studio;
 use vsf_application::encoding::Decoding;
 mod autosave;
 mod checks;
@@ -253,7 +254,8 @@ struct Store {
     review: review::State,
     plugins: plugins::State,
 }
-struct ImportedMaster {
+pub(crate) struct ImportedMaster {
+    digest: String,
     path: PathBuf,
     origin: Arc<vsf_application::conversion::StlOrigin>,
 }
@@ -478,6 +480,7 @@ impl Loaded {
                 .into_bytes();
             return Ok(Self {
                 stl: Some(ImportedMaster {
+                    digest: studio::digest(&bytes),
                     path,
                     origin: Arc::new(imported.origin),
                 }),

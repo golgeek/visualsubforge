@@ -5,6 +5,21 @@ with workspace settings. The extension is case-insensitive. Saving an attached p
 project and its files together when moving a folder between machines. References
 inside the project folder use relative paths with forward slashes.
 
+## STL workspace
+
+Saving the project with STL settings uses version 12. Without them, the existing
+version selection is unchanged. Use a copy when sharing with earlier releases.
+The project stores header fields, the delivery profile, the last useful picture
+and placement exceptions, not the subtitle text, timing, colours or binary master.
+The preview and permission to remove open-subtitle attributes are never saved.
+
+After importing STL, save the working text beside the original regular `.stl`
+file, then save the project. Keep the three files together. Cue positions are
+numbered in saved order and linked to original records where available. Opening
+checks the SHA-256 of both referenced files before restoring. If either changed,
+restore the matching files or open the text separately without those placements.
+Save the whole project after editing: saving only text does not publish STL data.
+
 ## Cues and Review widths
 
 Each standard layout remembers the Cues and Review divider on your computer,

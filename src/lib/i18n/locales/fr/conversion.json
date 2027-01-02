@@ -237,7 +237,7 @@
   "presetHelp": "Enregistrement local des champs du programme et du profil, sans les positions ni la dernière image. Un nom identique remplace le préréglage précédent.",
   "presetError": "Stockage local inaccessible.",
   "position": "Position par sous-titre",
-  "positionHelp": "Positions conservées pour ce document ouvert seulement. Une ligne occupe deux rangées. En manuel, les retraits précèdent les commandes télétexte.",
+  "positionHelp": "Pour retrouver les positions à la réouverture, enregistrez les sous-titres puis le projet. Une ligne occupe deux rangées. En mode manuel, les retraits précèdent les commandes télétexte.",
   "cueIndex": "N° du sous-titre",
   "row": "Rangée (VP)",
   "alignment": "Alignement",

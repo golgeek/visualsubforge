@@ -94,7 +94,10 @@ fn create(app: &tauri::AppHandle, request: CreateRequest) -> Result<CreateRespon
                     &targets,
                     |context, format, translation, review, timing_groups| {
                         let mut project = project;
-                        (project.timing_groups, project.subtitle_encoding) = timing_groups;
+                        let (groups, encoding, studio) = timing_groups;
+                        project.timing_groups = groups;
+                        project.subtitle_encoding = encoding;
+                        project.stl = studio.capture(project.stl_input.take())?;
                         let project = project.with_document(
                             &targets.project,
                             context,
