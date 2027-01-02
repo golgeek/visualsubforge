@@ -774,6 +774,15 @@ export const commands = {
       detail,
       automatic,
     }),
+  scenesSearch: (request: visualsubforge_scenes_search_SearchRequest) =>
+    __TAURI_INVOKE<{
+      request: visualsubforge_scenes_search_SearchRequest;
+      identity: visualsubforge_project_MediaIdentity_Serialize;
+      videoStream: number;
+      candidates: visualsubforge_scenes_search_Suggestion[];
+    } | null>('scenes_search', { request }),
+  scenesSearchCancel: (session: number, sequence: number) =>
+    __TAURI_INVOKE<null>('scenes_search_cancel', { session, sequence }),
   scenesView: (
     generation: number,
     start: number,
@@ -5672,6 +5681,31 @@ export type visualsubforge_batch_timing_Scope =
   | { kind: 'following'; cueId: number }
   | { kind: 'atOrAfter'; positionMs: number };
 
+export type visualsubforge_scenes_search_SearchRequest = {
+  session: number;
+  sequence: number;
+  startUs: number;
+  endUs: number;
+};
+
+export type visualsubforge_scenes_search_SearchResult =
+  | visualsubforge_scenes_search_SearchResult_Serialize
+  | visualsubforge_scenes_search_SearchResult_Deserialize;
+
+export type visualsubforge_scenes_search_SearchResult_Deserialize = {
+  request: visualsubforge_scenes_search_SearchRequest;
+  identity: visualsubforge_project_MediaIdentity_Deserialize;
+  videoStream: number;
+  candidates: visualsubforge_scenes_search_Suggestion[];
+};
+
+export type visualsubforge_scenes_search_SearchResult_Serialize = {
+  request: visualsubforge_scenes_search_SearchRequest;
+  identity: visualsubforge_project_MediaIdentity_Serialize;
+  videoStream: number;
+  candidates: visualsubforge_scenes_search_Suggestion[];
+};
+
 export type visualsubforge_timing_review_Section = 'changes' | 'manual';
 
 export type visualsubforge_resync_view_SectionRow = {
@@ -6156,6 +6190,11 @@ export type visualsubforge_project_SubtitleReference = {
   changed: boolean;
   hasMedia: boolean;
   differentMedia: boolean;
+};
+
+export type visualsubforge_scenes_search_Suggestion = {
+  atUs: number;
+  strength: number;
 };
 
 export type vsf_application_quality_statistics_Summary =

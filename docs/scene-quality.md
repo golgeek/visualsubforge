@@ -8,10 +8,24 @@ physical GPU/audio acceptance remain separate.
 
 The Rust [selection search](../crates/media-analysis/src/scenes/selection.rs)
 returns suggestions only. It does not change Quick or Full coverage, saved
-markers or the current video position. Desktop controls are separate work.
+markers or the current video position. The desktop backend can search the
+current video. The editor has no search or audition controls yet.
 
-Pass the absolute FFmpeg video stream index and a nonempty range of at most
-ten seconds on the project timeline. Times use integer microseconds.
+The typed `scenesSearch` client takes the current media session, a positive
+sequence number increasing within that session, and `startUs` and `endUs`.
+Rust selects the open video and track. A successful response echoes the
+request and includes the media identity, video stream and ranked candidates
+with `atUs` and `strength`. Results apply only to that request. A later
+admission supersedes older searches. `scenesSearchCancel(session, sequence)`
+stops searches through that sequence, including a start still awaiting
+admission. Discard a null response and any reply for an obsolete selection.
+Errors such as changed media or missing tools reject the request. Reopen
+changed media. The command cannot accept a marker or confirm the playback
+clock.
+
+Direct Rust calls to `selection::candidates` also supply the absolute FFmpeg
+video stream index. Select a nonempty range of at most ten seconds on the
+project timeline. Times use integer microseconds.
 Include the start and exclude the end. A result marks the incoming picture.
 The reader uses presentation timestamps and subtracts the container start
 once, including on variable-rate material.

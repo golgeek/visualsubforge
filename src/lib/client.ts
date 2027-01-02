@@ -738,6 +738,11 @@ export function scenesStart(
 ): Promise<number> {
   return commands.scenesStart(path, session, mode, detail, automatic);
 }
+export const scenesSearch = commands.scenesSearch;
+export const scenesSearchCancel = commands.scenesSearchCancel;
+export type SceneSearchResult = NonNullable<
+  Awaited<ReturnType<typeof scenesSearch>>
+>;
 export function scenesCancel(session: number): Promise<number> {
   return commands.scenesCancel(session);
 }

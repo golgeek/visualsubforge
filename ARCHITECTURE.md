@@ -887,9 +887,24 @@ a bounded channel. The coordinator stages accepted times and emits a typed compl
 on an analysis worker. `media_analysis::scenes::selection` probes the requested
 track and supervises one bounded seek. It reuses Full's metadata reader and
 spatial peak test, then ranks local candidates. It has no cache or marker
-writer. A desktop caller must bind the request to the media identity,
-session, selected stream and range, cancel superseded work and revalidate
-before displaying results. No desktop command invokes this search yet.
+writer. The desktop [search owner](src-tauri/src/scenes/search.rs) uses a
+separate lazy analysis worker so a local request can run without replacing
+an active scan. It allows one active and one replaceable pending request.
+The media owner supplies the path and open-time identity. Blocking command
+threads obtain the selected stream before admission and check it again on
+delivery. The worker verifies the file before analysis. The delivery
+thread repeats that check after waiting for playback status, outside the
+media lock. The request includes the session, a sequence increasing within that session
+and the half-open interval in microseconds.
+
+The command waits asynchronously for a single reply. A newer sequence
+cancels the older token even if the worker has sent its reply. Stop also
+records its sequence to reject a delayed start. Replacement and shutdown
+cancel local work. Resynchronization blocks admission and drains both
+scene workers before launching its analysis. Neither worker needs the
+media selection lock to finish. Clients must discard replies after changing
+the selection and revalidate the session and displayed frame before acting
+on a suggestion. The editor has no local search controls yet.
 
 The media owner samples the project file identity before native Open and confirms it after decoder readiness. It records the identity with the successful session under the selection lock. Both reads occur outside that lock. Before decoding any scenes and before accepting the result, the scene worker verifies the path against this open-time identity. Replacement requires reopening the video. The mpv worker supplies the absolute FFmpeg index of its selected video track. The scene worker uses this index for probing, verification and full decoding. Completed project caches record the index alongside file identity. A legacy cache verifies against the first non-artwork video stream. During a rescan the scene job retains the completed cuts for the same stream and session. Stop cancels the job, advances its generation, and checks file identity outside the job mutex on a blocking worker. Only the matching generation and session can restore coverage. An unreadable or changed media identity clears the timeline and makes scene coverage unavailable. Only project save can still read the completed cache, after verifying the media identity. Late worker updates still require the current generation and session.
 
