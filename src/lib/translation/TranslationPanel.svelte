@@ -524,8 +524,10 @@
       {#if session.memoryFailed}
         <!-- Keep the alert out of the button's ancestors. Orca otherwise
              reads both the ancestor and the description on focus. -->
-        <span role="alert" title={session.detail}>
-          <span id={memoryErrorId}>{session.error}</span>
+        <span title={session.detail}>
+          <span role="alert">
+            <span id={memoryErrorId}>{session.error}</span>
+          </span>
         </span>
         <button
           bind:this={memoryDismiss}
