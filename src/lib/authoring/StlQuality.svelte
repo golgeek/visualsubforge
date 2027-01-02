@@ -127,6 +127,7 @@
               </i>{/each}
           </span>{/each}
       </div>
+      {#if frame.inferred}<p>{t('gridPlacement')}</p>{/if}
       {#each frame.rows as row, i (i)}<p
           class={{ refused: row.cells > 40 || row.row > 22 }}
         >

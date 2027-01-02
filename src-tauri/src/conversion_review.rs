@@ -25,19 +25,19 @@ pub(crate) struct StlProof {
 }
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn stl_line_count(
+pub(crate) async fn stl_cue_layout(
     app: tauri::AppHandle,
     generation: SafeU64,
     revision: SafeU64,
     cue_id: SafeU64,
-) -> Result<u32, String> {
+) -> Result<(u32, Option<vsf_application::conversion::StlPlacement>), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (source, cue) = app.state::<Documents>().authoring_cue(
             generation.get(),
             revision.get(),
             cue_id.get(),
         )?;
-        Ok(vsf_application::conversion::stl_line_count(&cue, &source))
+        Ok(vsf_application::conversion::stl_cue_layout(&cue, &source))
     })
     .await
     .map_err(|e| e.to_string())?

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { interfaceText } from '../i18n/interface.svelte';
-  import { stlLineCount, type Cue } from '../client';
+  import { stlCueLayout, type Cue } from '../client';
   import type { ConversionSession } from './conversion-session.svelte';
   import {
     fields,
@@ -12,6 +12,7 @@
     usesLastPicture,
     basic,
     delivery,
+    type Draft,
     type Field,
     type Preset,
   } from './stl-draft';
@@ -58,19 +59,27 @@
   const needLast = $derived(
     usesLastPicture(draft.profile) && !draft.lastPicture.trim(),
   );
+  let inferred = $state.raw<Draft['settings']['placements'][number] | null>(
+    null,
+  );
   const placement = $derived(
-    settings.placements.find((p) => p.cueId === String(cue?.id)),
+    settings.placements.find((p) => p.cueId === String(cue?.id)) ??
+      (inferred?.cueId === String(cue?.id) ? inferred : null),
   );
   const align = $derived(placement?.align ?? 2);
   const row = $derived(placement?.row ?? null);
   let count = $state<number | null>(null);
   $effect(() => {
     count = null;
+    inferred = null;
     if (!cue) return;
     let active = true;
-    void stlLineCount(generation, revision, cue.id).then(
-      (n) => {
-        if (active) count = n;
+    void stlCueLayout(generation, revision, cue.id).then(
+      ([n, mapped]) => {
+        if (active) {
+          count = n;
+          inferred = mapped;
+        }
       },
       () => {
         if (active) count = 0;
@@ -294,6 +303,7 @@
             type="number"
             min="1"
             max="22"
+            disabled={count === null}
             placeholder="Auto"
             value={row ?? ''}
             onchange={(e) =>
@@ -319,11 +329,17 @@
                   )}
               />
             </label>{/each}{/if}
-        <button onclick={() => move(1, align)}>{t('top')}</button><button
-          onclick={() => move(null, 2)}
+        <button disabled={!manual} onclick={() => move(1, align)}>
+          {t('top')}
+        </button><button
+          disabled={count === null}
+          onclick={() => move(inferred && count ? 24 - 2 * count : null, 2)}
         >
           {t('resetCue')}
         </button>
+        {#if inferred}
+          <button onclick={() => move(null, 2)}>{t('restoreSrt')}</button>
+        {/if}
       </div>
       <p>{t('positionHelp')}</p>
     {/if}

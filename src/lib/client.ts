@@ -351,11 +351,11 @@ export type StlRequest = NonNullable<
   Parameters<typeof commands.conversionStart>[3]
 >;
 export type StlProof = Awaited<ReturnType<typeof commands.stlProof>>;
-export const stlLineCount = (
+export const stlCueLayout = (
   generation: number,
   revision: number,
   cueId: number,
-) => commands.stlLineCount(generation, revision, cueId);
+) => commands.stlCueLayout(generation, revision, cueId);
 export const stlProof = (id: number) => commands.stlProof(id);
 export const stlSave = (id: number, path: string) => commands.stlSave(id, path);
 export const conversionView = (id: number) => commands.conversionView(id);

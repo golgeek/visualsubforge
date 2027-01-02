@@ -39,6 +39,10 @@ export class TeletextTrack {
     this.send = send;
   }
 
+  private pending() {
+    return this.next;
+  }
+
   async update(session: number, preview: TeletextPreview | null) {
     if (!preview && this.session !== session) return;
     // Keep ownership until removal is acknowledged. A failed IPC request
@@ -53,12 +57,14 @@ export class TeletextTrack {
         this.next = null;
         try {
           await this.send(request.session, request.preview);
-          if (
-            !request.preview &&
-            !this.next &&
-            this.session === request.session
-          )
-            this.session = null;
+          if (!request.preview && this.session === request.session) {
+            // Disabling the toggle and invalidating the proof may request the
+            // same removal. Drop only an acknowledged duplicate, never a retry.
+            const pending = this.pending();
+            if (pending?.session === request.session && !pending.preview)
+              this.next = null;
+            if (!this.next) this.session = null;
+          }
         } catch (error) {
           if (!this.next) throw error;
         }

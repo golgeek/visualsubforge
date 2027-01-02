@@ -74,9 +74,19 @@ protected. Use **Export subtitles** to write to a **new** STL destination.
 Save As and text recovery cannot retain the binary origin. A [Studio project](projects.md#stl-workspace)
 can refer to the original without copying it. Keep the master and working text together.
 
+After preparing a teletext preview, pause on a visible cue and explicitly enable
+placement editing. Drag on the 40 × 23 grid or focus the block and use the arrows.
+The safe-area guides are visual aids, not delivery checks. Reset or undo placement
+locally; colour changes use the text editor. Check the new proof before export.
+For specifications that prohibit padding, use justification rather than indents.
+
 The export draft starts with the original metadata and positions. Unchanged
-cues reuse their encoded fields. Text and placement edits may change control
-sequences or spacing; review the reported losses. Open-subtitle italics
+cues reuse their encoded fields. For edited cues, the writer first checks whether
+it can reproduce the original teletext field byte for byte. It flags a risk to
+spacing or controls only if this check fails. Other losses are checked separately.
+Line colour and placement work directly on imported STL. For SRT, the extended
+option starts checked on cues that already contain formatting or positioning tags;
+plain cues still require opt-in. Open-subtitle italics
 (80/81) block teletext delivery. Only select the removal option if losing
 these italics on the exported copy is intended. Review again after any edit.
 
@@ -104,8 +114,17 @@ or a Save As destination. This profile does not certify broadcast readiness.
   not to the named ASS style. Use one color per line. Extended SRT also accepts
   uppercase primary commands. Inline colors persist until changed or reset.
   For example, `{\1c&H00FFFF&}First{\1c}\NSecond` produces yellow then white.
+- **Extended SRT placement:** a single static `\pos` uses the same 384 × 288
+  canvas and anchor as Place Subtitle (bottom centre unless specified). The
+  exporter fits the visible lines to the 40 × 23 teletext grid, reserving
+  control cells and two rows per line. Placement is approximate, not pixel-exact.
+  Both lines share one anchor, including near the edge of the picture. An
+  alignment alone selects a row and justification. Moving a cue in extended
+  SRT supersedes the old teletext position, including one inherited from an
+  imported master. A subsequent manual STL placement takes priority until
+  the SRT anchor changes again. Restore SRT placement to remove that override.
 - **Losses and limits:** review discarded styles, comments, attachments and
-  placement. Balanced SRT bold, italic and underline are removed, not emitted
+  unsupported placement. Balanced SRT bold, italic and underline are removed, not emitted
   as literal tags. Ambiguous markup, drawings, timed effects, unsupported
   characters and colors block the entire export. Text is normalized to NFC
   and encoded in the supported Latin CCT 00 subset, never transliterated.

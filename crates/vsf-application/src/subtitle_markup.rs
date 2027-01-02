@@ -5,6 +5,27 @@ pub(crate) mod webvtt;
 
 pub(crate) const MAX_CUE_BYTES: usize = 64 * 1024;
 
+/// ASS soft line breaks must agree between the editor and export.
+pub(crate) fn split_soft_lines(script: Option<&subtitle_formats::ass::Source>) -> bool {
+    script
+        .and_then(|s| {
+            s.script_info()
+                .iter()
+                .rfind(|(key, _)| key.eq_ignore_ascii_case("WrapStyle"))
+        })
+        .is_some_and(|(_, value)| value.trim().parse::<i32>() == Ok(2))
+}
+
+pub(crate) fn split_soft_override(value: &str, default: bool) -> Option<bool> {
+    match value.trim() {
+        "" => Some(default),
+        number => match number.parse::<i32>().ok()? {
+            mode @ 0..=3 => Some(mode == 2),
+            _ => None,
+        },
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]

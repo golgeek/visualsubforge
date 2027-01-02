@@ -10,6 +10,17 @@ const frames = [{ cueId: '4', rows: [] }];
 const key = { generation: 3, revision: 5 };
 const prepared = { ...key, frames };
 
+test('one removal for simultaneous document invalidation and preview disable', async () => {
+  const sent: (TeletextPreview | null)[] = [];
+  const track = new TeletextTrack(async (_, preview) => {
+    sent.push(preview);
+  });
+  const preview = { ...prepared, grid: false };
+  await track.update(8, preview);
+  await Promise.all([track.update(8, null), track.update(8, null)]);
+  assert.deepEqual(sent, [preview, null]);
+});
+
 test('only the prepared document revision can offer teletext, including empty cues', () => {
   assert.equal(currentTeletext(prepared, key), true);
   assert.equal(currentTeletext(prepared, { ...key, generation: 4 }), false);

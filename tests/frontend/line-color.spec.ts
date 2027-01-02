@@ -1,5 +1,44 @@
 import { expect, test } from '@playwright/test';
 
+test('Line color: imported STL is directly editable, without a SRT prompt', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/text-editing/?lineColor=stl');
+  await page.getByRole('button', { name: 'Line color' }).click();
+  await expect(
+    page.getByRole('checkbox', { name: /Use extended SRT/ }),
+  ).toHaveCount(0, { timeout: 3500 });
+  await page.getByRole('button', { name: 'Yellow' }).click();
+  await expect(page.locator('#test')).toHaveAttribute(
+    'data-format',
+    /"extended":true/,
+  );
+});
+test('Line color: detect positioning, color and formatting, not comments or plain text', async ({
+  page,
+}) => {
+  for (const [text, checked] of [
+    ['{\\pos(79,93)}Paris', true],
+    ['{\\1c&H00FFFF&}Paris{\\1c}', true],
+    ['<i>Paris</i>', true],
+    ['{comment} Paris', false],
+    ['Paris', false],
+  ] as const) {
+    await page.goto(
+      '/tests/frontend/text-editing/?lineColor=srt&cue=' +
+        encodeURIComponent(text),
+    );
+    await expect(page.getByLabel('Subtitle text', { exact: true })).toHaveValue(
+      text,
+    );
+    await page.getByRole('button', { name: 'Line color' }).click();
+    const box = page.getByRole('checkbox', { name: /Use extended SRT/ });
+    await expect(box).toBeChecked({ checked, timeout: 3500 });
+    await expect(page.getByRole('button', { name: 'Yellow' })).toBeEnabled({
+      enabled: checked,
+    });
+  }
+});
 for (const format of ['srt', 'ass']) {
   test(`${format}: color one line at the caret and undo the explicit edit`, async ({
     page,
@@ -31,6 +70,11 @@ for (const format of ['srt', 'ass']) {
       end: caret,
     });
     await expect(editor).toBeFocused();
+    if (format === 'srt') {
+      await page.getByRole('button', { name: 'Line color' }).click();
+      await expect(optIn).toBeChecked({ timeout: 3500 });
+      await page.keyboard.press('Escape');
+    }
     await page
       .getByRole('region', { name: 'Selected subtitle editor' })
       .getByRole('button', { name: 'Undo', exact: true })

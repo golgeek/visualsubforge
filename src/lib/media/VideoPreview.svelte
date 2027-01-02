@@ -5,12 +5,17 @@
   import { currentTeletext, TeletextTrack } from './teletext';
   import TimelineStrip from '../timeline/TimelineStrip.svelte';
   import type { TimelineView } from '../timeline/timeline-view.svelte';
-  import type { Cue } from '../client';
+  import type { Cue, TextFormat } from '../client';
+  import type { DocumentSession } from '../document/document-session.svelte';
+  import TeletextEditor from './TeletextEditor.svelte';
   import type { MediaSession } from './media-session.svelte';
   const t = $derived(interfaceText().getFixedT(null, 'playback'));
   let {
     media,
     mediaPrompt,
+    subtitles,
+    formatText,
+    editingBlocked = false,
     timeline,
     cues = [],
     generation = 0,
@@ -25,6 +30,9 @@
     video = $bindable(),
   }: {
     media: MediaSession;
+    subtitles?: DocumentSession;
+    formatText?: (style: TextFormat) => Promise<void>;
+    editingBlocked?: boolean;
     mediaPrompt: Snippet<[boolean]>;
     video: HTMLDivElement | undefined;
     timeline?: TimelineView;
@@ -49,6 +57,25 @@
       : null,
   );
   const active = $derived(prepared && stlLive.enabled && session !== null);
+  const clock = $derived(
+    active &&
+      status.paused &&
+      !status.seeking &&
+      status.positionSeconds !== null
+      ? Math.round(status.positionSeconds * 1000)
+      : null,
+  );
+  let editingSession = $state<number | null>(null);
+  const editing = $derived(
+    clock !== null &&
+      session === editingSession &&
+      !editingBlocked &&
+      !!subtitles &&
+      !subtitles.dirty,
+  );
+  $effect(() => {
+    if (!editing) editingSession = null;
+  });
   const track = new TeletextTrack((session, preview) =>
     untrack(() => media.teletext(session, preview)),
   );
@@ -136,12 +163,25 @@
           type="button"
           aria-label={t('teletextGrid')}
           title={t('teletextGrid')}
-          aria-pressed={stlLive.grid}
-          {disabled}
+          aria-pressed={editing || stlLive.grid}
+          disabled={disabled || editing}
           onclick={() => (stlLive.grid = !stlLive.grid)}
         >
           {t('teletextGridShort')}
         </button>
+        {#if subtitles}
+          <button
+            type="button"
+            aria-label={t('editTeletext')}
+            aria-pressed={editing}
+            title={editing ? t('finishTeletext') : t('editTeletextHelp')}
+            disabled={!editing &&
+              (disabled || editingBlocked || subtitles.dirty || clock === null)}
+            onclick={() => (editingSession = editing ? null : session)}
+          >
+            {editing ? t('finishTeletext') : t('editShort')}
+          </button>
+        {/if}
       {/if}
     {/if}
   </div>
@@ -149,7 +189,7 @@
     bind:this={video}
     class={[
       'video-space',
-      { covered: status.surfaceAboveWebview || !status.loaded },
+      { editing, covered: status.surfaceAboveWebview || !status.loaded },
     ]}
     aria-label={t('surface')}
   >
@@ -157,6 +197,9 @@
         {@render mediaPrompt(true)}
       </p>{/if}
   </div>
+  {#if editing && subtitles && session !== null && clock !== null}
+    <TeletextEditor {subtitles} {session} {clock} {formatText} {disabled} />
+  {/if}
   {#if timeline}<div class="scrubber">
       <button
         aria-label={t('previous')}
@@ -262,6 +305,12 @@
     /* Cover the scrollable workspace while retaining the legacy video hole. */
     box-shadow: 0 0 0 max(100vmax, var(--workspace-height)) var(--surface-base);
     z-index: 0;
+  }
+
+  /* Keep the native layout observer attached. A zero rectangle hides even
+     child surfaces above the webview; the editor uses the paused frame. */
+  .video-space.editing {
+    display: none;
   }
 
   .video-space p {

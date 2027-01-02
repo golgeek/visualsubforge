@@ -5,11 +5,12 @@ mod import;
 pub use import::{StlImport, StlOrigin, import_stl};
 mod layout;
 mod lines;
+mod position;
 use super::{
     ConversionPrecision, ConversionReport, ConversionSeverity as Severity, Payload, Proposal,
 };
 use crate::Result;
-pub use lines::stl_line_count;
+pub use lines::{stl_cue_layout, stl_line_count};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use subtitle_core::{Cue, Document};
@@ -41,6 +42,9 @@ pub struct StlSettings {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StlPlacement {
     pub cue_id: String,
+    /// Only a placement supplied by the imported master yields to an SRT anchor.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inherited: bool,
     /// First double-height row (one-based); omit for bottom placement.
     pub row: Option<u8>,
     /// JC: manual (0), left (1), centre (2) or right (3).
@@ -55,6 +59,9 @@ pub struct StlPlacement {
 pub struct StlFrame {
     pub cue_id: String,
     pub rows: Vec<StlRow>,
+    /// Effective extended-SRT placement when no explicit STL override was set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inferred: Option<StlPlacement>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -150,20 +157,17 @@ pub(super) fn propose(
         previous_end = previous_end.max(cue.end().get());
         let id = cue.id().0.to_string();
         let placement = placements.remove(id.as_str());
-        let mut rows = Vec::new();
+        let mut frame = frames.as_ref().map(|_| StlFrame {
+            cue_id: id,
+            rows: Vec::new(),
+            inferred: None,
+        });
         let field = match origin {
-            Some(o) => o.text_field(cue, source, placement, &mut report, &mut rows)?,
-            None => layout::text_field(
-                cue,
-                source,
-                placement,
-                None,
-                &mut report,
-                frames.as_ref().map(|_| &mut rows),
-            ),
+            Some(o) => o.text_field(cue, source, placement, &mut report, frame.as_mut())?,
+            None => layout::text_field(cue, source, placement, None, &mut report, frame.as_mut()),
         };
-        if let Some(frames) = frames.as_deref_mut() {
-            frames.push(StlFrame { cue_id: id, rows });
+        if let (Some(frames), Some(frame)) = (frames.as_deref_mut(), frame) {
+            frames.push(frame);
         }
         let Some([start, end]) = times else {
             continue;

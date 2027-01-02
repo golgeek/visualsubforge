@@ -1,3 +1,4 @@
+import { blank } from '../../../src/lib/authoring/stl-draft';
 import { mount } from 'svelte';
 import { startInterface } from '../../../src/lib/i18n/interface.svelte';
 import PlacementDialog from '../../../src/lib/authoring/PlacementDialog.svelte';
@@ -57,7 +58,22 @@ mount(PlacementDialog, {
       ...emptyDocument,
       generation: 1,
       loaded: true,
-      cues,
+      stlSource: query.has('master')
+        ? {
+            name: 'original.stl',
+            settings: blank().settings,
+            openAttributes: 0,
+          }
+        : null,
+      cues: query.has('tags')
+        ? [
+            {
+              ...cues[0]!,
+              text: '{\\pos(79,93)}{\\1c&H00FFFF&}Été à Paris\n{\\1c}Bonjour !',
+            },
+            ...cues.slice(1),
+          ]
+        : cues,
       format: ass
         ? { name: 'ass', timeStepMs: 10, styles: [], scriptInfo: [] }
         : null,

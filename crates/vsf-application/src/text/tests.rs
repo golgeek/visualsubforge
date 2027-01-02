@@ -41,6 +41,44 @@ fn line_color_does_not_depend_on_an_uppercase_ass_reset() {
 }
 
 #[test]
+fn line_color_respects_mixed_case_wrap_headers_and_resets() {
+    let input = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/subtitles/styles.ass"
+    ));
+    for value in ["wrapstyle: 2", "WrApStYle: 02"] {
+        let parsed = subtitle_formats::parse(
+            &input.replace("WrapStyle: 2", value),
+            Some(subtitle_formats::Format::Ass),
+        )
+        .unwrap();
+        let script = parsed.source.ass().unwrap();
+        let result =
+            format_ass_draft(r"A\nB", 0, 0, line_color([255, 0, 0]), script, "Default").unwrap();
+        assert_eq!(result.text, r"{\1c&H0000FF&}A{\1c}\nB");
+        let result = format_ass_draft(
+            r"{\q0}A\nB{\q}\nC",
+            5,
+            5,
+            line_color([255, 0, 0]),
+            script,
+            "Default",
+        )
+        .unwrap();
+        assert_eq!(result.text, r"{\q0}{\1c&H0000FF&}A\nB{\1c}{\q}\nC");
+    }
+}
+
+#[test]
+fn line_color_rejects_out_of_range_wrap_overrides() {
+    let red = line_color([255, 0, 0]);
+    for source in [r"{\q9}A\nB", r"{\q-1}A\nB", r"{\q4}A\nB"] {
+        let at = source.find('A').unwrap() as u32;
+        assert!(format_ass_selection(source, at, at, red, false).is_err());
+    }
+}
+
+#[test]
 fn line_color_soft_break_uses_ass_wrapping() {
     let red = line_color([255, 0, 0]);
     let result = format_ass_selection(r"A\nB\NC", 3, 3, red, false).unwrap();

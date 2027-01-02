@@ -33,7 +33,7 @@ export const delivery = JSON.stringify(
 export type Draft = StlRequest;
 export type Preset = Pick<Draft, 'settings' | 'profile'> & { name: string };
 export const storageKey = 'vsf.stl.presets.v1';
-export function blank(): Draft {
+export function blank(): Draft & { settings: Required<Draft['settings']> } {
   return {
     settings: {
       language: '',

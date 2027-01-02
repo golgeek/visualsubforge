@@ -1,5 +1,5 @@
 import type { StlProof, DocumentSnapshot, ProjectData } from '../client';
-import { basic, blank, fields, updateDraft, type Draft } from './stl-draft';
+import { basic, blank, fields, type Draft } from './stl-draft';
 export type StlFrame = StlProof['frames'][number];
 // Export consent and preview are deliberately session-only.
 function data({
@@ -15,17 +15,40 @@ function initial(doc: DocumentSnapshot) {
   return draft;
 }
 
+type Placement = Draft['settings']['placements'][number];
+// Only track changes to the editor's static commands. Text, colours and
+// timing changes must not invalidate an intentional teletext placement.
+// Validation and conversion of these coordinates remain in Rust.
+function anchors(doc: DocumentSnapshot) {
+  // Non-reactive lookup for this snapshot, not UI state.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const result = new Map<string, string>();
+  if ((doc.format?.name ?? 'srt').toLowerCase() !== 'srt') return result;
+  for (const cue of doc.cues) {
+    if (!cue.text.includes('\\')) continue;
+    const key = [...cue.text.matchAll(/\{([^{}]*)\}/g)]
+      .flatMap(
+        ([, body]) => body!.match(/\\(?:pos\s*\([^()]*\)|an?\d+)/g) ?? [],
+      )
+      .join('');
+    if (key) result.set(String(cue.id), key);
+  }
+  return result;
+}
+
 class Studio {
   enabled = $state(false);
   grid = $state(false);
   generation = $state<number | null>(null);
   revision = $state<number | null>(null);
   frames = $state.raw<StlFrame[]>([]);
-  private draft = blank();
-  private saved = blank();
+  private draft: Draft = blank();
+  private saved: Draft = blank();
   private dirty = $state(false);
   // Keep removed placements out of export, but restore them on Undo by stable ID.
-  private hidden = new Map<string, Draft['settings']['placements'][number]>();
+  private hidden = new Map<string, Placement>();
+  private current = new Map<string, string>();
+  private bound = new WeakMap<Placement, string>();
   private owner: object | null = null;
   private document: number | null = null;
   setEnabled(enabled: boolean) {
@@ -47,20 +70,33 @@ class Studio {
       this.saved = this.draft = initial(doc);
       this.dirty = false;
     }
+    this.current = anchors(doc);
     const present = new Set(doc.cues.map((cue) => String(cue.id)));
     const settings = this.draft.settings;
     const placements = [...settings.placements, ...this.hidden.values()];
     this.hidden.clear();
-    for (const p of placements)
-      if (!present.has(p.cueId)) this.hidden.set(p.cueId, p);
-    this.draft = updateDraft(
-      { ...this.draft, settings: { ...settings, placements } },
-      doc.cues,
-      true,
-    );
+    const active = placements.filter((p) => {
+      // An inherited master has no SRT anchor. Keep the old value for Undo.
+      if (
+        present.has(p.cueId) &&
+        (this.bound.get(p) ?? '') === (this.current.get(p.cueId) ?? '')
+      )
+        return true;
+      this.hidden.set(p.cueId, p);
+      return false;
+    });
+    this.draft = {
+      ...this.draft,
+      settings: { ...settings, placements: active },
+    };
     return this.draft;
   }
   remember(draft: Draft) {
+    for (const p of draft.settings.placements) {
+      this.hidden.delete(p.cueId);
+      if (!this.bound.has(p))
+        this.bound.set(p, this.current.get(p.cueId) ?? '');
+    }
     this.draft = draft;
     this.dirty =
       JSON.stringify(data(draft)) !== JSON.stringify(data(this.saved));
@@ -76,6 +112,7 @@ class Studio {
     this.owner = owner;
     this.document = doc.generation;
     this.hidden.clear();
+    this.current = anchors(doc);
     const draft = initial(doc);
     if (saved) {
       // Positions on disk are one-based ordinals in the SHA-verified subtitle file.
@@ -88,7 +125,11 @@ class Studio {
       for (const p of saved.settings.placements) {
         const cueId = String(doc.cues[Number(p.cueId) - 1]!.id);
         if (p.row == null && p.align === 2) placements.delete(cueId);
-        else placements.set(cueId, { ...p, cueId });
+        else {
+          const restored = { ...p, cueId };
+          this.bound.set(restored, this.current.get(cueId) ?? '');
+          placements.set(cueId, restored);
+        }
       }
       draft.settings = {
         ...saved.settings,

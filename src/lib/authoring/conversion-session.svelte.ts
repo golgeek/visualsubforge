@@ -196,6 +196,11 @@ export class ConversionSession {
     try {
       this.report();
       await this.subtitles.apply();
+      if (this.alive)
+        this.draft = stlLive.forDocument(
+          this.subtitles,
+          this.subtitles.snapshot,
+        );
     } catch (e) {
       if (this.alive)
         this.report(interfaceText().t('conversion:draftFailed'), e);

@@ -1,5 +1,5 @@
 //! Interpret the primary override in accepted source order, not by line index.
-use super::{ConversionReport, Severity};
+use super::{ConversionReport, Severity, StlPlacement, position};
 use crate::subtitle_markup::{Projection, override_commands};
 use subtitle_core::Cue;
 use subtitle_formats::Source;
@@ -61,21 +61,32 @@ pub(super) fn editable(rows: &[super::StlRow]) -> String {
 
 // A literal STL tag or escape must never turn into formatting in the editor.
 pub(super) fn unchanged(cue: &Cue, source: &Source, rows: &[super::StlRow]) -> bool {
-    parse(cue, source).is_ok_and(|(lines, styled)| {
-        !styled
-            && lines.len() == rows.len()
-            && lines
-                .iter()
-                .zip(rows)
-                .all(|(line, row)| line.text == row.text && line.color.unwrap_or(7) == row.color)
-    })
+    parse(cue, source).is_ok_and(
+        |Parsed {
+             lines,
+             styled,
+             inferred,
+         }| {
+            !styled
+                && inferred.is_none()
+                && lines.len() == rows.len()
+                && lines.iter().zip(rows).all(|(line, row)| {
+                    line.text == row.text && line.color.unwrap_or(7) == row.color
+                })
+        },
+    )
 }
 
 /// Count the rows used by manual placement with exactly the export parser.
 /// Zero means there is no usable projection; review reports the reason.
 pub fn stl_line_count(cue: &Cue, source: &Source) -> u32 {
-    parse(cue, source).map_or(0, |(lines, _)| {
-        u32::try_from(lines.len()).unwrap_or(u32::MAX)
+    stl_cue_layout(cue, source).0
+}
+
+/// The settings panel must start from the same grid placement as export.
+pub fn stl_cue_layout(cue: &Cue, source: &Source) -> (u32, Option<StlPlacement>) {
+    parse(cue, source).map_or((0, None), |parsed| {
+        (parsed.lines.len() as u32, parsed.inferred)
     })
 }
 
@@ -83,14 +94,25 @@ pub(super) fn project(
     cue: &Cue,
     source: &Source,
     report: &mut ConversionReport,
-) -> Option<Vec<Line>> {
+) -> Option<(Vec<Line>, Option<StlPlacement>)> {
     let text = cue.text();
     match parse(cue, source) {
-        Ok((lines, styled)) => {
+        Ok(Parsed {
+            lines,
+            styled,
+            inferred,
+        }) => {
             if styled {
-                report.issue("stl_style", Severity::Loss, "Formatting, positioning or comments were removed. Only explicit line colors are retained.",1,Some(cue),text);
+                report.issue(
+                    "stl_style",
+                    Severity::Loss,
+                    "Unsupported formatting, positioning or comments were removed.",
+                    1,
+                    Some(cue),
+                    text,
+                );
             }
-            return Some(lines);
+            return Some((lines, inferred));
         }
         Err(Problem::Color) => report.issue(
             "stl_color",
@@ -112,7 +134,14 @@ pub(super) fn project(
     None
 }
 
+struct Parsed {
+    lines: Vec<Line>,
+    styled: bool,
+    inferred: Option<StlPlacement>,
+}
+
 struct State {
+    positioned: bool,
     active: Option<u8>,
     default_wrap: bool,
     split_soft: bool,
@@ -153,24 +182,26 @@ impl State {
                 self.active = primary(value)?;
                 continue;
             }
+            // Only ignore layout commands after the Place parser has validated
+            // the complete cue. Other overrides still report their own loss.
+            if self.positioned && (command.starts_with("pos") || command.starts_with('a')) {
+                continue;
+            }
             self.styled = true;
             if command.starts_with('r') {
                 self.active = None;
             }
             if let Some(wrap) = command.strip_prefix('q') {
-                self.split_soft = match wrap.trim() {
-                    "" => self.default_wrap,
-                    "2" => true,
-                    "0" | "1" | "3" => false,
-                    _ => return Err(Problem::Markup),
-                };
+                self.split_soft =
+                    crate::subtitle_markup::split_soft_override(wrap, self.default_wrap)
+                        .ok_or(Problem::Markup)?;
             }
         }
         Ok(())
     }
 }
 
-fn parse(cue: &Cue, source: &Source) -> Result<(Vec<Line>, bool), Problem> {
+fn parse(cue: &Cue, source: &Source) -> Result<Parsed, Problem> {
     let text = cue.text();
     // Fold only for classification. Use original ranges for literal case, color
     // commands and escape semantics (an escaped NBSP also takes two UTF-8 bytes).
@@ -186,15 +217,12 @@ fn parse(cue: &Cue, source: &Source) -> Result<(Vec<Line>, bool), Problem> {
     {
         return Err(Problem::Markup);
     }
-    let default_wrap = source
-        .ass()
-        .and_then(|s| {
-            s.script_info()
-                .iter()
-                .rfind(|(k, _)| k.eq_ignore_ascii_case("WrapStyle"))
-        })
-        .is_some_and(|(_, v)| v.trim() == "2");
+    let default_wrap = crate::subtitle_markup::split_soft_lines(source.ass());
+    let position = (p.layout && matches!(source, Source::Srt(_)))
+        .then(|| position::read(text))
+        .flatten();
     let mut state = State {
+        positioned: position.is_some(),
         active: None,
         default_wrap,
         split_soft: default_wrap,
@@ -233,5 +261,12 @@ fn parse(cue: &Cue, source: &Source) -> Result<(Vec<Line>, bool), Problem> {
         state.token(&text[range.clone()], p.ass_document)?;
     }
     lines.push(line);
-    Ok((lines, state.styled))
+    let inferred = position
+        .filter(|_| lines.len() <= 2)
+        .map(|pos| pos.grid(cue, &lines));
+    Ok(Parsed {
+        lines,
+        styled: state.styled,
+        inferred,
+    })
 }

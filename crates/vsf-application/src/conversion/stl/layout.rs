@@ -21,7 +21,7 @@ pub(super) fn text_field(
     placement: Option<&StlPlacement>,
     breaks: Option<[u8; 2]>,
     report: &mut ConversionReport,
-    mut rows: Option<&mut Vec<StlRow>>,
+    mut frame: Option<&mut super::StlFrame>,
 ) -> Option<(u8, u8, Vec<u8>)> {
     let text = cue.text();
     if text.len() > crate::subtitle_markup::MAX_CUE_BYTES {
@@ -35,7 +35,7 @@ pub(super) fn text_field(
         );
         return None;
     }
-    let lines = lines::project(cue, source, report)?;
+    let (lines, inferred) = lines::project(cue, source, report)?;
     if !(1..=2).contains(&lines.len()) || lines.iter().any(|line| line.text.trim().is_empty()) {
         report.issue(
             "stl_rows",
@@ -47,6 +47,38 @@ pub(super) fn text_field(
         );
         return None;
     }
+    // Import provides the original blank rows only when the placement is
+    // inherited unchanged. A new SRT anchor supersedes both, not later edits.
+    let (placement, breaks) = if inferred.is_some() && breaks.is_some() {
+        (None, None)
+    } else {
+        (placement, breaks)
+    };
+    if let Some(mapped) = &inferred {
+        if placement.is_some() {
+            report.issue(
+                "stl_srt_override",
+                Severity::Notice,
+                "The explicit STL placement overrides the extended SRT position.",
+                1,
+                Some(cue),
+                text,
+            );
+        } else {
+            report.issue(
+                "stl_srt_position",
+                Severity::Notice,
+                "Extended SRT placement was fitted to the teletext grid. Check the preview.",
+                1,
+                Some(cue),
+                text,
+            );
+            if let Some(frame) = frame.as_deref_mut() {
+                frame.inferred = Some(mapped.clone());
+            }
+        }
+    }
+    let placement = placement.or(inferred.as_ref());
     let mut field = Vec::with_capacity(112);
     // Keep imported blank display rows separate from editable SRT line breaks.
     let breaks = breaks.unwrap_or([0, 1]);
@@ -109,10 +141,10 @@ pub(super) fn text_field(
         // Tech 3360 §1.4: a full row ends the box without extra cells.
         let closing = 40_usize.saturating_sub(cells).min(2);
         field.extend(std::iter::repeat_n(0x0a, closing));
-        if let Some(rows) = rows.as_deref_mut() {
+        if let Some(frame) = frame.as_deref_mut() {
             let cells = cells + closing;
 
-            rows.push(StlRow {
+            frame.rows.push(StlRow {
                 row: vp + starts[row],
                 column: column(align, cells, prefix),
                 text: if line.is_ascii() {

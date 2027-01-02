@@ -117,6 +117,54 @@ fn reopen_binary_stl_edit_undo_and_reexport_without_binding_the_master() {
     assert_eq!(fs::read(master).unwrap(), bytes);
 }
 
+#[test]
+fn extended_srt_uses_the_same_placement_in_controls_preview_and_file() {
+    let (root, docs, _) = fixture("srt");
+    let cue = snapshot(&docs).cues[0].id;
+    let doc = action(
+        &docs,
+        Action::Edit {
+            cue_id: cue,
+            start_ms: 1000,
+            end_ms: 2000,
+            text: "{\\pos(78,100)}{\\1c&H00FFFF&}Été à Paris{\\1c}\nBonjour !".into(),
+        },
+    );
+    let (source, current) = docs
+        .authoring_cue(doc.generation, doc.revision, cue)
+        .unwrap();
+    let (count, placement) = engine::stl_cue_layout(&current, &source);
+    let placement = placement.unwrap();
+    assert_eq!((count, placement.row, placement.align), (2, Some(5), 0));
+    assert_eq!(placement.offsets, [0, 2]);
+    let id = docs
+        .conversion_start(
+            doc.generation,
+            doc.revision,
+            ConversionOptions {
+                target: ConversionFormat::Stl25,
+                precision: ConversionPrecision::Exact,
+            },
+            Some(StlRequest {
+                settings: engine::StlSettings::default(),
+                profile: r#"{"schema_version":1,"fps":25}"#.into(),
+                last_picture: String::new(),
+                normalize_open_attributes: false,
+            }),
+        )
+        .unwrap();
+    assert_eq!(ready(&docs, id).phase, ConversionPhase::Reviewing);
+    let proof = docs.stl_proof(id).unwrap();
+    assert!(proof.passed);
+    let frame = &proof.frames[0];
+    assert_eq!(frame.inferred.as_ref().unwrap().offsets, placement.offsets);
+    assert_eq!((frame.rows[0].row, frame.rows[1].row), (5, 7));
+    let path = root.path().join("position.stl");
+    docs.conversion_publish(id, path.to_str().unwrap()).unwrap();
+    assert_eq!(ready(&docs, id).phase, ConversionPhase::Published);
+    assert_eq!(&fs::read(path).unwrap()[1037..1039], &[5, 0]);
+}
+
 fn fixture(extension: &str) -> (tempfile::TempDir, Documents, String) {
     let root = tempfile::tempdir().unwrap();
     let original = match extension {

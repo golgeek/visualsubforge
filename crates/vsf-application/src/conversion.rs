@@ -4,7 +4,8 @@ pub mod release;
 mod script;
 mod stl;
 pub use stl::{
-    StlFrame, StlImport, StlOrigin, StlPlacement, StlRow, StlSettings, import_stl, stl_line_count,
+    StlFrame, StlImport, StlOrigin, StlPlacement, StlRow, StlSettings, import_stl, stl_cue_layout,
+    stl_line_count,
 };
 mod text;
 pub mod variants;

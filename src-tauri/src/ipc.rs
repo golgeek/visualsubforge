@@ -104,7 +104,7 @@ pub fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             crate::conversion_review::conversion_view,
             crate::conversion_review::conversion_cancel,
             crate::conversion_review::conversion_publish,
-            crate::conversion_review::stl_line_count,
+            crate::conversion_review::stl_cue_layout,
             crate::conversion_review::stl_proof,
             crate::conversion_review::stl_save,
             text_review::text_start,

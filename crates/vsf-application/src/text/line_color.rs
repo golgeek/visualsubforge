@@ -115,14 +115,7 @@ fn current_line(
     caret: usize,
     script: Option<&ass::Source>,
 ) -> Result<Range<usize>> {
-    let default_wrap = script
-        .and_then(|script| {
-            script
-                .script_info()
-                .iter()
-                .rfind(|(key, _)| key == "WrapStyle")
-        })
-        .is_some_and(|(_, value)| value.parse::<i32>() == Ok(2));
+    let default_wrap = crate::subtitle_markup::split_soft_lines(script);
     let mut split_soft = default_wrap;
     let mut tokens = p.protected.iter().peekable();
     let mut line = 0..source.len();
@@ -135,19 +128,14 @@ fn current_line(
             while let Some(token) = tokens.next_if(|t| t.start < unit.source.start) {
                 for command in override_commands(&source[token.clone()]) {
                     if let Some(value) = command.strip_prefix('q') {
-                        split_soft = match value.trim() {
-                            "" => default_wrap,
-                            number => match number.parse::<i32>() {
-                                Ok(mode @ 0..=3) => mode == 2,
-                                Ok(_) => default_wrap,
-                                Err(_) => {
-                                    return Err(Error::Invalid(
+                        split_soft =
+                            crate::subtitle_markup::split_soft_override(value, default_wrap)
+                                .ok_or_else(|| {
+                                    Error::Invalid(
                                         "Unrecognized wrap mode; edit the override manually."
                                             .into(),
-                                    ));
-                                }
-                            },
-                        };
+                                    )
+                                })?;
                     }
                 }
             }

@@ -38,10 +38,12 @@ fn manual_control_count_matches_the_export_parser() {
         (2, r"A\nB", 2),
         (0, r"A\NB", 2),
         (0, r"{\q2}A\nB", 2),
+        (0, r"{\q02}A\nB", 2),
     ] {
         let input = format!(
             "[Script Info]\nScriptType: v4.00+\nWrapStyle: {wrap}\n[Events]\nFormat: Start, End, Style, Effect, Text\nDialogue: 0:00:01.00,0:00:02.00,Default,,{text}\n"
         );
+        let input = input.replace("WrapStyle: 2", "wrapstyle: 02");
         let p = subtitle_formats::parse(&input, None).unwrap();
         assert_eq!(
             conversion::stl_line_count(&p.document.cues()[0], &p.source),
@@ -175,6 +177,7 @@ fn placement(row: Option<u8>, align: u8, offsets: &[u8]) -> StlSettings {
     StlSettings {
         placements: vec![conversion::StlPlacement {
             cue_id: "1".into(),
+            inherited: false,
             row,
             align,
             offsets: offsets.to_vec(),
@@ -344,6 +347,7 @@ fn sparse_placements_follow_source_ids_and_review_can_be_cancelled() {
     settings.placements[0].cue_id = "42".into();
     settings.placements.push(conversion::StlPlacement {
         cue_id: "9".into(),
+        inherited: false,
         row: Some(2),
         align: 1,
         offsets: vec![],

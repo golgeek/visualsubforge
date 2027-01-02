@@ -43,12 +43,21 @@ const original: DocumentSnapshot = {
 let doc = structuredClone(original),
   before = structuredClone(original);
 let view: TextView = structuredClone(sample);
+import { blank } from '../../../src/lib/authoring/stl-draft';
 const lineColor = new URLSearchParams(location.search).get('lineColor');
 if (lineColor) {
-  if (lineColor === 'ass') doc = structuredClone(styledDocument);
+  if (lineColor === 'stl')
+    doc.stlSource = {
+      name: 'test.stl',
+      settings: blank().settings,
+      openAttributes: 0,
+    };
+  else if (lineColor === 'ass') doc = structuredClone(styledDocument);
   else if (lineColor === 'vtt')
     doc.format = { name: 'vtt', timeStepMs: 1, styles: [], scriptInfo: [] };
-  doc.cues[0]!.text = lineColor === 'ass' ? '😀\\NWorld' : '😀\nWorld';
+  doc.cues[0]!.text =
+    new URLSearchParams(location.search).get('cue') ??
+    (lineColor === 'ass' ? '😀\\NWorld' : '😀\nWorld');
   before = structuredClone(doc);
 }
 const tools = new URLSearchParams(location.search).get('tools');

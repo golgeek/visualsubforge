@@ -1,14 +1,17 @@
 <script lang="ts">
-  import type { TextFormat } from '../client';
+  import type { DocumentSnapshot, TextFormat } from '../client';
+  import { srtEditing } from './extended-srt';
   import { interfaceText } from '../i18n/interface.svelte';
 
   let {
     disabled,
-    srt,
+    doc,
+    text,
     format,
   }: {
     disabled: boolean;
-    srt: boolean;
+    doc: DocumentSnapshot;
+    text: string;
     format: (style: TextFormat) => Promise<void>;
   } = $props();
   const id = $props.id();
@@ -22,6 +25,7 @@
     ['lineRed', [255, 0, 0]],
     ['lineBlue', [0, 0, 255]],
   ] as const;
+  const mode = $derived(srtEditing(doc, text));
   let extended = $state(false);
   let palette: HTMLDivElement;
 </script>
@@ -31,7 +35,7 @@
   {disabled}
   popovertarget={id}
   onmousedown={(e) => e.preventDefault()}
-  onclick={() => (extended = false)}
+  onclick={() => (extended = mode.extended)}
 >
   {t('lineColor')} ▾
 </button>
@@ -44,7 +48,7 @@
 >
   <strong>{t('lineColor')}</strong>
   <p>{t('lineColorHint')}</p>
-  {#if srt}
+  {#if mode.prompt}
     <label>
       <input type="checkbox" bind:checked={extended} />
       {t('lineColorExtended')}
@@ -54,7 +58,7 @@
     {#each colors as [name, rgb] (name)}
       <button
         type="button"
-        disabled={disabled || (srt && !extended)}
+        disabled={disabled || (mode.prompt && !extended)}
         onclick={() => {
           palette.hidePopover();
           void format({ lineColor: { rgb: [...rgb], extended } });

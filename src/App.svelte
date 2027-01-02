@@ -151,6 +151,7 @@
   import {
     readTimingMetric,
     type WorkspaceAction,
+    type TextFormat,
     type QualityRule,
     type ProjectReferenceIssue,
   } from './lib/client';
@@ -1212,6 +1213,18 @@
     );
   });
 
+  function formatText(style: TextFormat) {
+    return formatCueText(
+      {
+        workspace,
+        subtitles,
+        alive: () => !workspace.disposed,
+        editor: () => textEditor,
+      },
+      style,
+    );
+  }
+
   const cueActions = {
     markerRevision: () => markers.status?.revision,
     refreshMarkers: () => markers.refresh(),
@@ -1789,6 +1802,11 @@
           !layout.custom.rows.some((row) => row.panels.includes('video'))}
       >
         <VideoPreview
+          {subtitles}
+          {formatText}
+          editingBlocked={workspaceModal.active ||
+            cueEditing.composing ||
+            cueEditing.discarding}
           {mediaPrompt}
           {media}
           bind:video
@@ -2142,16 +2160,7 @@
                 await workspaceModal.open('encoding');
             }),
           formatSelection: () => void workspaceModal.open('selection'),
-          formatText: (style) =>
-            formatCueText(
-              {
-                workspace,
-                subtitles,
-                alive: () => !workspace.disposed,
-                editor: () => textEditor,
-              },
-              style,
-            ),
+          formatText,
         }}
       />
     </div>
