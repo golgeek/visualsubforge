@@ -1,8 +1,10 @@
+import { SvelteMap } from 'svelte/reactivity';
 import { DiagnosticError, errorMessage } from '../ui/error-message';
 import { pluginFailure } from './plugin-failure';
 import { interfaceText } from '../i18n/interface.svelte';
 import type { PluginAction } from './plugin-actions';
 import {
+  pluginManifest,
   chooseFile,
   pluginStart,
   pluginView,
@@ -185,6 +187,11 @@ export class PluginSession {
       input.settings.Action = this.action;
       input.gesture = this.registration?.command?.gesture ?? null;
       input.expectedFingerprint = this.registration?.fingerprint ?? null;
+    } else if (
+      this.inspection &&
+      !(this.inspection instanceof DiagnosticError)
+    ) {
+      input.expectedFingerprint = this.inspection.fingerprint;
     }
     input.retryPreview = this.retryOf;
     return input;
@@ -231,6 +238,7 @@ export class PluginSession {
   get canRun() {
     return (
       this.canStart &&
+      !(this.inspection instanceof DiagnosticError) &&
       (!this.list.current.trust || this.list.current.enabled) &&
       !!this.path &&
       !this.subtitles.dirty &&
@@ -278,6 +286,51 @@ export class PluginSession {
   private fail(error: unknown) {
     this.retire();
     this.report(error);
+  }
+  // An inspection belongs to this dialog and checker instance. Never copy it
+  // into settings, automatic grants, or a new choice at the same path.
+  private inspections = new SvelteMap<
+    Checker,
+    Awaited<ReturnType<typeof pluginManifest>> | DiagnosticError
+  >();
+  get inspection() {
+    return this.inspections.get(this.list.current);
+  }
+  async inspectManifest() {
+    const plugin = this.list.current;
+    if (!this.canStart || !plugin.path || plugin.trust) return;
+    this.pending = true;
+    const epoch = ++this.epoch;
+    for (const previous of this.inspections.keys())
+      if (!this.list.items.includes(previous))
+        this.inspections.delete(previous);
+    try {
+      const details = await pluginManifest(plugin.path);
+      if (!this.active(epoch) || plugin !== this.list.current) return;
+      this.inspections.set(plugin, details);
+      // Acceptance and retries require the exact input originally submitted.
+      if (
+        this.batch ||
+        (this.view &&
+          (!this.current || this.view.fingerprint !== details.fingerprint))
+      )
+        this.retire();
+      this.list.checkedIdentity(plugin, details.fingerprint);
+      this.error = '';
+    } catch (e) {
+      if (!this.active(epoch) || plugin !== this.list.current) return;
+      this.retire();
+      this.error = '';
+      this.inspections.set(
+        plugin,
+        e instanceof DiagnosticError
+          ? e
+          : new DiagnosticError(interfaceText().t('plugins:manifestFailed'), e),
+      );
+      this.list.checkedIdentity(plugin, null);
+    } finally {
+      if (this.active(epoch)) this.pending = false;
+    }
   }
   async pick(append = false) {
     if (!this.canStart) return;
@@ -343,12 +396,19 @@ export class PluginSession {
     const requests = [];
     for (const plugin of enabled) {
       try {
-        const input = this.input(plugin, selection);
-        input.mode = 'check';
+        const info = this.inspections.get(plugin);
+        let input: PluginInput | DiagnosticError;
+        if (info instanceof DiagnosticError) input = info;
+        else {
+          input = this.input(plugin, selection);
+          input.expectedFingerprint = info?.fingerprint ?? null;
+          input.mode = 'check';
+        }
         requests.push({
           number: this.list.items.indexOf(plugin) + 1,
           path: plugin.path,
           input,
+          changed: () => this.list.checkedIdentity(plugin, null),
         });
       } catch (e) {
         this.error = checkerLabel(plugin.path) + ' · ' + errorMessage(e);
@@ -446,7 +506,12 @@ export class PluginSession {
       // A manifest unchecked for batch runs still allows manual previews.
       // Its palette registration can be absent, but its reviewed code must match.
       const fingerprint = command?.fingerprint ?? this.view?.fingerprint;
-      if (!fingerprint) {
+      if (
+        !fingerprint ||
+        (this.inspection &&
+          (this.inspection instanceof DiagnosticError ||
+            this.inspection.fingerprint !== fingerprint))
+      ) {
         this.error = interfaceText().t('plugins:actionUnavailable');
         return;
       }
@@ -534,8 +599,10 @@ export class PluginSession {
       this.list.register(this.list.current, view);
     this.view = view;
     if (view.error) {
-      if (view.problem?.kind === 'packageChanged')
-        this.list.forgetActions(this.list.current);
+      if (view.problem?.kind === 'packageChanged') {
+        if (this.inspection) this.list.checkedIdentity(this.list.current, null);
+        else this.list.forgetActions(this.list.current);
+      }
       this.error = pluginFailure(view) ?? view.error;
     }
   }

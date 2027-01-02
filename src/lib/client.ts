@@ -220,6 +220,7 @@ export async function statisticsCancel(id: number): Promise<void> {
 function pluginCommandFailure(
   key:
     | 'inspectFailed'
+    | 'manifestFailed'
     | 'startFailed'
     | 'viewFailed'
     | 'textFailed'
@@ -229,6 +230,8 @@ function pluginCommandFailure(
     throw new DiagnosticError(interfaceText().t(key, { ns: 'plugins' }), cause);
   };
 }
+export const pluginManifest = (path: string) =>
+  commands.pluginManifest(path).catch(pluginCommandFailure('manifestFailed'));
 export const pluginInspect = (root: string) =>
   commands.pluginInspect(root).catch(pluginCommandFailure('inspectFailed'));
 export const automaticChoices = commands.automaticChoices;

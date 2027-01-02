@@ -15,6 +15,28 @@ Import a trusted VSS folder or choose a local package's `manifest.json`.
 Examples are in `examples/plugins/`. See the [API matrix](plugin-api.md)
 for manifest layout, supported modern/VSS APIs, dependencies and limits.
 
+With a local manifest selected, choose **Inspect package** before running it.
+Read the author's name for the package, ID, API, editorial languages, required
+capabilities and fingerprint. Expand **Manifest settings** to see literal
+values. These are defaults for modern packages and overrides for VSS scripts.
+Finding a script's own defaults requires running it. Missing language coverage
+means the author made no declaration. Choose the appropriate rules yourself.
+A local name or ID cannot establish who published the package.
+
+Inspection reads the manifest and scripts offline, without executing code,
+accessing subtitles or granting permissions. It works with a pending cue draft.
+In this dialog, manual checks (including **Run enabled**) and previews of
+the inspected choice require the same fingerprint. After a change or failed
+inspection, inspect again, then review the package before running it. A new
+inspection can clear an older preview. Closing the dialog discards inspection
+results. After **Reload saved choices**, inspect restored manifests again to
+pin manual runs. Existing automatic permissions remain restricted to their approved
+fingerprints. If inspection fails or the fingerprint differs, you can still
+turn off the previous permission. New overrides leave its saved settings
+alone until you verify the package with **Run checker**. **Run enabled**
+reports an inspection failure as incomplete and continues with the other
+checkers.
+
 Resolve an unapplied cue draft with **Apply cue draft** or **Discard cue draft**.
 Choose all cues or the current multi-cue selection. **Run checker** is read-only;
 **Preview plugin fixes** prepares a validated proposal without editing subtitles.

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { DiagnosticError } from '../ui/error-message';
   import { interfaceText } from '../i18n/interface.svelte';
   import { chooseFile, pluginInspect, type PluginChoice } from '../client';
   import { pluginCaption } from './plugin-actions';
@@ -419,6 +420,45 @@
         {session.path || t('pickManifest')}
       </span>
     </div>
+    {#if session.path && !root}
+      {const info = $derived(session.inspection)}
+      <div class="manifest">
+        <button
+          aria-disabled={!session.canStart}
+          onclick={() => void session.inspectManifest()}
+        >
+          {t('inspectPackage')}
+        </button>
+        {#if info instanceof DiagnosticError}
+          <span title={info.detail}>
+            <span role="alert">{info.message}</span>
+          </span>
+        {:else if info}
+          <p role="status">{t('localPackage')}</p>
+          <dl>
+            <dt>{t('packageName')}</dt>
+            <dd><bdi>{info.name}</bdi> · {info.id} · {info.api}</dd>
+            <dt>{t('editorialLanguages')}</dt>
+            <dd>{info.editorialLanguages.join(', ') || t('notDeclared')}</dd>
+            <dt>{t('requirements')}</dt>
+            <dd>{info.requires.join(', ') || t('notDeclared')}</dd>
+            <dt>{t('fingerprint')}</dt>
+            <dd>{info.fingerprint}</dd>
+          </dl>
+          {#if Object.keys(info.settings).length}
+            <details>
+              <summary>{t('manifestSettings')}</summary>
+              <dl>
+                {#each Object.entries(info.settings) as [key, value] (key)}
+                  <dt>{key}</dt>
+                  <dd><bdi>{value}</bdi></dd>
+                {/each}
+              </dl>
+            </details>
+          {/if}
+        {/if}
+      </div>
+    {/if}
     {#if root || list.storageError || list.automatic || list.automaticError}
       <div class="actions">
         {#if root}
@@ -589,7 +629,9 @@
                   list.setAutomatic(event.currentTarget.checked)}
               />{t('automatic')}
             </label>
-            {#if list.automatic}
+            {#if list.automatic?.frozen}
+              <p role="status">{t('previousGrant')}</p>
+            {:else if list.automatic}
               <label>
                 <input
                   type="checkbox"
@@ -1437,6 +1479,12 @@
       gap: 10px;
     }
   }
+  .manifest bdi {
+    white-space: pre-wrap;
+  }
+  .manifest {
+    margin-block: 6px;
+  }
   .plugin-path {
     min-width: 0;
     flex: 1 1 15rem;
@@ -1583,6 +1631,7 @@
     gap: 6px;
   }
   .changes,
+  .manifest,
   .effective,
   .review-scope,
   .plugin-name,
@@ -1590,10 +1639,12 @@
   ol {
     overflow-wrap: anywhere;
   }
+  .manifest dl,
   .effective dl {
     grid-template-columns: minmax(0, min(42%, 14rem)) minmax(0, 1fr);
     gap: 8px 14px;
   }
+  .manifest dd,
   .effective dd {
     font-variant-numeric: tabular-nums;
   }

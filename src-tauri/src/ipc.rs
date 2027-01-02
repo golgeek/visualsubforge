@@ -68,6 +68,7 @@ pub fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             statistics::statistics_view,
             statistics::statistics_cancel,
             crate::plugin_choices::plugin_inspect,
+            crate::plugin_choices::plugin_manifest,
             crate::plugin_choices::plugin_choices,
             crate::plugin_choices::plugin_choices_save,
             crate::plugin_choices::automatic_choices,

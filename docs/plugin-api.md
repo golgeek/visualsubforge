@@ -161,6 +161,20 @@ components, backslash, colon, NUL or wildcard. Case-folded filename collisions
 are rejected. Source content, filenames, API, requirements and settings all enter
 the deterministic SHA256 package fingerprint.
 
+A local manifest can declare optional `editorialLanguages`, for example
+`["fr", "fr-CA", "es-419"]`. Use up to 32 distinct
+[language identifiers](manual-translation.md#set-the-subtitle-languages).
+Case is normalized before checking duplicates and computing the fingerprint.
+Omit unknown coverage. An empty list also means undeclared. The host rejects
+`und` with or without subtags. The declaration describes the author's intended
+editorial conventions. It neither filters cues nor selects a translation language,
+locale or permission.
+
+Omitted and empty coverage preserve earlier fingerprints. Adding coverage
+changes the fingerprint and requires fresh approval for automatic checks.
+Older readers reject unfamiliar fields, so omit this field when maintaining
+a package for those versions.
+
 Requirements are exact, unique names: `rules`, `fixes`, `core-read`, `scene-data`,
 `package-scripts`, `stripped-text-write`, and VSS-only `vss-general` and
 `approximate-text-width`. Unknown requirements fail before running.

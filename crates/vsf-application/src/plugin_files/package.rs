@@ -286,6 +286,7 @@ fn manifest(entry: &str) -> Manifest {
         api: crate::plugins::Api::Vss1,
         entry: entry.into(),
         requires,
+        editorial_languages: vec![],
         settings: BTreeMap::new(),
     }
 }

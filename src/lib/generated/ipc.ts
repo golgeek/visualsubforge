@@ -297,6 +297,11 @@ export const commands = {
       'plugin_inspect',
       { root },
     ),
+  pluginManifest: (path: string) =>
+    __TAURI_INVOKE<visualsubforge_plugin_choices_ManifestDetails>(
+      'plugin_manifest',
+      { path },
+    ),
   pluginChoices: () =>
     __TAURI_INVOKE<visualsubforge_plugin_choices_PluginChoice[]>(
       'plugin_choices',
@@ -3702,6 +3707,20 @@ export type vsf_application_authoring_lyrics_LyricSegment = {
 export type vsf_application_authoring_lyrics_LyricView = {
   segments: vsf_application_authoring_lyrics_LyricSegment[];
   text: string;
+};
+
+/**
+ *  Claims from one captured manifest. Inspection never registers the package,
+ *  executes JavaScript or grants access to the document.
+ */
+export type visualsubforge_plugin_choices_ManifestDetails = {
+  name: string;
+  id: string;
+  api: string;
+  editorialLanguages: string[];
+  requires: string[];
+  settings: { [key in string]: string };
+  fingerprint: string;
 };
 
 export type vsf_application_quality_timing_fix_Manual = {

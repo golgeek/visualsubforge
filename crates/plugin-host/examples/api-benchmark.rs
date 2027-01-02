@@ -65,6 +65,7 @@ fn exercise(
             api,
             entry: "main.js".into(),
             requires: vec!["rules".into(), "fixes".into()],
+            editorial_languages: vec![],
             settings: BTreeMap::new(),
         },
         legacy: BTreeMap::new(),
