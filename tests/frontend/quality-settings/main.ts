@@ -215,10 +215,11 @@ async function run() {
     (option) => option.value,
   );
   check(
-    options.length === 13 &&
+    options.length === builtinQualityProfiles.length &&
+      options.includes('studio-generic') &&
       options.includes('sw4-us-fr-subset') &&
       !options.includes('sw3-uk-vo-subset'),
-    'Settings lists the VSF default and the twelve FR/EN presets',
+    'Settings lists VSF, VSS and offline templates',
   );
   check(
     selected() === sw3.id && field('Between cues').value === '160',

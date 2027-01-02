@@ -59,6 +59,50 @@ test('STL SME: identify both missing inputs before review and focus the correct 
   await input.fill('00:00:05:24');
   await expect(last).toHaveCount(0);
 });
+test('STL: require RN and CO independently without inventing metadata', async ({
+  page,
+}) => {
+  await page.goto('/tests/frontend/conversion/?language=fr&studio');
+  const box = page.locator('dialog');
+  await box.locator('select').first().selectOption('stl25');
+  await box.getByText('Profil de contrôle', { exact: true }).first().click();
+  const rn = box.getByLabel('Exiger le numéro de révision (RN)');
+  const co = box.getByLabel('Exiger le pays (CO)');
+  await expect(rn).not.toBeChecked();
+  await expect(co).not.toBeChecked();
+  await rn.check();
+  const revision = box.getByRole('button', { name: 'Renseigner la révision' });
+  const country = box.getByRole('button', { name: 'Renseigner le pays' });
+  await expect(revision).toBeVisible();
+  await expect(country).toHaveCount(0);
+  await co.check();
+  await country.click();
+  const code = box.locator('input[name=country]');
+  await expect(code).toBeFocused();
+  await code.fill('fra');
+  await expect(country).toHaveCount(0);
+  await revision.click();
+  const number = box.locator('input[name=revisionNumber]');
+  await expect(number).toBeFocused();
+  await number.fill('00');
+  await expect(revision).toHaveCount(0);
+  await box.getByText('Vérifier la conversion', { exact: true }).click();
+  await expect(page.locator('#test')).toHaveAttribute(
+    'data-studio',
+    /require_revision_number/,
+  );
+  const request = JSON.parse(
+    (await page.locator('#test').getAttribute('data-studio'))!,
+  );
+  expect(JSON.parse(request.profile)).toMatchObject({
+    require_revision_number: true,
+    require_country: true,
+  });
+  expect(request.settings).toMatchObject({
+    revisionNumber: '00',
+    country: 'FRA',
+  });
+});
 test('STL: edit a projected SRT placement, then restore it without saving an override', async ({
   page,
 }) => {

@@ -292,9 +292,77 @@ fn checking_preserves_document_history_and_disabled_rules_do_not_hide_empty_stat
 }
 
 #[test]
+fn broadcast_templates_are_offline_immutable_and_enforce_the_real_thresholds() {
+    let templates: Vec<_> = Profile::builtins()
+        .into_iter()
+        .filter(|p| p.id.starts_with("studio-"))
+        .collect();
+    assert_eq!(templates.len(), 12);
+    for mut p in templates {
+        assert_eq!(Profile::builtin(&p.id).unwrap(), p);
+        assert!(!p.limitations.is_empty());
+        p.name.push('!');
+        assert!(p.validate().is_err());
+        p.custom("personal-1".into(), "My profile".into())
+            .validate()
+            .unwrap();
+    }
+    let template = |suffix: &str| Profile::builtin(&format!("studio-{suffix}")).unwrap();
+    for (id, cps) in [
+        ("netflix-fr", 17),
+        ("netflix-fr-kids", 13),
+        ("netflix-fr-sdh", 20),
+        ("netflix-fr-sdh-kids", 17),
+        ("prime", 17),
+        ("prime-kids", 13),
+        ("paramount-stl", 18),
+    ] {
+        let p = template(id);
+        for extra in [0, 1] {
+            let report = check(vec![cue(1, 0, 1000, &"x".repeat(cps + extra))], &p);
+            assert_eq!(
+                report.findings.iter().any(|f| f.rule == Rule::CpsHigh),
+                extra == 1,
+                "{id}"
+            );
+        }
+    }
+    for (id, gap, minimum) in [
+        ("arte-fr", 200, 1000),
+        ("arte-fr-sdh", 80, 1000),
+        ("tf1-fr", 160, 600),
+        ("paramount-stl", 80, 800),
+        ("prime", 80, 840),
+        ("netflix-fr", 80, 840),
+    ] {
+        let p = template(id);
+        for delta in [0, 1] {
+            let report = check(
+                vec![
+                    cue(1, 0, minimum - delta, "A"),
+                    cue(2, minimum + gap - 2 * delta, 4000, "B"),
+                ],
+                &p,
+            );
+            for rule in [Rule::DurationShort, Rule::Gap] {
+                assert_eq!(
+                    report.findings.iter().any(|f| f.rule == rule),
+                    delta == 1,
+                    "{id}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn pack_catalog_matches_the_recovered_inis() {
     let profiles = Profile::builtins();
-    assert_eq!(profiles.len(), 13);
+    assert_eq!(profiles.len(), 25);
+    assert_eq!(
+        profiles.iter().filter(|p| p.id.starts_with("sw")).count(),
+        12
+    );
     assert_eq!(profiles[0], Profile::default());
     // gap, cut margin, strict duration bounds, exclusive RS ceiling, FR line limits.
     for (family, gap, cut, min_ms, max_ms, rs, fr_lines) in [

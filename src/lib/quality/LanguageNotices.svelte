@@ -40,7 +40,10 @@
     aria-disabled={pending || !!notices}
     aria-busy={pending}
     aria-describedby={failed ? 'notices-error' : undefined}
-    onclick={() => void load()}
+    onclick={(event) => {
+      event.currentTarget.focus({ preventScroll: true });
+      void load();
+    }}
   >
     {t('read')}
   </button>

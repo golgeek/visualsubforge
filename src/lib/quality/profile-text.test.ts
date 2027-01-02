@@ -21,11 +21,17 @@ test('immutable pack names and limitation order agree with the Rust IPC samples'
     /^Line checks/,
   ];
   const keys = ['strict', 'cuts', 'legacy', 'consecutive', 'pixels'] as const;
-  assert.equal(builtinQualityProfiles.length, 13);
+  assert.equal(builtinQualityProfiles.length, 25);
   for (const profile of builtinQualityProfiles) {
     assert.equal(profileName(profile), profile.name);
     assert.notEqual(profileName(profile, fr), profile.name);
     if (profile.id === 'vsf-default') continue;
+    if (profile.id.startsWith('studio-')) {
+      assert.deepEqual(profileLimitations(profile), profile.limitations);
+      assert.match(profileName(profile, fr), /25 i\/s$/);
+      assert.match(profileLimitations(profile, fr)[0]!, /25 i\/s/);
+      continue;
+    }
     assert.equal(profileName(profile, fr, true), profile.name.split(' — ')[0]);
     const translated = profileLimitations(profile, fr);
     assert.equal(translated.length, profile.limitations.length);

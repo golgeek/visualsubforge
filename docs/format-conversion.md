@@ -79,6 +79,7 @@ placement editing. Drag on the 40 × 23 grid or focus the block and use the arro
 The safe-area guides are visual aids, not delivery checks. Reset or undo placement
 locally; colour changes use the text editor. Check the new proof before export.
 For specifications that prohibit padding, use justification rather than indents.
+See [offline templates](studio-profiles.md) for quality versus delivery checks.
 
 The export draft starts with the original metadata and positions. Unchanged
 cues reuse their encoded fields. For edited cues, the writer first checks whether
