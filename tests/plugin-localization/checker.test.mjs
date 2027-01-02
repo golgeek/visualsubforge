@@ -13,12 +13,13 @@ function check(dir, ...args) {
   );
 }
 
-test('the offline checker accepts the shipped partial regional catalog', () => {
-  for (const kind of ['general', 'checker']) {
-    const result = check(
-      'examples/plugins/localized-' + kind + '/locales',
-      'fr',
-    );
+test('the offline checker accepts the shipped catalogs', () => {
+  for (const example of [
+    'localized-general',
+    'localized-checker',
+    'spanish-question',
+  ]) {
+    const result = check('examples/plugins/' + example + '/locales', 'fr');
     assert.equal(result.status, 0, result.stderr);
   }
 });
