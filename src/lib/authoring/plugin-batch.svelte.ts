@@ -62,7 +62,9 @@ export class PluginList {
   >();
   private grants = new SvelteMap<
     string,
-    Pick<AutomaticChoice, 'fingerprint' | 'name' | 'suggest' | 'include'>
+    Pick<AutomaticChoice, 'fingerprint' | 'name' | 'suggest' | 'include'> & {
+      frozen?: AutomaticChoice;
+    }
   >();
   private automaticBaseline: AutomaticChoice[] = [];
   private automaticFailure = $state.raw<{ cause: unknown } | null>(null);
@@ -108,7 +110,7 @@ export class PluginList {
   }
   setSuggestion(suggest: boolean, include = false) {
     const current = this.automatic;
-    if (!current) return;
+    if (!current || current.frozen) return;
     this.grants.set(this.current.path, {
       ...current,
       suggest,
@@ -126,6 +128,7 @@ export class PluginList {
           (trust && grant.fingerprint !== trust.fingerprint)
         )
           return [];
+        if (grant.frozen) return [grant.frozen];
         const { name, fingerprint, suggest, include } = grant;
         return [
           {
@@ -157,11 +160,10 @@ export class PluginList {
   register(plugin: Checker, view: PluginReview) {
     if (!plugin.enabled || !view.fingerprint) return;
     if (!plugin.trust) {
-      if (
-        view.general ||
-        this.grants.get(plugin.path)?.fingerprint !== view.fingerprint
-      )
+      const grant = this.grants.get(plugin.path);
+      if (view.general || grant?.fingerprint !== view.fingerprint)
         this.grants.delete(plugin.path);
+      else if (grant.frozen) this.grants.set(plugin.path, grant.frozen);
       if (view.general) this.reviewed.delete(plugin);
       else
         this.reviewed.set(plugin, {
@@ -284,6 +286,32 @@ export class PluginList {
       if (handler.plugin === plugin) this.localHandlers.delete(id);
     plugin.gestures = null;
     this.registrations.delete(plugin);
+  }
+  // Discovery cannot grant permission. Retire offers based on older code.
+  // Existing automatic grants remain pinned and can still be disabled.
+  checkedIdentity(plugin: Checker, fingerprint: string | null) {
+    const grant = this.grants.get(plugin.path);
+    if (
+      !plugin.trust &&
+      grant &&
+      !grant.frozen &&
+      grant.fingerprint !== fingerprint
+    ) {
+      // Keep saving the approved version's exact settings, even if a save
+      // is pending or the user edits overrides for the replacement.
+      const saved = this.automaticChoices().find(
+        (item) => item.path === plugin.path,
+      );
+      if (saved)
+        this.grants.set(plugin.path, {
+          ...grant,
+          frozen: $state.snapshot(saved),
+        });
+    }
+    if (this.reviewed.get(plugin)?.fingerprint !== fingerprint)
+      this.reviewed.delete(plugin);
+    if (this.registrations.get(plugin)?.fingerprint !== fingerprint)
+      this.registrations.delete(plugin);
   }
   rechecking(plugin: Checker) {
     this.registrations.delete(plugin);
@@ -577,17 +605,21 @@ type Api = {
   pluginView: typeof pluginView;
   pluginCancel: typeof pluginCancel;
 };
-type Request = { number: number; path: string; input: PluginInput };
+type Request = {
+  number: number;
+  path: string;
+  input: PluginInput | DiagnosticError;
+  changed: () => void;
+};
 type Report = Pick<
   PluginReview,
   | 'path'
   | 'name'
   | 'error'
   | 'findingsTotal'
-  | 'sceneCoverage'
   | 'settings'
   | 'approximateTextWidth'
-> & { number: number };
+> & { number: number; sceneCoverage?: PluginReview['sceneCoverage'] };
 type Finding = PluginReview['findings'][number] & { checker: number };
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -644,7 +676,10 @@ export class PluginBatch {
     const findings: Finding[] = [];
     let remaining = 4 * 1024 * 1024;
     try {
-      for (const [index, { number, path, input }] of requests.entries()) {
+      for (const [
+        index,
+        { number, path, input, changed },
+      ] of requests.entries()) {
         this.progress = t('checking', {
           current: index + 1,
           total: requests.length,
@@ -652,6 +687,22 @@ export class PluginBatch {
         });
         await pause(0);
         if (!this.checking()) return;
+        if (input instanceof DiagnosticError) {
+          // No admission. Keep the last actual job as the predecessor.
+          this.reports = [
+            ...this.reports,
+            {
+              number,
+              path,
+              name: null,
+              error: input.message,
+              findingsTotal: 0,
+              settings: {},
+              approximateTextWidth: false,
+            },
+          ];
+          continue;
+        }
         const previousCheck = this.id;
         this.id = null;
         this.id = await this.api.pluginStart(session, document, path, {
@@ -685,6 +736,7 @@ export class PluginBatch {
           }
           offset += view.findings.length;
           if (this.truncated || offset >= view.findingsTotal) {
+            if (view.problem?.kind === 'packageChanged') changed();
             const { name, findingsTotal, settings, sceneCoverage } = view;
             const error =
               view.phase === 'failed'

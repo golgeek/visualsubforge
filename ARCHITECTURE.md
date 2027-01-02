@@ -985,6 +985,15 @@ document locks. Pending polls skip that read. Acceptance verifies both the
 files and saved trust again.
 Projects never supply plugin choices.
 
+For local manifests, the desktop inspection command uses bounded
+`LoadedPackage` capture off the UI thread. The application validates declared
+editorial languages with the same language identifier type as translation.
+The dialog holds declarations and the package fingerprint per checker and
+ignores late replies after dismissal. Manual runs carry this identity through
+the existing worker check and acceptance input. Only a successful individual
+checker run can offer new automatic permission. Inspection has no document,
+helper or settings writer.
+
 The Rust plugin capture keeps the accepted target and source format together
 as a parsed snapshot. Its optional [translation evidence builder](docs/plugin-api.md#rust-translation-evidence)
 borrows that target and a Translation Reference, reuses the existing speaker

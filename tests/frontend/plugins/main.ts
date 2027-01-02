@@ -149,6 +149,21 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           host.dataset.saved = saved.map((item) => item.trust.entry).join(',');
         return null;
       }
+      if (command === 'plugin_manifest' && language) {
+        assert(
+          args.path === pickerPath || batchPreview,
+          'Unexpected inspection path',
+        );
+        return {
+          name: '<img src=x onerror=alert(1)>',
+          id: 'local.checker',
+          api: 'vsf-1',
+          editorialLanguages: host.dataset.unknown ? [] : ['es-419', 'fr-CA'],
+          requires: ['rules', 'scene-data'],
+          settings: { ['A'.repeat(128)]: '"<b>literal</b>"', enabled: 'false' },
+          fingerprint: (host.dataset.unknown ? 'b' : 'a').repeat(64),
+        };
+      }
       if (command === 'plugin_inspect' && language) {
         const scenario = host.dataset.scenario;
         const oversized = scenario === 'large';
@@ -218,6 +233,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         if (language) host.dataset.starts = String(starts);
         input = structuredClone(args.input!);
         if (language) {
+          host.dataset.pin = input.expectedFingerprint ?? '';
           host.dataset.action = String(input.settings.Action ?? '');
           if (params.has('delayed') && input.settings.Action)
             await new Promise<void>((resolve) =>
@@ -229,14 +245,20 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         cancelled = false;
         if (batchMode) {
           const path = args.path!;
-          if (batchPreview && starts === 1)
+          if (batchPreview && starts === 1 && !params.has('inspect'))
             await new Promise<void>((resolve) =>
               host.addEventListener('finish-check', () => resolve(), {
                 once: true,
               }),
             );
+          if (params.has('inspect'))
+            host.dataset.predecessor = String(input.previousCheck);
           requests.push({ id: starts, input, path });
-          const failed = path.includes('broken');
+          const changed =
+            !!host.dataset.changed &&
+            path.includes('vss-speed') &&
+            input.expectedFingerprint === 'a'.repeat(64);
+          const failed = path.includes('broken') || changed;
           view = {
             ...pluginReview,
             id: starts,
@@ -245,6 +267,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             phase: failed ? 'failed' : 'reviewing',
             approximateTextWidth: path.includes('vss-'),
             name: path.split('/')[2]!,
+            problem: changed ? { kind: 'packageChanged' } : null,
             error: failed ? 'Missing script' : null,
             findingsTotal: failed ? 0 : batchPreview ? doc.cues.length : 10000,
             findings: [],
@@ -255,6 +278,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         }
         view = {
           ...structuredClone(pluginReview),
+          fingerprint: input.expectedFingerprint ?? pluginReview.fingerprint,
           id: starts,
           mode: input.mode,
           phase: 'reviewing',
@@ -289,6 +313,17 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           changesTotal: input.mode === 'fix' ? 2 : 0,
           rows: input.mode === 'fix' ? structuredClone(pluginReview.rows) : [],
         };
+        if (params.has('manifest') && host.dataset.changed) {
+          view = {
+            ...view,
+            phase: 'failed',
+            fingerprint: null,
+            problem: { kind: 'packageChanged' },
+            error: 'changed package',
+            findingsTotal: 0,
+            findings: [],
+          };
+        }
         if (changesPreview && input.mode === 'fix') {
           view.approximateTextWidth = true;
           view.changesTotal = starts === 1 ? 51 : 0;
@@ -523,9 +558,19 @@ async function run() {
       for (const name of ['vss-speed', 'broken', 'duration'])
         list.choose('/fixtures/' + name + '/manifest.json', true);
       list.active = 0;
+      if (params.has('inspect'))
+        list.register(list.current, {
+          ...pluginReview,
+          fingerprint: 'a'.repeat(64),
+          general: null,
+        });
     } else if (params.has('manifest')) {
       await list.reload();
       list.choose(pickerPath, false);
+      host.addEventListener('save-grants', async () => {
+        await list.saved();
+        host.dataset.saved = 'done';
+      });
     } else if (singlePreview || changesPreview) {
       list.choose(pickerPath, false);
     } else if (language && params.has('hooks')) {

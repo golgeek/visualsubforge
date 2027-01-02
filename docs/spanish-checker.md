@@ -14,6 +14,12 @@ untagged text applies the rule to every cue in scope, even English questions.
 Leave automatic checks off for mixed-language work. An English or French
 interface only changes how the finding appears.
 
+In **Subtitle Plugins**, choose the example manifest and select **Inspect package**.
+The declared editorial language is `es`. Expand **Manifest settings** to see
+`skipContinuations` set to `true`. If you used the earlier example without
+language metadata, review the changed package before enabling automatic
+checks again.
+
 [main.js](../examples/plugins/spanish-question/main.js) returns one hint for
 a cue containing a letter, ending in `?` after trimming, with no `¿` anywhere.
 For ASS and SSA only, it treats `\N`, `\n` and `\h` as spaces while checking.

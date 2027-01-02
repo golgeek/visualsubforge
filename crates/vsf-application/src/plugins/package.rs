@@ -34,6 +34,9 @@ pub struct Manifest {
     pub entry: String,
     #[serde(default)]
     pub requires: Vec<String>,
+    /// Author-declared coverage only. Omit empty coverage from legacy fingerprints.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub editorial_languages: Vec<crate::translation::LanguageTag>,
     /// Modern parameter defaults; VSS values explicitly override script defaults.
     #[serde(default)]
     pub settings: BTreeMap<String, Value>,
@@ -109,6 +112,16 @@ impl Package {
         if size > MAX_PACKAGE_BYTES {
             return Err("Plugin package exceeds 1 MiB of JavaScript".into());
         }
+        let mut languages = HashSet::new();
+        if m.editorial_languages.len() > 32
+            || m.editorial_languages.iter().any(|tag| {
+                tag.as_str().split('-').next() == Some("und") || !languages.insert(tag.as_str())
+            })
+        {
+            return Err(
+                "Declare up to 32 distinct editorial languages. Omit unknown coverage.".into(),
+            );
+        }
         let mut required = HashSet::new();
         for capability in &m.requires {
             if matches!(
@@ -159,4 +172,42 @@ pub(super) fn validate_settings(settings: &BTreeMap<String, Value>) -> Result<()
         }
     }
     Ok(())
+}
+
+#[test]
+fn editorial_coverage_is_validated_and_legacy_fingerprints_are_stable() {
+    // Exact bytes hashed before adding editorialLanguages.
+    let old = r#"{"manifest":{"version":1,"id":"local","name":"Local","api":"vsf-1","entry":"main.js","requires":[],"settings":{}},"files":{"main.js":"// local"}}"#;
+    let legacy = format!("{:x}", Sha256::digest(old.as_bytes()));
+    let mut fixture: Value = serde_json::from_str(old).unwrap();
+    let fingerprint = |value: &Value| {
+        serde_json::from_value::<Package>(value.clone())
+            .ok()?
+            .fingerprint()
+            .ok()
+    };
+    assert_eq!(fingerprint(&fixture).unwrap(), legacy);
+    let mut with = |tags: Value| {
+        fixture["manifest"]["editorialLanguages"] = tags;
+        fingerprint(&fixture)
+    };
+    use serde_json::json;
+    assert_eq!(with(json!([])).unwrap(), legacy);
+    let declared = with(json!(["fr-CA"])).unwrap();
+    assert_ne!(declared, legacy);
+    assert_eq!(with(json!(["FR-ca"])).unwrap(), declared);
+    for invalid in [
+        json!(["fr-ca", "FR-CA"]),
+        json!(["und"]),
+        json!(["und-Latn"]),
+        json!(["en_US"]),
+        json!("fr"),
+        json!(null),
+    ] {
+        assert!(with(invalid).is_none());
+    }
+    let mut tags: Vec<_> = (1..=32).map(|i| format!("es-{i:03}")).collect();
+    assert!(with(json!(tags)).is_some());
+    tags.push("es".into());
+    assert!(with(json!(tags)).is_none());
 }

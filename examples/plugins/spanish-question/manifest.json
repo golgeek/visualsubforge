@@ -4,6 +4,7 @@
   "name": "Spanish opening question mark",
   "api": "vsf-1",
   "entry": "main.js",
+  "editorialLanguages": ["es"],
   "requires": ["rules"],
   "settings": { "skipContinuations": true }
 }

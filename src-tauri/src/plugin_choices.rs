@@ -403,6 +403,60 @@ pub(crate) async fn plugin_choices_save(
         .map_err(|e| e.to_string())?
 }
 
+/// Claims from one captured manifest. Inspection never registers the package,
+/// executes JavaScript or grants access to the document.
+#[derive(Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ManifestDetails {
+    name: String,
+    id: String,
+    api: String,
+    editorial_languages: Vec<String>,
+    requires: Vec<String>,
+    settings: BTreeMap<String, String>,
+    fingerprint: String,
+}
+
+fn inspect_manifest(path: &Path) -> Result<ManifestDetails> {
+    use vsf_application::{plugin_files::LoadedPackage, plugins::Api};
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let budget = Budget::new(&cancel, Duration::from_secs(10));
+    let package = LoadedPackage::read(path, &budget).map_err(|e| e.to_string())?;
+    let manifest = &package.package().manifest;
+    let details = ManifestDetails {
+        name: manifest.name.clone(),
+        id: manifest.id.clone(),
+        api: match manifest.api {
+            Api::Vsf1 => "vsf-1",
+            Api::Vss1 => "vss-1",
+        }
+        .into(),
+        editorial_languages: manifest
+            .editorial_languages
+            .iter()
+            .map(|tag| tag.as_str().into())
+            .collect(),
+        requires: manifest.requires.clone(),
+        // Keep scalar types visible without rounding numbers in JavaScript.
+        settings: manifest
+            .settings
+            .iter()
+            .map(|(key, value)| (key.clone(), value.to_string()))
+            .collect(),
+        fingerprint: package.fingerprint().to_owned(),
+    };
+    budget.check().map_err(|e| e.to_string())?;
+    Ok(details)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn plugin_manifest(path: String) -> Result<ManifestDetails> {
+    tauri::async_runtime::spawn_blocking(move || inspect_manifest(Path::new(&path)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 fn inspect(root: String) -> Result<PluginFolder> {
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let budget = Budget::new(&cancel, Duration::from_secs(10));
@@ -588,4 +642,46 @@ fn gestures_bind_exact_trust_and_mode_and_default_to_native() {
         GestureMode::Direct,
     )]));
     assert!(validate(&items).is_err());
+}
+
+#[test]
+fn inspect_local_manifest_without_executing_or_granting_access() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("manifest.json");
+    let script = dir.path().join("main.js");
+    fs::write(&script, "invalid syntax! no execution").unwrap();
+    let mut manifest = serde_json::json!({
+        "version":1,"id":"local.test","name":"<b>Local</b>","api":"vsf-1","entry":"main.js",
+        "requires":["rules","scene-data"],"editorialLanguages":["FR-ca","es-419","fr"],
+        "settings":{"enabled":false,"limit":14,"word":"14"}
+    });
+    fs::write(&path, manifest.to_string()).unwrap();
+    let details = inspect_manifest(&path).unwrap();
+    assert_eq!(details.editorial_languages, ["fr-CA", "es-419", "fr"]);
+    assert_eq!(details.requires, ["rules", "scene-data"]);
+    assert_eq!(details.settings["word"], r#""14""#);
+    assert_eq!(details.settings["limit"], "14");
+    assert_eq!(details.settings["enabled"], "false");
+    let output = serde_json::to_string(&details).unwrap();
+    assert!(!output.contains("invalid syntax"));
+    assert!(!output.contains("manifest.json"));
+    fs::write(&script, "changed").unwrap();
+    assert_ne!(
+        inspect_manifest(&path).unwrap().fingerprint,
+        details.fingerprint
+    );
+    manifest
+        .as_object_mut()
+        .unwrap()
+        .remove("editorialLanguages");
+    fs::write(&path, manifest.to_string()).unwrap();
+    assert!(
+        inspect_manifest(&path)
+            .unwrap()
+            .editorial_languages
+            .is_empty()
+    );
+    manifest["requires"] = serde_json::json!(["unknown"]);
+    fs::write(&path, manifest.to_string()).unwrap();
+    assert!(inspect_manifest(&path).is_err());
 }

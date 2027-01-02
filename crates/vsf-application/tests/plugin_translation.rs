@@ -57,6 +57,7 @@ fn configured_capture(
             api,
             entry: "main.js".into(),
             requires: vec![],
+            editorial_languages: vec![],
             settings: BTreeMap::new(),
         },
         files: BTreeMap::from([("main.js".into(), "// target only".into())]),

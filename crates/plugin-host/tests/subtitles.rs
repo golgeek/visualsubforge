@@ -60,6 +60,7 @@ fn package(api: Api, script: &str) -> Package {
             api,
             entry: "main.js".into(),
             requires: vec![],
+            editorial_languages: vec![],
             settings: BTreeMap::new(),
         },
         legacy: BTreeMap::new(),

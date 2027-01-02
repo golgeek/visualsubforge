@@ -10,6 +10,10 @@ Physical platform acceptance remains open. See [desktop evidence](plugin-desktop
 
 Try the [Spanish checker tutorial](spanish-checker.md) for a sample file, expected findings and an optional setting.
 
+The CLI validates [editorial language declarations](plugin-api.md#captured-packages)
+when reading a manifest. You still choose the package and cue scope explicitly.
+A declaration never filters dialogue or changes the output language.
+
 ## Check, review and publish
 
 ```sh

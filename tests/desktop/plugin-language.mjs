@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cp, mkdir, rename, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { preferences } from '../frontend/ipc-contract-samples.ts';
 import {
@@ -87,6 +87,42 @@ export async function pluginLanguage({
       );
       await menu('plugins');
       await click(t('plugins:choose'));
+      const inspect = async (previous = '') => {
+        await click(t('plugins:inspectPackage'));
+        await until('fresh manifest fingerprint', () =>
+          browser.execute((previous) => {
+            const fingerprint = document.querySelector(
+              '.manifest > dl dd:last-child',
+            )?.textContent;
+            return fingerprint?.length === 64 && fingerprint !== previous;
+          }, previous),
+        );
+        assert.deepEqual(await invoke('automatic_choices'), []);
+        return browser.$('.manifest > dl dd:last-child').getText();
+      };
+      const fingerprint = await inspect();
+      if (kind === 'spanish') {
+        assert.equal(
+          await browser.$('.manifest dd:nth-of-type(2)').getText(),
+          'es',
+        );
+        await appendFile(
+          join(plugin, 'main.js'),
+          '\n// revised after inspection\n',
+        );
+        await click(t('plugins:run'));
+        await until('changed manifest script refused before execution', () =>
+          browser.execute(
+            (label) =>
+              [...document.querySelectorAll('dialog[open] [role=alert]')].some(
+                (el) => el.textContent.includes(label),
+              ),
+            t('plugins:packageChanged'),
+          ),
+        );
+        assert.equal(await browser.$('dialog[open] ol').isExisting(), false);
+        await inspect(fingerprint);
+      }
       await click(t('plugins:run'));
       const fr = language === 'fr';
       const expectResult = async (selector, label) =>

@@ -31,6 +31,9 @@
         ),
   );
   const page = $derived(matches.slice(offset, offset + 50));
+  const coverage = $derived(
+    batch.reports.find((r) => r.sceneCoverage)?.sceneCoverage,
+  );
   const failures = $derived(batch.reports.filter((r) => r.error));
   const names = $derived(
     batch.reports.map((r) => `${r.number}. ${r.name || checkerLabel(r.path)}`),
@@ -91,7 +94,7 @@
       </label>
     </div>
     <p class="note">
-      {#if batch.reports[0]}{t(`coverage_${batch.reports[0].sceneCoverage}`)}.
+      {#if coverage}{t(`coverage_${coverage}`)}.
       {/if}
       {t('returnToEditor')}
       {#if checker < 0 ? batch.reports.some((report) => report.approximateTextWidth) : batch.reports[checker]?.approximateTextWidth}
