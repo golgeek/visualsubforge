@@ -116,10 +116,13 @@ language and target language must both match, including regional variants.
 | Duplicate | Both sides and their stable provenance match an existing pair. |
 
 Stable provenance includes the label, original reference digest and decoding,
-offset, formats, cue positions, original times and explicit speaker evidence.
-Retain cue IDs and target revision in the record. They can change on reopen
-or an unrelated edit, so they do not distinguish repeats. Comparison hints
-never replace or remove entries. Review multiple proposals against the same
+offset, formats, source positions, original times and explicit speaker evidence.
+Keep target positions, cue IDs and target revision in the record. Ignore them
+when identifying repeats. For example, splitting an earlier target cue moves
+later cues without changing their translations. Two identical target groups
+at the same times with the same speakers can therefore count as a repeat
+for the same source occurrence. Comparison hints never replace or remove
+entries. Review multiple proposals against the same
 snapshot separately from checking for repeats within a batch.
 
 A proposal has no record ID. After explicit approval, `Proposal::approve`

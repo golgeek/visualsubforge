@@ -204,20 +204,22 @@ impl Keys {
             let cues = group
                 .cues
                 .iter()
-                .map(|c| (c.index, c.start_ms, c.end_ms, &c.speakers))
+                .map(|c| (c.start_ms, c.end_ms, &c.speakers))
                 .collect::<Vec<_>>();
             (group.format.extension(), cues)
         }
         let source = key(&(&pair.direction, wording(&pair.source)))?;
         let wording = key(&(source, wording(&pair.target)))?;
-        // Revision and cue IDs can change on reopen. Keep them in the stored
-        // evidence but use stable provenance to recognize a repeat import.
+        // Source positions distinguish identical cues in the fingerprinted
+        // reference. An earlier target split can shift every later position.
+        // Store those positions, IDs and revision, but ignore them here.
         let occurrence = key(&(
             wording,
             &pair.episode,
             &pair.reference_sha256,
             pair.reference_codec,
             pair.offset_ms,
+            pair.source.cues.iter().map(|c| c.index).collect::<Vec<_>>(),
             location(&pair.source),
             location(&pair.target),
         ))?;

@@ -90,6 +90,8 @@ fn explicit_split_does_not_follow_a_bridge_or_save_skipped_rows() {
     let Record::Pair(pair) = reopened.get(0).unwrap() else {
         panic!()
     };
+    assert_eq!(pair.direction.source.as_str(), "en-US");
+    assert_eq!(pair.direction.target.as_str(), "fr-CA");
     assert_eq!(pair.episode, "Îles · 3");
     assert_eq!(pair.reference_sha256, source.fingerprint());
     assert_eq!(pair.reference_codec, Codec::Utf8);
@@ -258,6 +260,80 @@ fn srt(lines: impl Iterator<Item = String>) -> Reference {
         .map(|(i, line)| format!("{}\n00:00:01,000 --> 00:00:02,000\n{line}\n\n", i + 1))
         .collect();
     read(&text, "srt")
+}
+
+#[test]
+fn an_earlier_target_split_preserves_later_repeats() {
+    let source = srt(["Stay here", "Now", "Gone"].into_iter().map(String::from));
+    let before = srt(["Reste ici", "Allez", "Parti"]
+        .into_iter()
+        .map(String::from))
+    .copy_target();
+    let after = srt(["Reste", "ici", "Allez", "Parti"]
+        .into_iter()
+        .map(String::from))
+    .copy_target();
+    let languages = languages();
+    let mut review = review(&source, &before, &languages);
+    let records = (0..3)
+        .map(|i| {
+            review
+                .propose(&[i], &[i], || Ok(()))
+                .unwrap()
+                .approve(format!("{:032x}", i + 1))
+                .unwrap()
+        })
+        .collect();
+    let bytes = stage(records).unwrap();
+    let index = open(&bytes).unwrap().review_index(|| Ok(())).unwrap();
+    review.target = &after;
+    let split = review.propose(&[0], &[0, 1], || Ok(())).unwrap();
+    assert_eq!(index.compare(&split).unwrap(), Alternative);
+    for i in [1, 2] {
+        let shifted = review.propose(&[i], &[i + 1], || Ok(())).unwrap();
+        assert_eq!(index.compare(&shifted).unwrap(), Duplicate);
+        assert_eq!(shifted.evidence().target.cues[0].index as usize, i + 1);
+    }
+}
+
+#[test]
+fn stable_occurrence_fields_distinguish_identical_wording() {
+    let source = srt(["Now", "Now"].into_iter().map(String::from));
+    let target = srt(["Allez"].into_iter().map(String::from)).copy_target();
+    let languages = languages();
+    let review = review(&source, &target, &languages);
+    let proposed = review.propose(&[0], &[0], || Ok(())).unwrap();
+    let compare = |change: fn(&mut Pair)| {
+        let Record::Pair(mut saved) = review
+            .propose(&[0], &[0], || Ok(()))
+            .unwrap()
+            .approve("1".repeat(32))
+            .unwrap()
+        else {
+            unreachable!()
+        };
+        change(&mut saved);
+        let bytes = stage(vec![Record::Pair(saved)]).unwrap();
+        open(&bytes)
+            .unwrap()
+            .review_index(|| Ok(()))
+            .unwrap()
+            .compare(&proposed)
+            .unwrap()
+    };
+    assert_eq!(compare(|_| {}), Duplicate);
+    assert_eq!(
+        compare(|p| p.reference_sha256 = "a".repeat(64)),
+        SameWording
+    );
+    assert_eq!(compare(|p| p.reference_codec = Codec::Western), SameWording);
+    assert_eq!(compare(|p| p.source.format = Ass), SameWording);
+    assert_eq!(compare(|p| p.target.format = Ass), SameWording);
+    assert_eq!(compare(|p| p.source.cues[0].index = 1), SameWording);
+    assert_eq!(compare(|p| p.source.cues[0].start_ms += 10), SameWording);
+    assert_eq!(compare(|p| p.source.cues[0].end_ms += 10), SameWording);
+    assert_eq!(compare(|p| p.target.cues[0].start_ms += 10), SameWording);
+    assert_eq!(compare(|p| p.target.cues[0].end_ms += 10), SameWording);
 }
 
 #[test]
