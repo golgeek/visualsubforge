@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { layoutLocales, localeText } from './locale-cases';
 
 for (const language of layoutLocales) {
@@ -70,9 +70,7 @@ for (const language of layoutLocales) {
   }
 }
 
-test('inspection keeps old permissions separate from replacement settings', async ({
-  page,
-}) => {
+async function inspectReplacement(page: Page) {
   const t = localeText('en').getFixedT(null, 'plugins');
   await page.goto('/tests/frontend/plugins/?vssFolder&manifest&language=en');
   const host = page.locator('#test');
@@ -101,6 +99,13 @@ test('inspection keeps old permissions separate from replacement settings', asyn
   await host.evaluate((el) => el.dispatchEvent(new Event('save-grants')));
   await expect(host).toHaveAttribute('data-saved', 'done');
   await expect(host).toHaveAttribute('data-automatic', saved!);
+  return { host, dialog, inspect, automatic, saved: saved!, t };
+}
+
+test('inspection keeps old permissions separate from replacement settings', async ({
+  page,
+}) => {
+  const { host, dialog, automatic, t } = await inspectReplacement(page);
   await host.evaluate((el) => {
     el.dataset.changed = '1';
   });
@@ -111,6 +116,38 @@ test('inspection keeps old permissions separate from replacement settings', asyn
   await automatic.uncheck();
   await expect(host).toHaveAttribute('data-automatic', '[]');
   await expect(automatic).toBeDisabled();
+});
+
+test('checking the original package again restores its automatic settings', async ({
+  page,
+}) => {
+  const { host, dialog, inspect, automatic, saved, t } =
+    await inspectReplacement(page);
+  await host.evaluate((el) => {
+    delete el.dataset.unknown;
+    delete el.dataset.saved;
+  });
+  await inspect.click();
+  await expect(dialog.locator('.manifest dd').nth(1)).toHaveText(
+    'es-419, fr-CA',
+  );
+  const notice = dialog.getByText(t('previousGrant'));
+  await expect(notice).toBeVisible();
+  await dialog.getByRole('button', { name: t('run'), exact: true }).click();
+  await expect(host).toHaveAttribute('data-starts', '2');
+  await expect(host).toHaveAttribute('data-pin', 'a'.repeat(64));
+  await expect(notice).toHaveCount(0);
+  await expect(automatic).toBeChecked();
+  await expect(
+    dialog.getByRole('checkbox', { name: t('suggest') }),
+  ).toBeEnabled();
+  await host.evaluate((el) => el.dispatchEvent(new Event('save-grants')));
+  await expect(host).toHaveAttribute('data-saved', 'done');
+  const [original] = JSON.parse(saved);
+  expect(original.cps).not.toBe('24');
+  expect(JSON.parse((await host.getAttribute('data-automatic'))!)).toEqual([
+    { ...original, cps: '24' },
+  ]);
 });
 
 for (const failure of ['inspection', 'changed']) {
