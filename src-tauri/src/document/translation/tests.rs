@@ -1441,3 +1441,205 @@ fn save_as_protects_the_missing_destination_of_a_redirected_memory() {
     assert!(!output.exists());
     docs.shutdown_translation().unwrap();
 }
+
+fn create_job(docs: &Documents, path: &Path) -> JobView {
+    let reply = docs
+        .translation_action(Action::CreateMemory {
+            key: key(docs),
+            path: path.to_str().unwrap().into(),
+        })
+        .unwrap();
+    ready(docs, reply.job.unwrap().id.get()).job.unwrap()
+}
+
+#[test]
+fn memory_creation_marks_only_the_project_dirty_without_a_reference() {
+    let (root, docs, _) = fixture();
+    let job = create_job(&docs, &root.path().join("series.vsftm"));
+    let before = snapshot(&docs);
+    assert!(!before.dirty && before.translation.is_none());
+    docs.accept_load(job.id.get(), false).unwrap();
+    let after = snapshot(&docs);
+    assert!(after.translation.unwrap().dirty);
+    assert!(!after.dirty);
+    assert_eq!(after.revision, before.revision);
+    assert!(!after.can_undo);
+    docs.shutdown_quality().unwrap();
+}
+
+#[test]
+fn memory_creation_requires_acceptance_and_publishes_only_once() {
+    use vsf_application::translation_memory_file::Memory;
+    let (root, docs, reference) = fixture();
+    attach(&docs, &reference);
+    let original = snapshot(&docs).cues[0].text.clone();
+    text(&docs, "draft");
+    let path = root.path().join("Série.vsftm");
+    let before = key(&docs);
+    let job = create_job(&docs, &path);
+    assert!(matches!(job.phase, Phase::Ready));
+    assert!(!path.exists());
+    assert_eq!(key(&docs), before);
+    let reply = docs.accept_load(job.id.get(), false).unwrap();
+    let summary = reply.context.unwrap();
+    assert_eq!(summary.memory_path.as_deref(), path.to_str());
+    assert!(summary.dirty && summary.reference.is_some());
+    assert_eq!(before.revision, reply.key.revision);
+    assert_ne!(before.epoch, reply.key.epoch);
+    assert!(docs.accept_load(job.id.get(), false).is_err());
+    let memory = Memory::open(&path, || Ok(())).unwrap();
+    assert_eq!(memory.record_count(), 0);
+    assert_eq!(
+        docs.0
+            .lock()
+            .unwrap()
+            .loaded
+            .as_ref()
+            .unwrap()
+            .translation
+            .memory
+            .as_ref()
+            .unwrap()
+            .memory_id,
+        memory.publication().memory_id
+    );
+    assert!(matches!(create_job(&docs, &path).phase, Phase::Failed));
+    assert!(matches!(
+        create_job(&docs, &root.path().join("wrong.srt")).phase,
+        Phase::Failed
+    ));
+    assert!(!root.path().join("wrong.srt").exists());
+    assert_eq!(
+        doc_action(&docs, DocumentAction::Undo).cues[0].text,
+        original
+    );
+    docs.shutdown_quality().unwrap();
+}
+
+#[test]
+fn memory_creation_rechecks_cancellation_project_and_destination_at_publication() {
+    for case in ["cancel", "edit", "save_as", "collision", "epoch"] {
+        let (root, docs, _) = fixture();
+        let path = root.path().join("series.vsftm");
+        let job = create_job(&docs, &path);
+        let mut reached = false;
+        let result = docs.accept_load_with(job.id.get(), false, || {
+            reached = true;
+            assert!(!path.exists());
+            match case {
+                "cancel" => {
+                    docs.translation_action(Action::Cancel { id: job.id })?;
+                }
+                "edit" => text(&docs, "newer"),
+                "save_as" => {
+                    let before = key(&docs);
+                    doc_action(
+                        &docs,
+                        DocumentAction::Save {
+                            path: Some(root.path().join("other.srt").to_str().unwrap().into()),
+                        },
+                    );
+                    assert_eq!(key(&docs), before);
+                }
+                "epoch" => {
+                    docs.translation_action(Action::SetLanguages {
+                        key: key(&docs),
+                        languages: languages(None, Some("fr")),
+                    })?;
+                }
+                _ => fs::write(&path, b"other writer").unwrap(),
+            }
+            Ok(())
+        });
+        assert!(reached && result.is_err(), "{case}");
+        if case == "collision" {
+            assert_eq!(fs::read(&path).unwrap(), b"other writer");
+        } else {
+            assert!(!path.exists(), "{case}");
+        }
+        assert!(
+            snapshot(&docs)
+                .translation
+                .and_then(|t| t.memory_path)
+                .is_none()
+        );
+        let next = create_job(&docs, &root.path().join("new.vsftm"));
+        docs.accept_load(next.id.get(), false).unwrap();
+        docs.shutdown_quality().unwrap();
+    }
+}
+
+#[test]
+fn memory_creation_protects_a_missing_attachment() {
+    let (root, docs, _) = fixture();
+    let path = root.path().join("series.vsftm");
+    let job = create_job(&docs, &path);
+    docs.accept_load(job.id.get(), false).unwrap();
+    fs::remove_file(&path).unwrap();
+    let before = key(&docs);
+    let second = create_job(&docs, &path);
+    assert!(docs.accept_load(second.id.get(), false).is_err());
+    assert_eq!(key(&docs), before);
+    assert!(!path.exists());
+    docs.shutdown_quality().unwrap();
+}
+
+#[test]
+fn memory_creation_rejects_non_file_spellings() {
+    let (root, docs, _) = fixture();
+    let path = root.path().join("new.vsftm");
+    for suffix in ["/", "/."] {
+        let input = format!("{}{suffix}", path.to_str().unwrap());
+        assert!(matches!(
+            create_job(&docs, Path::new(&input)).phase,
+            Phase::Failed
+        ));
+    }
+    assert!(!path.exists());
+    docs.shutdown_quality().unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn memory_creation_rechecks_the_selected_folder_before_leasing_and_after_admission() {
+    use std::os::unix::fs::symlink;
+    for late in [false, true] {
+        let (root, docs, _) = fixture();
+        let old = root.path().join("old.vsftm");
+        let job = create_job(&docs, &old);
+        docs.accept_load(job.id.get(), false).unwrap();
+        let before = key(&docs);
+        let first = root.path().join("first");
+        let second = root.path().join("second");
+        let selected = root.path().join("selected");
+        fs::create_dir(&first).unwrap();
+        fs::create_dir(&second).unwrap();
+        symlink(&first, &selected).unwrap();
+        let job = create_job(&docs, &selected.join("new.vsftm"));
+        let redirect = || {
+            fs::remove_file(&selected).unwrap();
+            symlink(&second, &selected).unwrap();
+        };
+        if !late {
+            redirect();
+        }
+        let mut reached = false;
+        assert!(
+            docs.accept_load_with(job.id.get(), false, || {
+                reached = true;
+                redirect();
+                Ok(())
+            })
+            .is_err()
+        );
+        assert_eq!(late, reached);
+        assert!(fs::read_dir(&second).unwrap().next().is_none());
+        assert!(!first.join("new.vsftm").exists());
+        assert_eq!(key(&docs), before);
+        assert_eq!(
+            snapshot(&docs).translation.unwrap().memory_path.as_deref(),
+            old.to_str()
+        );
+        docs.shutdown_quality().unwrap();
+    }
+}

@@ -873,6 +873,11 @@ export type visualsubforge_document_translation_Action =
       copy: boolean;
     }
   | {
+      kind: 'createMemory';
+      key: visualsubforge_document_translation_Key;
+      path: string;
+    }
+  | {
       kind: 'loadMemory';
       key: visualsubforge_document_translation_Key;
       path: string;
@@ -2998,6 +3003,8 @@ export type visualsubforge_desktop_FileChoice =
   | 'reviewScenes'
   | 'reviewOriginal'
   | 'reviewRevised'
+  | 'translationMemory'
+  | 'createTranslationMemory'
   | 'reviewPackage'
   | 'saveReviewPackage'
   | 'comparisonReport'

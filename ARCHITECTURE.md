@@ -1777,8 +1777,19 @@ lock to reject a substituted memory or redirected link. This costs a second
 scan on these infrequent operations and allows a newer publication of the
 same memory. Changing the link advances the epoch and marks translation
 context dirty without editing cues or history. Review contexts reject
-memory links. No desktop command exposes entries or writes the store.
-Plugins receive neither the link nor its contents.
+memory links. Plugins receive neither the link nor its contents.
+
+Creation uses the same worker to resolve an unused `.vsftm` name without
+writing. Only acceptance stages an empty snapshot under a save lease, on
+the blocking command thread outside the document lock. The desktop supplies
+the protected names and acquires the document lock again before publication.
+It checks cancellation, the job, the translation key and the full persistence
+checkpoint because Save As can change the target path without editing a cue.
+The file adapter rechecks the location, protected paths and stage under that
+guard. The lock spans the final no-clobber publication and link adoption.
+A late cancellation cannot undo the write. No command exposes memory entries
+or replaces an existing memory. The UI owns picker interaction and pending
+inputs. Only Rust advances the translation epoch and accepts the link.
 
 Subtitle saves protect both captured names and check the current destination
 of linked sources before staging and again before replacement. Atomic

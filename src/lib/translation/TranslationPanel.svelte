@@ -6,7 +6,10 @@
   import { onMount, tick } from 'svelte';
   import type { TranslationLanguages } from '../client';
   import type { DocumentSession } from '../document/document-session.svelte';
-  import type { TranslationSession } from './translation-session.svelte';
+  import type {
+    MemoryOperation,
+    TranslationSession,
+  } from './translation-session.svelte';
   import { formatTime } from '../timeline/timeline';
   let {
     subtitles,
@@ -16,6 +19,7 @@
     onencoding,
     onoffset,
     onlanguages,
+    onmemory,
     ondetach,
     onclose,
   }: {
@@ -26,6 +30,7 @@
     onencoding: () => void;
     onoffset: (offset: number) => Promise<boolean>;
     onlanguages: (languages: TranslationLanguages) => Promise<boolean>;
+    onmemory: (operation: MemoryOperation) => Promise<boolean>;
     ondetach: () => void;
     onclose: () => void;
   } = $props();
@@ -57,7 +62,34 @@
   );
   // Both forms advance the same translation epoch. Only reset the submitted
   // fields during our serialized action. A new target resets the whole panel.
-  let applying: 'offset' | 'languages' | null = null;
+  let applying: 'offset' | 'languages' | 'memory' | null = $state(null);
+  let memoryTitle: HTMLButtonElement;
+  let memoryDismiss = $state<HTMLButtonElement>();
+  function revealMemoryFeedback(row: HTMLElement) {
+    row.scrollIntoView({ block: 'nearest' });
+  }
+  async function changeMemory(operation: MemoryOperation) {
+    const before = document.activeElement;
+    const generation = doc.generation;
+    applying = 'memory';
+    try {
+      await onmemory(operation);
+      await tick();
+      if (
+        generation === doc.generation &&
+        document.activeElement === document.body
+      ) {
+        // A recovered link can put a long path between the title and warning.
+        const trigger =
+          before instanceof HTMLButtonElement && before.isConnected
+            ? before
+            : memoryTitle;
+        (memoryDismiss ?? trigger)?.focus();
+      }
+    } finally {
+      applying = null;
+    }
+  }
   let slowQuery = $state(false);
   $effect(() => {
     // A quick selection should not flash a progress message over the count.
@@ -79,7 +111,11 @@
       previousGeneration = doc.generation;
       previousEpoch = epoch;
       if (replaced || applying === 'languages') languageDraft = null;
-      else if (applying !== 'offset' && languageDraft) {
+      else if (
+        applying !== 'offset' &&
+        applying !== 'memory' &&
+        languageDraft
+      ) {
         // The reference changed within the same target. Keep the target edit
         // verbatim (even an empty input), never the previous source draft.
         languageDraft =
@@ -90,7 +126,7 @@
               }
             : null;
       }
-      if (replaced || applying !== 'languages') {
+      if (replaced || (applying !== 'languages' && applying !== 'memory')) {
         offsetText = String(reference?.offsetMs ?? 0);
         offsetError = '';
         options = applying === 'offset' && !!languageDraft;
@@ -148,6 +184,44 @@
   }
   const time = (ms: number) => (ms < 0 ? '−' : '') + formatTime(Math.abs(ms));
 </script>
+
+{#snippet memoryControls()}
+  {const path = $derived(doc.translation?.memoryPath)}
+  {let expanded = $state(false)}
+  <div class="memory">
+    <button
+      type="button"
+      bind:this={memoryTitle}
+      aria-expanded={expanded}
+      onclick={() => (expanded = !expanded)}
+    >
+      {t('memory')}{#if path}
+        · <bdi>{path.split(/[\\/]/).pop()}</bdi>{/if}
+    </button>
+    {#if expanded && path}
+      <p><bdi>{path}</bdi></p>
+      <p class="hint">{t('memoryLinked')}</p>
+      <div class="actions">
+        <button {disabled} onclick={() => changeMemory('relocate')}>
+          {t('locateMemory')}
+        </button>
+        <button {disabled} onclick={() => changeMemory('detach')}>
+          {t('detachMemory')}
+        </button>
+      </div>
+    {:else if expanded}
+      <p class="hint">{t('memoryHelp')}</p>
+      <div class="actions">
+        <button {disabled} onclick={() => changeMemory('create')}>
+          {t('createMemory')}
+        </button>
+        <button {disabled} onclick={() => changeMemory('attach')}>
+          {t('attachMemory')}
+        </button>
+      </div>
+    {/if}
+  </div>
+{/snippet}
 
 {#snippet languageFields()}
   <LanguageFields
@@ -243,7 +317,7 @@
     <p>
       {t('intro')}
     </p>
-    {#if doc.loaded}{@render languageFields()}{/if}
+    {#if doc.loaded}{@render languageFields()}{@render memoryControls()}{/if}
   {:else if options}
     {const reading = $derived(reference.decoding)}
     <div class="settings">
@@ -273,6 +347,7 @@
         {t('offsetHelp')}
       </p>
       {@render languageFields()}
+      {@render memoryControls()}
       {@render files()}
       <p class="hint">{t('saveHelp')}</p>
       <p>
@@ -411,15 +486,42 @@
     {/if}
   {/if}
   {#if !session.encoding && (!reference || options) && (session.loading || slowQuery)}
-    <div class="actions">
-      <span role="status">{session.loading ? t('loading') : t('reading')}</span>
-      <button onclick={() => session.cancel()}>{t('cancel')}</button>
+    <div
+      class="actions"
+      {@attach applying === 'memory' ? revealMemoryFeedback : undefined}
+    >
+      <span role="status">
+        {applying === 'memory'
+          ? t('checkingMemory')
+          : session.loading
+            ? t('loading')
+            : t('reading')}
+      </span>
+      <button onclick={() => session.cancel()}>
+        {applying === 'memory' ? t('cancelMemory') : t('cancel')}
+      </button>
     </div>
   {/if}
   {#if session.error}
-    <div role="alert">
+    <div
+      role="alert"
+      {@attach session.memoryFailed ? revealMemoryFeedback : undefined}
+    >
       <span title={session.detail}>{session.error}</span>
-      <button {disabled} onclick={() => session.retry()}>{t('retry')}</button>
+      {#if session.memoryFailed}
+        <button
+          bind:this={memoryDismiss}
+          {disabled}
+          onclick={() => {
+            session.dismissMemoryError();
+            (memoryTitle ?? optionsButton)?.focus();
+          }}
+        >
+          {interfaceText().t('workspace:dismiss')}
+        </button>
+      {:else}
+        <button {disabled} onclick={() => session.retry()}>{t('retry')}</button>
+      {/if}
     </div>
   {/if}
 </section>
@@ -490,6 +592,26 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--text-muted);
+  }
+  .memory {
+    flex: none;
+    padding-block: 6px;
+    border-top: 1px solid var(--line-strong);
+  }
+  .memory > button {
+    text-align: start;
+    font-weight: 600;
+  }
+  .memory > button::before {
+    content: '';
+    display: inline-block;
+    margin-inline-end: 0.4em;
+    border: 0.35em solid transparent;
+    border-inline-start: 0.5em solid currentColor;
+    border-inline-end: 0;
+  }
+  .memory > button[aria-expanded='true']::before {
+    transform: rotate(90deg);
   }
   .direction {
     font-weight: 600;
@@ -580,6 +702,11 @@
   }
   input[inputmode] {
     width: 110px;
+  }
+  /* Leave room for the focus outline at the panel's scroll edge. */
+  .translation > .actions,
+  .translation > [role='alert'] {
+    scroll-margin-block: 4px;
   }
   [role='alert'] {
     color: var(--err);

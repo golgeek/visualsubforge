@@ -77,6 +77,7 @@ const referenceSummary = {
 let attachReference = false;
 let translationJob: TranslationReply['job'] = null;
 let translationId = 0;
+let memoryJob: { id: number; path: string } | null = null;
 let holdReferenceLoad = false;
 const query = new URLSearchParams(location.search);
 const launch = query.getAll('launch');
@@ -334,6 +335,16 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         case 'release_cancel':
           return null;
         case 'choose_file':
+          if (
+            args.kind === 'translationMemory' ||
+            args.kind === 'createTranslationMemory'
+          ) {
+            document.body.dataset.picker = args.kind;
+            if (document.body.dataset.cancelMemoryPicker) return null;
+            return args.kind === 'createTranslationMemory'
+              ? (document.body.dataset.memoryDestination ?? '/Série.vsftm')
+              : '/backup/Série.vsftm';
+          }
           if (query.has('releaseTrial')) {
             if (args.kind === 'projectFolder') return '/demo/release';
             if (args.kind === 'subtitles') return '/second.srt';
@@ -596,7 +607,30 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             { codec: 'windows-1252', lines: ['Õrült'] },
             { codec: 'windows-1250', lines: ['Őrült'] },
           ] as const;
-          if (action.kind === 'load') {
+          if (action.kind === 'createMemory' || action.kind === 'loadMemory') {
+            const error = document.body.dataset.memoryError;
+            translationJob = {
+              id: ++translationId,
+              key: key(),
+              copy: false,
+              phase: error ? 'failed' : 'working',
+              reference: null,
+              samples: null,
+              page: null,
+              error: error ?? null,
+            };
+            memoryJob = { id: translationId, path: action.path };
+            document.body.dataset.memoryAction =
+              action.kind === 'loadMemory' && action.relocate
+                ? 'relocate'
+                : action.kind;
+          } else if (action.kind === 'detachMemory' && doc.translation) {
+            if (document.body.dataset.rejectDetach)
+              throw new Error('Rejected detach');
+            delete doc.translation.memoryPath;
+            doc.translation.dirty = true;
+            doc.translation.epoch++;
+          } else if (action.kind === 'load') {
             if (action.path === '/invalid.srt')
               throw new Error('Invalid reference file');
             translationJob = {
@@ -687,17 +721,69 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           } else if (
             action.kind === 'cancel' &&
             translationJob?.id === action.id
-          )
-            translationJob.phase = 'cancelled';
-          else if (
+          ) {
+            if (translationJob.phase !== 'accepted')
+              translationJob.phase =
+                translationJob.phase === 'accepting'
+                  ? 'cancelling'
+                  : 'cancelled';
+            document.dispatchEvent(
+              new Event('cancel-translation-' + action.id),
+            );
+          } else if (
             action.kind === 'view' &&
             translationJob?.id === action.id &&
             translationJob.phase === 'working' &&
             !holdReferenceLoad &&
+            !(
+              memoryJob?.id === action.id && document.body.dataset.holdMemory
+            ) &&
             !((delaySelection || delayRevision) && translationJob.page)
           )
             translationJob.phase = 'ready';
           else if (
+            action.kind === 'accept' &&
+            translationJob?.id === action.id &&
+            memoryJob?.id === action.id
+          ) {
+            if (translationJob.phase !== 'ready')
+              throw new Error('Memory is not ready');
+            const waitForCancel = () =>
+              new Promise<void>((resolve) =>
+                document.addEventListener(
+                  'cancel-translation-' + action.id,
+                  () => resolve(),
+                  { once: true },
+                ),
+              );
+            const stage = document.body.dataset.pauseAcceptance;
+            if (stage === 'failure') {
+              translationJob.phase = 'cancelled';
+              document.body.dataset.publicationFailed = '1';
+              throw new Error('Destination occupied');
+            }
+            if (stage === 'before') {
+              translationJob.phase = 'accepting';
+              document.body.dataset.acceptancePaused = stage;
+              await waitForCancel();
+              translationJob.phase = 'cancelled';
+              throw new Error('Memory acceptance stopped');
+            }
+            doc.translation = {
+              reference: null,
+              languages: { source: null, target: null },
+              ...doc.translation,
+              epoch: key().epoch + 1,
+              dirty: true,
+              memoryPath: memoryJob.path,
+            };
+            translationJob.phase = 'accepted';
+            if (stage === 'after') {
+              document.body.dataset.acceptancePaused = stage;
+              await waitForCancel();
+              throw new Error('Lost acceptance reply');
+            }
+          } else if (
             action.kind === 'accept' &&
             translationJob?.id === action.id
           ) {
@@ -707,6 +793,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               epoch: key().epoch + 1,
               dirty: true,
               reference: translationJob.reference,
+              ...(!translationJob.copy && doc.translation?.memoryPath
+                ? { memoryPath: doc.translation.memoryPath }
+                : {}),
               languages: {
                 source: null,
                 target: translationJob.copy
@@ -750,6 +839,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 before?.target?.toLowerCase()
             )
               doc.translation = {
+                ...doc.translation,
                 reference: doc.translation?.reference ?? null,
                 epoch: key().epoch + 1,
                 dirty: true,
@@ -767,6 +857,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             };
           else if (action.kind === 'detach')
             doc.translation = {
+              ...doc.translation,
               languages: {
                 source: null,
                 target: doc.translation?.languages.target ?? null,
@@ -894,6 +985,20 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return [{ codec: 'windows-1252', lines: ['Café'] }];
         case 'document_action': {
           const action = args.action as DocumentAction;
+          if (
+            action.kind === 'status' &&
+            document.body.dataset.publicationFailed
+          ) {
+            delete document.body.dataset.publicationFailed;
+            document.body.dataset.acceptancePaused = 'failure';
+            await new Promise<void>((resolve) =>
+              document.addEventListener(
+                'cancel-translation-' + translationId,
+                () => resolve(),
+                { once: true },
+              ),
+            );
+          }
           if (action.kind === 'status' && startupFailure === 'status')
             throw new Error('Status • 東京');
           if (action.kind === 'open') {

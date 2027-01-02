@@ -7,7 +7,14 @@ import { commitCue, discardCue } from './editor-input.mjs';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { access, readFile, readdir, unlink, writeFile } from 'node:fs/promises';
+import {
+  access,
+  readFile,
+  readdir,
+  rename,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 const run = promisify(execFile);
@@ -626,6 +633,16 @@ export async function translationWorkflow({
       });
     }
     // Existing ASS target and a WebVTT reference remain distinct formats and histories.
+    const memory = join(root, 'Série.vsftm');
+    const moved = join(root, 'restored.vsftm');
+    const memoryControls = async () => {
+      await panel();
+      await browser.execute(() => {
+        document
+          .querySelector('.translation .memory > button[aria-expanded="false"]')
+          ?.click();
+      });
+    };
     const mixed = join(root, 'mixed-target.ass'),
       mixedProject = join(root, 'mixed.vsfproject');
     const ass = await readFile(join(root, '原文-ass.ass'), 'utf8'),
@@ -634,6 +651,7 @@ export async function translationWorkflow({
     browser = await restart([
       { kind: 'subtitles', path: mixed },
       { kind: 'subtitles', path: reference },
+      { kind: 'createTranslationMemory', path: memory },
     ]);
     await menu('openSubtitles');
     const before = await documentIs(
@@ -655,6 +673,19 @@ export async function translationWorkflow({
       target: direction.source,
     });
     await offset(125);
+    await click('Options');
+    await memoryControls();
+    await click('Create memory…');
+    await documentIs(
+      'new memory attached',
+      (d) => d.translation?.memoryPath === memory,
+    );
+    await ready();
+    const bytes = await readFile(memory, 'utf8');
+    const header = JSON.parse(bytes);
+    assert.equal(header.records, 0);
+    assert.equal(header.format, 'vsfTranslationMemory');
+    await click('Options');
     assert.equal(
       await browser.$('[aria-label="Cue start"]').getValue(),
       '00:00:',
@@ -685,6 +716,104 @@ export async function translationWorkflow({
       target: direction.source,
     });
     assert.equal(report.mixed.project.translation.reference.offsetMs, 125);
+    assert.equal(report.mixed.project.version, 11);
+    const link = { path: 'Série.vsftm', memoryId: header.publication.memoryId };
+    assert.deepEqual(report.mixed.project.translation.memory, link);
+
+    // Reuse the same file with a second target and no reference.
+    const episode = join(root, 'second.srt');
+    const second = join(root, 'second.vsfproject');
+    const original = '1\n00:00:00,000 --> 00:00:01,000\nBonjour\n\n';
+    await writeFile(episode, original);
+    browser = await restart([
+      { kind: 'subtitles', path: mixed },
+      { kind: 'createTranslationMemory', path: memory },
+      { kind: 'subtitles', path: episode },
+      { kind: 'translationMemory', path: memory },
+    ]);
+    // Leave a refusal undismissed, then switch targets in the same window.
+    await menu('openSubtitles');
+    await documentIs('first target without project', (d) => d.path === mixed);
+    await ready();
+    await memoryControls();
+    await click('Create memory…');
+    await until('occupied memory name refused', async () =>
+      (await panelText()).includes('Memory not created'),
+    );
+    await ready();
+    assert.equal(await readFile(memory, 'utf8'), bytes);
+    await menu('openSubtitles');
+    await documentIs('second target', (d) => d.path === episode);
+    await ready();
+    await memoryControls();
+    assert.equal(
+      await browser.$('.translation [role="alert"]').isExisting(),
+      false,
+    );
+    await click('Attach memory…');
+    await documentIs(
+      'existing memory attached',
+      (d) => d.translation?.memoryPath === memory,
+    );
+    await ready();
+    await menu('saveProject');
+    await submitCreateProject(browser, second);
+    await documentIs('second link saved', (d) => !d.translation?.dirty);
+    await ready();
+    const saved = JSON.parse(await readFile(second, 'utf8'));
+    assert.deepEqual(saved.translation.memory, link);
+    assert.equal(saved.translation.reference, null);
+    await rename(memory, moved);
+    for (const project of [mixedProject, second]) {
+      browser = await restart([
+        { kind: 'project', path: project },
+        { kind: 'translationMemory', path: moved },
+      ]);
+      await menu('openProject');
+      const offline = await documentIs(
+        'offline memory link',
+        (d) => d.translation?.memoryPath === memory,
+      );
+      await ready();
+      assert.equal(await absent(memory), true);
+      await panel();
+      if (offline.translation.reference) await click('Options');
+      await memoryControls();
+      await click('Locate memory…');
+      const relocated = await documentIs(
+        'memory relocated',
+        (d) => d.translation?.memoryPath === moved,
+      );
+      await ready();
+      assert.deepEqual(relocated.cues, offline.cues);
+      assert.deepEqual(
+        relocated.translation.languages,
+        offline.translation.languages,
+      );
+      if (project === mixedProject)
+        assert.equal(relocated.translation.reference.offsetMs, 125);
+      else {
+        await click('Detach memory');
+        await documentIs('memory detached', (d) => !d.translation?.memoryPath);
+        await ready();
+      }
+      await menu('saveProject');
+      await documentIs('link update saved', (d) => !d.translation?.dirty);
+      await ready();
+      const updated = JSON.parse(await readFile(project, 'utf8'));
+      assert.deepEqual(
+        updated.translation?.memory,
+        project === mixedProject
+          ? { ...link, path: 'restored.vsftm' }
+          : undefined,
+      );
+      assert.equal(await readFile(moved, 'utf8'), bytes);
+    }
+    assert.equal(await readFile(mixed, 'utf8'), ass);
+    assert.equal(await readFile(episode, 'utf8'), original);
+    await record({
+      step: 'translation memory creation, two projects, offline restart, relocation and detach',
+    });
     report.status = 'passed';
     await save();
     await record({

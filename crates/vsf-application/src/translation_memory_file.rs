@@ -104,8 +104,20 @@ impl Memory {
     pub fn create(
         path: &Path,
         protected: &[PathBuf],
-        mut checkpoint: impl FnMut() -> Result<()>,
+        checkpoint: impl FnMut() -> Result<()>,
     ) -> Result<Self> {
+        Self::create_guarded(path, protected, checkpoint, |_| Ok(())).map(|(memory, ())| memory)
+    }
+
+    /// Acquire the caller's guard immediately before no-clobber publication.
+    /// The caller can validate the staged identity and keep its document locked
+    /// through both publication and adoption without locking during staging.
+    pub fn create_guarded<G>(
+        path: &Path,
+        protected: &[PathBuf],
+        mut checkpoint: impl FnMut() -> Result<()>,
+        admit: impl FnOnce(&Self) -> Result<G>,
+    ) -> Result<(Self, G)> {
         checkpoint()?;
         let requested = absolute(path)?;
         let resolved = new_output::resolve(&requested).map_err(|e| e.to_string())?;
@@ -123,13 +135,16 @@ impl Memory {
             &mut checkpoint,
         )?;
         checkpoint()?;
+        // Admission can wait for an editor lock. Repeat all filesystem
+        // checks afterwards, immediately before no-clobber publication.
+        let guard = admit(&memory)?;
         if new_output::resolve(&requested).as_ref().ok() != Some(&resolved) {
             return Err(CHANGED.into());
         }
         protect(&resolved, None, protected)?;
         memory.version.check_stage(&pending)?;
         pending.commit_new()?;
-        Ok(memory)
+        Ok((memory, guard))
     }
 
     /// Location verified while opening this snapshot. Protect both names even

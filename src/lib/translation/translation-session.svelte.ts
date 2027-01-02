@@ -12,6 +12,7 @@ import {
 } from '../client';
 import type { DocumentSession } from '../document/document-session.svelte';
 
+export type MemoryOperation = 'create' | 'attach' | 'relocate' | 'detach';
 type Job = NonNullable<TranslationReply['job']>;
 type Input = {
   key: TranslationKey;
@@ -55,13 +56,29 @@ export class TranslationSession {
   selected = $state<number | null>(null);
   scrollTop = 0;
   private viewKey = '';
+  private memoryGeneration = $state<number | null>(null);
+  private cancellingMemory: Promise<number | null> | undefined;
   private actionError = $state.raw<DiagnosticError | null>(null);
   private queryError = $state.raw<DiagnosticError | null>(null);
+  // A memory diagnostic can include a private filename. Keep it through a
+  // same-target status refresh, never across replacement of the document.
+  private get currentActionError() {
+    return this.memoryGeneration === null ||
+      this.memoryGeneration === this.document.snapshot.generation
+      ? this.actionError
+      : null;
+  }
   get error() {
-    return (this.actionError ?? this.queryError)?.message ?? '';
+    return (this.currentActionError ?? this.queryError)?.message ?? '';
+  }
+  get memoryFailed() {
+    return this.memoryGeneration !== null && this.currentActionError !== null;
+  }
+  dismissMemoryError() {
+    if (this.memoryFailed) this.actionError = null;
   }
   get detail() {
-    return (this.actionError ?? this.queryError)?.detail || undefined;
+    return (this.currentActionError ?? this.queryError)?.detail || undefined;
   }
   loading = $state(false);
   querying = $state(false);
@@ -264,8 +281,15 @@ export class TranslationSession {
     ++this.serial;
     this.page = null;
     this.published = this.desiredName;
-    if (this.id !== null)
-      void this.send({ kind: 'cancel', id: this.id }).catch(() => {});
+    if (this.id !== null) {
+      const cancelled = this.send({ kind: 'cancel', id: this.id }).catch(
+        () => null,
+      );
+      if (this.mutation && this.memoryGeneration !== null)
+        this.cancellingMemory ??= cancelled.then((reply) =>
+          reply?.job?.phase === 'cancelling' ? reply.job.id : null,
+        );
+    }
   }
   private async change(
     operation: (
@@ -273,13 +297,15 @@ export class TranslationSession {
       serial: number,
       expected: DocumentSnapshot,
     ) => Promise<boolean>,
+    memory?: MemoryOperation,
   ) {
     if (!this.alive || this.mutation) return false;
+    const expected = this.document.snapshot;
+    this.memoryGeneration = memory ? expected.generation : null;
     this.mutation = this.loading = true;
     const serial = ++this.serial;
     this.page = null;
     this.actionError = this.queryError = null;
-    const expected = this.document.snapshot;
     try {
       if (this.pumpTask) await this.pumpTask;
       const status = await this.send({ kind: 'status' });
@@ -303,11 +329,20 @@ export class TranslationSession {
           error instanceof DiagnosticError
             ? error
             : new DiagnosticError(
-                interfaceText().t('translation:updateFailed'),
+                interfaceText().t(
+                  memory === 'create'
+                    ? 'translation:createRefused'
+                    : memory === 'relocate'
+                      ? 'translation:locateError'
+                      : memory === 'attach'
+                        ? 'translation:memoryError'
+                        : 'translation:updateFailed',
+                ),
                 error,
               );
       return false;
     } finally {
+      this.cancellingMemory = undefined;
       this.loading = this.mutation = false;
       this.published = '';
       if (this.alive) this.startPump();
@@ -383,6 +418,53 @@ export class TranslationSession {
       this.id = null;
       return accepted;
     });
+  }
+  memory(operation: MemoryOperation, path: string | null) {
+    return this.change(async (key, serial, expected) => {
+      if (operation === 'detach')
+        return this.document.changeTranslation(
+          { kind: 'detachMemory', key },
+          expected,
+        );
+      if (!path) return false;
+      const { job } = await this.send(
+        operation === 'create'
+          ? { kind: 'createMemory', path, key }
+          : {
+              kind: 'loadMemory',
+              path,
+              key,
+              relocate: operation === 'relocate',
+            },
+      );
+      if (!job) throw new Error(interfaceText().t('translation:missingLoad'));
+      this.id = job.id;
+      const ready = await this.finish(job, serial);
+      if (!this.current(serial)) return false;
+      if (ready?.phase !== 'ready' || !same(ready.key, key))
+        throw new Error(
+          ready?.error ?? interfaceText().t('translation:missingLoad'),
+        );
+      try {
+        const accepted = await this.document.changeTranslation(
+          { kind: 'accept', id: ready.id, discard: false },
+          expected,
+        );
+        this.id = null;
+        return accepted;
+      } catch (error) {
+        // Only a Cancel acknowledged while this job was still running
+        // prevents acceptance. A failed write can also end in 'cancelled'.
+        if ((await this.cancellingMemory) === ready.id) return false;
+        // Only acceptance can publish a file before its reply is lost.
+        if (operation === 'create' && !(error instanceof DiagnosticError))
+          throw new DiagnosticError(
+            interfaceText().t('translation:createError'),
+            error,
+          );
+        throw error;
+      }
+    }, operation);
   }
   setLanguages(languages: TranslationLanguages) {
     return this.change((key, _serial, expected) =>

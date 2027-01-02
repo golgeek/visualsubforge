@@ -42,6 +42,8 @@ choice after recovery. Older checkpoints cannot recover evidence they lack.
 A [translation memory link](translation-memory.md#project-links) requires
 project version 11 and recovery version 12. A missing memory does not
 require a decision before editing. Older projects have no memory link.
+[Create, attach or locate a memory](manual-translation.md#share-a-translation-memory-across-projects)
+in Translation Reference, then save each participating project.
 
 ## Encoding and release settings
 

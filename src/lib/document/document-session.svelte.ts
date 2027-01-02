@@ -357,7 +357,10 @@ export class DocumentSession {
   async changeTranslation(
     action: Extract<
       TranslationAction,
-      { kind: 'accept' | 'setOffset' | 'setLanguages' | 'detach' }
+      {
+        kind:
+          'accept' | 'setOffset' | 'setLanguages' | 'detach' | 'detachMemory';
+      }
     >,
     expected: DocumentSnapshot,
   ): Promise<boolean> {
