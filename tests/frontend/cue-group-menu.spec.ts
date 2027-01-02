@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { waitForWorkspaceResize } from './stable-layout';
 
 test('waveform cursor split targets the clicked cue, selects the new half and undoes in one edit', async ({
   page,
@@ -64,8 +65,20 @@ test('table context menu keeps a selected run and retargets outside it', async (
   await page.goto('/tests/frontend/quality-checking/?editor=70');
   const row = (id: number) => page.locator('[data-cue-id="' + id + '"]');
   const menu = page.getByRole('menu', { name: 'Subtitle actions' });
+  const selected = page.locator('[data-cue-id][aria-pressed="true"]');
+  // Opening Issues & Fixes during startup moves the table under the pointer.
+  await expect(page.locator('.review-dock .finding').first()).toBeVisible();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  await waitForWorkspaceResize(page);
   await row(2).click();
+  await expect(selected).toHaveCount(1);
+  await expect(row(2)).toHaveAttribute('aria-pressed', 'true');
   await row(3).click({ modifiers: ['Shift'] });
+  await expect(selected).toHaveCount(2);
+  await expect(row(2)).toHaveAttribute('aria-pressed', 'true');
+  await expect(row(3)).toHaveAttribute('aria-pressed', 'true');
   await row(2).click({ button: 'right' });
   await expect(
     menu.getByRole('menuitem', { name: 'Merge as dialog', exact: true }),
