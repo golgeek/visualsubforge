@@ -160,7 +160,7 @@ async fn request_file(
             named.glob("*.vsfreview")
         } else if matches!(kind, FileChoice::ComparisonReport) {
             named.glob("*.html")
-        } else if plugin {
+        } else if plugin || matches!(kind, FileChoice::StlReport) {
             named.glob("*.json")
         } else if font {
             named.glob("*.ttf").glob("*.otf")
@@ -206,6 +206,7 @@ async fn request_file(
         FileChoice::CreateTranslationMemory
         | FileChoice::SaveReviewPackage
         | FileChoice::ComparisonReport
+        | FileChoice::StlReport
         | FileChoice::SaveSubtitles
         | FileChoice::ExportSrt
         | FileChoice::ExportAss

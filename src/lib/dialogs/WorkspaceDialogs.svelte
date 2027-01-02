@@ -77,6 +77,7 @@
 {#if workspaceModal.identity === 'conversion'}
   <ConversionDialog
     {subtitles}
+    oncue={(id) => void dialogs.openAuthoringCue(id, 'conversion')}
     onclose={(path) => void dialogs.closeAuthoring(false, path)}
   />
 {/if}

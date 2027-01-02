@@ -43,6 +43,9 @@ pub enum Action {
         #[specta(type = crate::ipc_number::finite::FiniteF64)]
         seconds: f64,
     },
+    Teletext {
+        preview: Option<TeletextPreview>,
+    },
     PreviewPoint {
         #[specta(type = crate::ipc_number::finite::FiniteF64)]
         seconds: f64,
@@ -109,6 +112,37 @@ pub enum Action {
         hardware: bool,
     },
 }
+
+// Only the presentation subset of the conversion frames crosses back. Never
+// accept raw ASS, native URLs or a second set of timestamps from the webview.
+#[cfg_attr(not(feature = "media-prototype"), allow(dead_code))]
+#[derive(Debug, Deserialize, specta::Type)]
+pub struct TeletextPreview {
+    pub generation: crate::ipc_number::SafeU64,
+    pub revision: crate::ipc_number::SafeU64,
+    pub grid: bool,
+    pub frames: Vec<TeletextFrame>,
+}
+
+#[cfg_attr(not(feature = "media-prototype"), allow(dead_code))]
+#[derive(Debug, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TeletextFrame {
+    pub cue_id: String,
+    pub rows: Vec<TeletextRow>,
+}
+
+#[cfg_attr(not(feature = "media-prototype"), allow(dead_code))]
+#[derive(Debug, Deserialize, specta::Type)]
+pub struct TeletextRow {
+    pub row: u32,
+    pub column: u32,
+    pub text: String,
+    pub color: u8,
+    pub characters: u32,
+    pub cells: u32,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum OpenFailure {
@@ -814,7 +848,7 @@ impl Media {
                         continue;
                     };
                     if std::env::var_os("VSF_MEDIA_SMOKE").is_some()
-                        && !matches!(request.action, Action::Status)
+                        && !matches!(request.action, Action::Status | Action::Teletext { .. })
                     {
                         eprintln!(
                             "VSF action: {:?}, session={}",
@@ -950,6 +984,14 @@ impl Media {
                                 }
                                 let active = player.as_mut().ok_or("No media is open")?;
                                 match action {
+                                    Action::Teletext { preview: selection } => {
+                                        preview.teletext(
+                                            active,
+                                            &documents,
+                                            selection.as_ref(),
+                                            status.duration_seconds.unwrap_or_default(),
+                                        )?;
+                                    }
                                     Action::PlacementFrame { path, clock } => {
                                         if !active.paused()
                                             || active.seeking()
@@ -1190,6 +1232,17 @@ pub async fn media_action(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn teletext_accepts_prepared_rows_or_restores_the_original_track() {
+        let preview = serde_json::json!({"kind":"teletext", "preview":{
+            "generation":3,"revision":5,"grid":true,"frames":[{"cueId":"4","rows":[
+                {"row":22,"column":4,"text":"Été","color":3,"characters":3,"bytes":9,"cells":7}
+            ]}]
+        }});
+        assert!(serde_json::from_value::<Action>(preview).is_ok());
+        assert!(serde_json::from_str::<Action>(r#"{"kind":"teletext","preview":null}"#).is_ok());
+    }
+
     #[test]
     fn profile_5_requires_both_the_renderer_and_the_frame_mapping() {
         let next = Some("gpu-next");

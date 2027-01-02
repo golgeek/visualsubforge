@@ -1,12 +1,72 @@
 //! Export-only EBU Tech 3264-E (§4). GSI is decimal text, TTI times are binary.
 mod cct00;
+mod gsi;
+mod layout;
 mod lines;
 use super::{
     ConversionPrecision, ConversionReport, ConversionSeverity as Severity, Payload, Proposal,
 };
 use crate::Result;
+pub use lines::stl_line_count;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use subtitle_core::{Cue, Document};
 use subtitle_formats::Source;
+
+/// Empty fields preserve the original STL25 export defaults.
+#[derive(Default, Clone, Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StlSettings {
+    pub language: String,
+    pub original_title: String,
+    pub translated_title: String,
+    pub translator: String,
+    pub publisher: String,
+    pub country: String,
+    pub creation_date: String,
+    pub revision_date: String,
+    pub revision_number: String,
+    /// Absolute HH:MM:SS:FF, not an offset to apply to the cues.
+    pub programme_start: String,
+    pub placements: Vec<StlPlacement>,
+}
+
+#[derive(Default, Clone, Debug, Deserialize, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StlPlacement {
+    pub cue_id: String,
+    /// First double-height row (one-based); omit for bottom placement.
+    pub row: Option<u8>,
+    /// JC: manual (0), left (1), centre (2) or right (3).
+    pub align: u8,
+    /// Spaces before the controls on each manually placed line.
+    pub offsets: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct StlFrame {
+    pub cue_id: String,
+    pub rows: Vec<StlRow>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct StlRow {
+    pub row: u8,
+    /// Zero-based start of the displayed text, after margins and controls.
+    pub column: u8,
+    pub text: String,
+    pub color: u8,
+    pub characters: u32,
+    /// Includes margins and closing controls; excludes 8A and 8F.
+    pub bytes: u32,
+    pub cells: u32,
+}
 
 const GSI: usize = 1024;
 const TTI: usize = 128;
@@ -17,6 +77,8 @@ pub(super) fn propose(
     document: &Document,
     source: &Source,
     mut report: ConversionReport,
+    settings: &StlSettings,
+    mut frames: Option<&mut Vec<StlFrame>>,
     checkpoint: &mut impl FnMut() -> Result<()>,
 ) -> Result<Proposal> {
     let count = document.cues().len();
@@ -34,15 +96,35 @@ pub(super) fn propose(
             output: None,
         });
     }
-    report.issue("stl_profile",Severity::Notice,"STL25.01, teletext level 1, CCT 00. Language unspecified, program timecode zero, no editorial metadata. Review with the recipient.",1,None,"");
+
+    let mut bytes = gsi::header(count, settings, &mut report);
     if source.ass().is_some() {
         report.issue("stl_script",Severity::Loss,"Script metadata, attachments, styles (including their colors), layers, margins and actor names are omitted. Unmarked lines use white.",1,None,"");
         super::script::omitted_records(document, source, &mut report, checkpoint)?;
     }
-    let mut bytes = vec![b' '; GSI];
-    bytes[..16].copy_from_slice(b"850STL25.0110000");
-    bytes[238..264].copy_from_slice(format!("{count:05}{count:05}0014023100000000").as_bytes());
-    bytes[272..274].copy_from_slice(b"11");
+    // Bound the index by the STL cue limit. Borrow exact IDs; numeric aliases
+    // (e.g. "01" for "1") must not silently match a different review.
+    if settings.placements.len() > usize::from(u16::MAX) {
+        layout::invalid(&mut report, None, "More than 65,535 placements.");
+        return Ok(Proposal {
+            report,
+            output: None,
+        });
+    }
+    let mut placements = BTreeMap::new();
+    for placement in &settings.placements {
+        checkpoint()?;
+        let id = placement.cue_id.as_str();
+        if id.len() > 20 {
+            layout::invalid(&mut report, None, "Cue ID too long.");
+        } else if placements.insert(id, placement).is_some() {
+            layout::invalid(
+                &mut report,
+                None,
+                &format!("Duplicate placement for cue {id}."),
+            );
+        }
+    }
     let mut previous_end = 0;
     for (index, cue) in document.cues().iter().enumerate() {
         checkpoint()?;
@@ -60,22 +142,40 @@ pub(super) fn propose(
         }
         let times = endpoints(cue, previous_end, &mut report);
         previous_end = previous_end.max(cue.end().get());
-        let field = text_field(cue, source, &mut report);
-        let (Some([start, end]), Some((vp, field))) = (times, field) else {
+        let id = cue.id().0.to_string();
+        let placement = placements.remove(id.as_str());
+        let mut rows = Vec::new();
+        let field = layout::text_field(
+            cue,
+            source,
+            placement,
+            &mut report,
+            frames.as_ref().map(|_| &mut rows),
+        );
+        if let Some(frames) = frames.as_deref_mut() {
+            frames.push(StlFrame { cue_id: id, rows });
+        }
+        let Some([start, end]) = times else {
             continue;
         };
         if index == 0 {
-            let [h, m, s, f] = start;
-            bytes[264..272].copy_from_slice(format!("{h:02}{m:02}{s:02}{f:02}").as_bytes());
+            gsi::first_in(&mut bytes, start, &mut report);
         }
+        let Some((vp, align, field)) = field else {
+            continue;
+        };
         let mut block = [0x8f; TTI];
         let [lo, hi] = ((index + 1) as u16).to_le_bytes();
         block[..5].copy_from_slice(&[0, lo, hi, 0xff, 0]);
         block[5..9].copy_from_slice(&start);
         block[9..13].copy_from_slice(&end);
-        block[13..16].copy_from_slice(&[vp, 2, 0]);
+        block[13..16].copy_from_slice(&[vp, align, 0]);
         block[16..16 + field.len()].copy_from_slice(&field);
         bytes.extend_from_slice(&block);
+    }
+    for id in placements.keys() {
+        checkpoint()?;
+        layout::invalid(&mut report, None, &format!("Unknown cue ID: {id}."));
     }
     checkpoint()?;
     let output = (!report.blocked()).then(|| {
@@ -83,81 +183,6 @@ pub(super) fn propose(
         Payload::Binary(bytes)
     });
     Ok(Proposal { report, output })
-}
-
-fn text_field(cue: &Cue, source: &Source, report: &mut ConversionReport) -> Option<(u8, Vec<u8>)> {
-    let text = cue.text();
-    if text.len() > crate::subtitle_markup::MAX_CUE_BYTES {
-        report.issue(
-            "cue_limit",
-            Severity::Blocked,
-            "Conversion supports cue text up to 64 KiB.",
-            1,
-            Some(cue),
-            "Reduce this cue before converting.",
-        );
-        return None;
-    }
-    let mut field = Vec::with_capacity(112);
-    let mut vp = 22;
-    for (row, projected) in lines::project(cue, source, report)?.into_iter().enumerate() {
-        let line = &projected.text;
-        if row >= 2 || line.trim().is_empty() {
-            report.issue(
-                "stl_rows",
-                Severity::Blocked,
-                "Use one or two non-empty lines.",
-                1,
-                Some(cue),
-                text,
-            );
-            return None;
-        }
-        if row == 1 {
-            vp = 20;
-            field.push(0x8a);
-        }
-        let from = field.len();
-        field.push(0x0d);
-        field.extend(projected.color);
-        field.extend_from_slice(&[0x0b, 0x0b]);
-        let controls = field.len() - from;
-        let visible = match cct00::encode(line, &mut field) {
-            Ok(n) => n,
-            Err(c) => {
-                report.issue(
-                    "stl_character",
-                    Severity::Blocked,
-                    "A character cannot be represented in the supported CCT 00 repertoire.",
-                    1,
-                    Some(cue),
-                    &format!("U+{:04X} · {line}", c as u32),
-                );
-                return None;
-            }
-        };
-        let cells = controls + visible;
-        // Centering strips trailing spaces at the right edge; the box would
-        // then be unterminated on decoders which trim before measuring.
-        if cells > 40 || (cells == 40 && line.ends_with(' ')) {
-            report.issue("stl_width",Severity::Blocked,"Shorten the line or remove trailing spaces. The 40 teletext cells include controls.",1,Some(cue),&format!("#{}: {visible} + {controls} = {cells}/40 · {} B",row+1,field.len()-from));
-            return None;
-        }
-        // Tech 3360 §1.4: a full row ends the box without extra cells.
-        field.extend(std::iter::repeat_n(0x0a, (40 - cells).min(2)));
-    }
-    if field.len() >= TTI - 16 {
-        report.issue(
-            "stl_bytes",
-            Severity::Blocked,
-            "Text and controls exceed one TTI block (111 bytes plus terminator).",
-            1,
-            Some(cue),
-            &format!("{} B / 111 B", field.len()),
-        );
-        return None;
-    }
-    Some((vp, field))
 }
 
 fn endpoints(cue: &Cue, previous_end: u64, report: &mut ConversionReport) -> Option<[[u8; 4]; 2]> {

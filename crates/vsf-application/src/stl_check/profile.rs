@@ -40,7 +40,8 @@ impl Profile {
     }
 }
 
-#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[derive(Clone, Debug, Serialize)]
 pub struct ProfileReport {
     pub schema_version: u32,
     pub status: Status,
@@ -48,20 +49,27 @@ pub struct ProfileReport {
     pub delivery: Delivery,
 }
 
-#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct Delivery {
     pub tail: Tail,
     pub tail_frames: Option<i32>,
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub errors: usize,
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub warnings: usize,
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub omitted: usize,
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub max_text_lines: usize,
     /// Visible lines by alpha colour index. A multicolour line may count in several bins.
+    #[cfg_attr(feature = "specta", specta(type = [u32; 8]))]
     pub colour_lines: [usize; 8],
     pub diagnostics: Vec<Finding>,
 }
 
-#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tail {
     #[default]
@@ -71,15 +79,19 @@ pub enum Tail {
     Checked,
 }
 
-#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[derive(Clone, Debug, Serialize)]
 pub struct Finding {
     pub code: &'static str,
     pub severity: &'static str,
     pub field: &'static str,
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub offset: usize,
+    #[cfg_attr(feature = "specta", specta(type = Option<u32>))]
     pub block: Option<usize>,
     pub subtitle: Option<u16>,
     pub timecode: Option<String>,
+    #[cfg_attr(feature = "specta", specta(type = Option<u32>))]
     pub line: Option<usize>,
     pub message: String,
 }

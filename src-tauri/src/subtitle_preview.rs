@@ -1,6 +1,7 @@
 //! Accepted-document preview, serialized on the existing media control worker.
 //! mpv owns subtitle timing/composition. No UI clock or decoded frames cross IPC.
 mod ass;
+mod teletext;
 mod text;
 
 #[derive(Debug, PartialEq)]
@@ -76,6 +77,7 @@ trait Output {
 pub struct Renderer {
     session: Option<u64>,
     revision: Option<Revision>,
+    teletext_revision: Option<u64>,
     track: Option<u64>,
     unknown_track: bool,
     pub error: Option<String>,
@@ -95,11 +97,37 @@ impl Renderer {
         self.revision
     }
 
+    // A presentation switch must replace even an identical subtitle revision.
+    // Invalidate the cached key on exit/failure: reconciliation reloads the
+    // accepted track on the next worker iteration, not the next document edit.
+    fn set_teletext(
+        &mut self,
+        output: &mut impl Output,
+        selection: Option<(u64, Snapshot)>,
+    ) -> Result<(), String> {
+        let Some((revision, snapshot)) = selection else {
+            if self.teletext_revision.take().is_some() {
+                self.revision = None;
+                output.command(&["set", "sid", "no"])?;
+            }
+            return Ok(());
+        };
+        self.revision = None;
+        self.replace(output, snapshot);
+        if let Some(error) = &self.error {
+            self.revision = None;
+            return Err(error.clone());
+        }
+        self.teletext_revision = Some(revision);
+        Ok(())
+    }
+
     fn replace(&mut self, output: &mut impl Output, snapshot: Snapshot) {
         if self.revision == Some(snapshot.revision) {
             return;
         }
         self.revision = Some(snapshot.revision);
+        self.teletext_revision = None;
         self.fonts_omitted = false;
         if self.unknown_track {
             // Do not accumulate unidentifiable tracks on subsequent edits.
@@ -158,15 +186,48 @@ impl Output for media_player::Player {
     any(target_os = "macos", target_os = "windows", target_os = "linux")
 ))]
 impl Renderer {
+    pub fn teletext(
+        &mut self,
+        player: &mut media_player::Player,
+        documents: &crate::document::Documents,
+        preview: Option<&crate::media::TeletextPreview>,
+        duration_seconds: f64,
+    ) -> Result<(), String> {
+        let Some(preview) = preview else {
+            return self.set_teletext(player, None);
+        };
+        let key = preview.revision.get();
+        let (revision, document) = documents.teletext_document(preview.generation.get(), key)?;
+        let duration_ms = (duration_seconds * 1000.0).ceil() as u64;
+        let content = teletext::serialize(&document, preview, duration_ms)?.map(|bytes| Source {
+            url: ass::hex_url(bytes),
+            styled: true,
+            fonts_omitted: false,
+        });
+        self.set_teletext(
+            player,
+            Some((
+                key,
+                Snapshot {
+                    revision,
+                    content: Ok(content),
+                },
+            )),
+        )
+    }
+
     pub fn reconcile(
         &mut self,
         player: &mut media_player::Player,
         documents: &crate::document::Documents,
     ) {
         let started = crate::workflow_trace::enabled().then(std::time::Instant::now);
-        match documents.preview_since(self.revision()) {
+        match documents.preview_for(self.revision(), self.teletext_revision) {
             Ok(Some(snapshot)) => {
                 let revision = snapshot.revision;
+                if self.teletext_revision.is_some() {
+                    self.revision = None;
+                }
                 self.replace(player, snapshot);
                 if let Some(started) = started {
                     crate::workflow_trace::preview_command(
@@ -273,6 +334,25 @@ mod tests {
         assert!(renderer.fonts_omitted);
         renderer.replace(&mut player, snapshot(2, None));
         assert!(!renderer.fonts_omitted);
+    }
+
+    #[test]
+    fn teletext_replaces_and_restores_the_same_revision_without_stacking() {
+        let mut renderer = Renderer::default();
+        let mut player = Fake::default();
+        renderer.replace(&mut player, snapshot(1, Some("original")));
+        renderer
+            .set_teletext(&mut player, Some((5, snapshot(1, Some("teletext")))))
+            .unwrap();
+        assert_eq!(renderer.track, Some(2));
+        assert!(player.commands.iter().any(|c| c == &["sub-remove", "1"]));
+        renderer.replace(&mut player, snapshot(1, Some("unchanged")));
+        assert_eq!(renderer.track, Some(2));
+        renderer.set_teletext(&mut player, None).unwrap();
+        renderer.replace(&mut player, snapshot(1, Some("original")));
+        assert_eq!(renderer.track, Some(3));
+        assert!(player.commands.iter().any(|c| c == &["sub-remove", "2"]));
+        assert_eq!(player.commands.last().unwrap()[1], "memory://original");
     }
 
     #[test]

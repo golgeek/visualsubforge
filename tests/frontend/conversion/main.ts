@@ -16,10 +16,13 @@ import {
 } from '../../../src/lib/client';
 import {
   conversionReview,
+  stlPassed,
+  stlFailed,
   conversionBlocked,
   styledDocument,
 } from '../ipc-contract-samples';
 
+const studio = new URLSearchParams(location.search).has('studio');
 const language = new URLSearchParams(location.search).get('language');
 const host = document.querySelector<HTMLElement>('#test')!;
 const heading = document.querySelector('#result')!;
@@ -118,6 +121,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       command: string,
       args: {
         options?: ConversionOptions;
+        studio?: unknown;
         kind?: FileChoice;
         current?: string;
         path?: string;
@@ -126,10 +130,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       switch (command) {
         case 'conversion_start': {
           requested++;
+          if (args.studio) host.dataset.studio = JSON.stringify(args.studio);
           view = review(
             args.options!,
             doc,
-            !doc.format && args.options!.precision === 'exact',
+            !studio && !doc.format && args.options!.precision === 'exact',
           );
           view.id = requested;
           if (language) {
@@ -146,7 +151,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               });
             }
           }
-          if (holdPreparation || (language && requested === 1)) {
+          if (holdPreparation || (!studio && language && requested === 1)) {
             view.phase = 'preparing';
             view.report = null;
           } else if (
@@ -168,6 +173,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           return requested;
         }
+        case 'stl_line_count':
+          host.dataset.projection = JSON.stringify(args);
+          return 1;
+        case 'stl_proof':
+          return structuredClone(host.dataset.failed ? stlFailed : stlPassed);
+        case 'stl_save':
+          if (host.dataset.rejectReport) throw new Error('Already exists');
+          host.dataset.saved = args.path;
+          return;
         case 'conversion_view':
           if (language && host.dataset.lost)
             throw new Error('IO /données/été.ass');
@@ -595,7 +609,7 @@ async function run() {
     if (language) startInterface(language);
     await subtitles.command({ kind: 'status' });
     subtitles.select(1);
-    subtitles.text = 'unapplied';
+    if (!studio) subtitles.text = 'unapplied';
     await show();
     if (language) return;
     assert(

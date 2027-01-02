@@ -70,12 +70,12 @@ From SRT, ASS or SSA select **EBU STL · 25 fps**. Keep the original as the
 editable master. The new `.stl` file is a binary exchange copy, not a project
 or a Save As destination. This profile does not certify broadcast readiness.
 
-- **Timing:** use absolute times. The program starts at zero; no project or
+- **Timing:** use absolute times. Programme start defaults to zero; no project or
   video offset is added. Exact mode requires multiples of 40 ms. Nearest frame
   rounds each boundary separately, ties up, and reports affected cues. Cues
   must be ordered, non-overlapping before rounding, last at least one frame
   after rounding and end before 24:00:00:00. Adjacent cues are allowed.
-- **Presentation:** one or two non-empty lines, double height, bottom center
+- **Presentation:** one or two non-empty lines, double height, by default bottom center
   (first row 22 or 20). Physical breaks and ASS `\N` are retained; `\n` is a
   space unless wrapping mode 2 is active. Plain SRT keeps literal backslashes.
   Explicit primary overrides (`\1c` or `\c` with `&HBBGGRR&`) can select red,
@@ -94,10 +94,32 @@ or a Save As destination. This profile does not certify broadcast readiness.
   Accents can take two bytes but one cell. Each cue has 111 bytes including
   controls and row break, plus a terminator. There is no automatic reflow,
   extension block, truncation or partial export.
-- **Header:** STL25.01, level 1 teletext, code page 850, unspecified language
-  (`00`), one disk and group, 1–65,535 sequential cues. Title, country,
-  dates and other editorial fields are left blank. Check the recipient’s
-  timecode, language, layout and metadata requirements separately.
+- **Header:** STL25.01, level 1 teletext, code page 850, one disk and
+  group, 1–65,535 sequential cues. The desktop editor can set the language
+  (hexadecimal, default `00`), original and translated titles, translator,
+  publisher, country, dates, revision number and absolute programme start.
+  The CLI retains the original defaults.
+
+#### Desktop delivery settings
+
+Use **Programme & delivery** for optional fields and named local presets.
+A preset includes metadata and profile rules, not positions or last picture.
+A name replaces the previous entry. Presets are local, not part of the project.
+**Position by cue** overrides the default placement. Select a first row and
+left, centre, right or manual alignment. In manual mode use an indent per
+line for dialogue. Indents and teletext commands consume cell space. These
+export overrides are transient, keyed by source cue, not edits to SRT/ASS.
+
+In **Quality profile**, keep the structural defaults, choose the example or
+load/edit a [CLI profile](stl-check.md). For `min_tail_frames`, enter the
+absolute last useful picture in HH:MM:SS:FF. Run **Review conversion**.
+The check uses the exact proposed bytes. A failed or incomplete check blocks
+STL publication; warnings alone do not. If encoding fails, only conversion
+findings are available. A new JSON report can be saved even for a refusal;
+it contains settings, diagnostics and potentially confidential subtitle text.
+The preview is a simulation, not verification on a broadcast decoder. To see
+it in playback, enable **Show on video**, then close the dialog. After edits,
+review again. Check delivery on the target equipment before submission.
 
 References: [EBU Tech 3264-E](https://tech.ebu.ch/docs/tech/tech3264.pdf),
 §§4–5 and Appendix 2 (pp. 19, 24); [EBU Tech 3360](https://tech.ebu.ch/docs/tech/tech3360.pdf),

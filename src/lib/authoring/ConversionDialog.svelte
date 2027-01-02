@@ -1,4 +1,6 @@
 <script lang="ts">
+  import StlSettings from './StlSettings.svelte';
+  import StlQuality from './StlQuality.svelte';
   import { interfaceText } from '../i18n/interface.svelte';
   import { catalogs } from '../i18n/catalogs';
   import { onMount, untrack } from 'svelte';
@@ -7,9 +9,13 @@
   import type { ConversionOptions } from '../client';
   let {
     subtitles,
+    oncue,
     onclose,
-  }: { subtitles: DocumentSession; onclose: (outputPath?: string) => void } =
-    $props();
+  }: {
+    subtitles: DocumentSession;
+    oncue?: (id: number) => void;
+    onclose: (outputPath?: string) => void;
+  } = $props();
   const text = $derived(interfaceText());
   const t = $derived(text.getFixedT(null, 'conversion'));
   const number = $derived(new Intl.NumberFormat(text.language));
@@ -34,6 +40,14 @@
     return known(key) ? t(key) : fallback;
   }
   const session = untrack(() => new ConversionSession(subtitles));
+  let index = $state(
+    untrack(() =>
+      Math.max(
+        0,
+        subtitles.snapshot.cues.findIndex((c) => c.id === subtitles.selected),
+      ),
+    ),
+  );
   const formats: ConversionOptions['target'][] = ['srt', 'ass', 'ssa', 'stl25'];
   const stl = $derived(session.options.target === 'stl25');
   function label(format: ConversionOptions['target']) {
@@ -135,6 +149,13 @@
       </label>
       <p class="note">{t(stl ? 'stlNote' : 'note')}</p>
     </fieldset>
+    {#if stl}<StlSettings
+        {session}
+        cues={subtitles.snapshot.cues}
+        generation={subtitles.snapshot.generation}
+        revision={subtitles.snapshot.revision}
+        bind:index
+      />{/if}
     <div class="actions">
       <button disabled={!session.canStart} onclick={() => void session.start()}>
         {t('review')}
@@ -176,7 +197,8 @@
         title={session.detail || undefined}
         {@attach reveal}
       >
-        {session.error}
+        {session.error}{#if stl && session.detail}
+          — {session.detail}{/if}
       </p>{/if}
     {#if session.view?.phase === 'published'}
       <section aria-label={t('exported')} {@attach reveal}>
@@ -200,6 +222,7 @@
           {t('cues', quantity(report.cues))}{#if report.outputBytes !== null}
             · {t('bytes', quantity(report.outputBytes))}{/if}
         </p>
+        {#if stl}<StlQuality {session} {oncue} bind:index />{/if}
         {#if blocked}<p role="alert">{t('blocked')}</p>{/if}
         <p class="note">{t('bounds')}</p>
         {#each report.issues as issue (issue.code)}
@@ -230,6 +253,12 @@
                           {t('cue', { id: example.cueId })}
                         </strong> ·&nbsp;
                       {/if}{finding('detail', issue.code, example.detail)}
+                      {#if stl && oncue && example.cueId !== null}<button
+                          disabled={!session.canConfigure}
+                          onclick={() => oncue?.(Number(example.cueId))}
+                        >
+                          {t('viewCue', { id: example.cueId })}
+                        </button>{/if}
                     </li>{/each}
                 </ul>
               </details>{/if}

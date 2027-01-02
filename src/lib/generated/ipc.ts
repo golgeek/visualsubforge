@@ -511,11 +511,17 @@ export const commands = {
     generation: number,
     revision: number,
     options: vsf_application_conversion_ConversionOptions,
+    studio: {
+      settings: vsf_application_conversion_stl_StlSettings;
+      profile: string;
+      lastPicture: string;
+    } | null,
   ) =>
     __TAURI_INVOKE<number>('conversion_start', {
       generation,
       revision,
       options,
+      studio,
     }),
   conversionView: (id: number) =>
     __TAURI_INVOKE<visualsubforge_conversion_review_ConversionReview>(
@@ -526,6 +532,14 @@ export const commands = {
     __TAURI_INVOKE<null>('conversion_cancel', { id }),
   conversionPublish: (id: number, path: string) =>
     __TAURI_INVOKE<null>('conversion_publish', { id, path }),
+  stlLineCount: (generation: number, revision: number, cueId: number) =>
+    __TAURI_INVOKE<number>('stl_line_count', { generation, revision, cueId }),
+  stlProof: (id: number) =>
+    __TAURI_INVOKE<visualsubforge_conversion_review_StlProof>('stl_proof', {
+      id,
+    }),
+  stlSave: (id: number, path: string) =>
+    __TAURI_INVOKE<null>('stl_save', { id, path }),
   textStart: (
     generation: number,
     revision: number,
@@ -929,6 +943,7 @@ export type visualsubforge_media_Action =
   | { kind: 'status' }
   | { kind: 'pause'; paused: boolean }
   | { kind: 'seek'; seconds: number }
+  | { kind: 'teletext'; preview: visualsubforge_media_TeletextPreview | null }
   | { kind: 'previewPoint'; seconds: number }
   | {
       kind: 'startRun';
@@ -2599,6 +2614,27 @@ export type vsf_application_encoding_Decoding = {
   evidence: vsf_application_encoding_Evidence;
 };
 
+export type vsf_application_stl_check_profile_Delivery = {
+  tail: vsf_application_stl_check_profile_Tail;
+  tail_frames: number | null;
+  errors: number;
+  warnings: number;
+  omitted: number;
+  max_text_lines: number;
+  /**  Visible lines by alpha colour index. A multicolour line may count in several bins. */
+  colour_lines: [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  diagnostics: vsf_application_stl_check_profile_Finding[];
+};
+
 export type visualsubforge_preferences_appearance_Density =
   'comfortable' | 'compact';
 
@@ -2621,6 +2657,16 @@ export type vsf_application_language_analysis_Detail = {
   word: string;
   replacement: string | null;
   manualReason: string | null;
+};
+
+export type vsf_application_stl_check_Diagnostic = {
+  code: string;
+  field: string;
+  /**  Zero-based byte offset in the file; may be EOF for missing bytes. */
+  offset: number;
+  /**  One-based physical TTI block, independent of the stored subtitle number. */
+  block: number | null;
+  message: string;
 };
 
 export type visualsubforge_document_review_discussion_Discussion =
@@ -3009,6 +3055,7 @@ export type visualsubforge_desktop_FileChoice =
   | 'reviewPackage'
   | 'saveReviewPackage'
   | 'comparisonReport'
+  | 'stlReport'
   | 'exportSrt'
   | 'exportAss'
   | 'exportSsa'
@@ -3068,6 +3115,18 @@ export type vsf_application_quality_check_Finding = {
   expected: string;
   explanation: string;
   language: vsf_application_language_analysis_Detail | null;
+};
+
+export type vsf_application_stl_check_profile_Finding = {
+  code: string;
+  severity: string;
+  field: string;
+  offset: number;
+  block: number | null;
+  subtitle: number | null;
+  timecode: string | null;
+  line: number | null;
+  message: string;
 };
 
 export type visualsubforge_quality_check_FindingView =
@@ -4474,6 +4533,13 @@ export type vsf_application_quality_profile_Profile =
   | vsf_application_quality_profile_Profile_Serialize
   | vsf_application_quality_profile_Profile_Deserialize;
 
+export type vsf_application_stl_check_profile_ProfileReport = {
+  schema_version: number;
+  status: vsf_application_stl_check_Status;
+  structure: vsf_application_stl_check_Report;
+  delivery: vsf_application_stl_check_profile_Delivery;
+};
+
 export type vsf_application_quality_profile_Profile_Deserialize = {
   version: number;
   kind: vsf_application_quality_profile_Kind;
@@ -4986,6 +5052,23 @@ export type visualsubforge_document_translation_Reply_Serialize = {
   context: visualsubforge_document_translation_TranslationSummary_Serialize | null;
   job: visualsubforge_document_translation_JobView | null;
   document: visualsubforge_document_Snapshot_Serialize | null;
+};
+
+export type vsf_application_stl_check_Report = {
+  schema_version: number;
+  status: vsf_application_stl_check_Status;
+  blocks: number;
+  subtitles: number;
+  groups: number;
+  fps: number | null;
+  max_row_bytes: number;
+  max_row_characters: number;
+  max_row_cells: number;
+  max_rows: number;
+  errors: number;
+  unsupported: number;
+  omitted: number;
+  diagnostics: vsf_application_stl_check_Diagnostic[];
 };
 
 export type visualsubforge_quality_check_Request = {
@@ -6011,6 +6094,9 @@ export type visualsubforge_media_Status =
   | visualsubforge_media_Status_Serialize
   | visualsubforge_media_Status_Deserialize;
 
+export type vsf_application_stl_check_Status =
+  'passed' | 'failed' | 'incomplete';
+
 export type visualsubforge_media_Status_Deserialize = {
   session: number;
   available: boolean;
@@ -6087,6 +6173,61 @@ export type visualsubforge_media_Status_Serialize = {
   previewFontsOmitted: boolean;
   previewDocumentGeneration: number | null;
   previewDocumentRevision: number | null;
+};
+
+export type vsf_application_conversion_stl_StlFrame = {
+  cueId: string;
+  rows: vsf_application_conversion_stl_StlRow[];
+};
+
+export type vsf_application_conversion_stl_StlPlacement = {
+  cueId: string;
+  /**  First double-height row (one-based); omit for bottom placement. */
+  row: number | null;
+  /**  JC: manual (0), left (1), centre (2) or right (3). */
+  align: number;
+  /**  Spaces before the controls on each manually placed line. */
+  offsets: number[];
+};
+
+export type visualsubforge_conversion_review_StlProof = {
+  frames: vsf_application_conversion_stl_StlFrame[];
+  quality: vsf_application_stl_check_profile_ProfileReport | null;
+  passed: boolean;
+};
+
+export type visualsubforge_conversion_review_StlRequest = {
+  settings: vsf_application_conversion_stl_StlSettings;
+  profile: string;
+  lastPicture: string;
+};
+
+export type vsf_application_conversion_stl_StlRow = {
+  row: number;
+  /**  Zero-based start of the displayed text, after margins and controls. */
+  column: number;
+  text: string;
+  color: number;
+  characters: number;
+  /**  Includes margins and closing controls; excludes 8A and 8F. */
+  bytes: number;
+  cells: number;
+};
+
+/**  Empty fields preserve the original STL25 export defaults. */
+export type vsf_application_conversion_stl_StlSettings = {
+  language: string;
+  originalTitle: string;
+  translatedTitle: string;
+  translator: string;
+  publisher: string;
+  country: string;
+  creationDate: string;
+  revisionDate: string;
+  revisionNumber: string;
+  /**  Absolute HH:MM:SS:FF, not an offset to apply to the cues. */
+  programmeStart: string;
+  placements: vsf_application_conversion_stl_StlPlacement[];
 };
 
 export type vsf_application_authoring_styles_StyleFieldChange = {
@@ -6248,6 +6389,9 @@ export type vsf_application_quality_statistics_Summary_Serialize = {
   rules: vsf_application_quality_statistics_RuleCount[];
 };
 
+export type vsf_application_stl_check_profile_Tail =
+  'not_requested' | 'missing_last_picture' | 'unavailable' | 'checked';
+
 export type visualsubforge_text_review_Target = {
   cueIndex: number;
   matchIndex: number;
@@ -6260,6 +6404,27 @@ export type vsf_application_create_project_TargetError =
   | { kind: 'collision' }
   | { kind: 'exists'; path: string }
   | { kind: 'destination'; detail: string };
+
+export type visualsubforge_media_TeletextFrame = {
+  cueId: string;
+  rows: visualsubforge_media_TeletextRow[];
+};
+
+export type visualsubforge_media_TeletextPreview = {
+  generation: number;
+  revision: number;
+  grid: boolean;
+  frames: visualsubforge_media_TeletextFrame[];
+};
+
+export type visualsubforge_media_TeletextRow = {
+  row: number;
+  column: number;
+  text: string;
+  color: number;
+  characters: number;
+  cells: number;
+};
 
 export type vsf_application_quality_profile_TextAlgorithm =
   'vss_utf16_v1' | 'visible_utf16_v1';

@@ -2,6 +2,68 @@ use super::*;
 use engine::{ConversionFormat, ConversionOptions, ConversionPrecision};
 use std::{fs, sync::mpsc};
 
+#[test]
+fn studio_checks_the_reviewed_bytes_and_refuses_failed_delivery() {
+    let (root, docs, _) = fixture("srt");
+    let cue = snapshot(&docs).cues[0].id;
+    action(
+        &docs,
+        Action::Edit {
+            cue_id: cue,
+            start_ms: 1000,
+            end_ms: 2000,
+            text: "Café".into(),
+        },
+    );
+    let before = snapshot(&docs);
+    let review = |last: &str| {
+        let studio = crate::conversion_review::StlRequest {
+            settings: engine::StlSettings { language:"0F".into(), original_title:"Essai".into(), ..Default::default() },
+            profile:r#"{"schema_version":1,"fps":25,"language":"0F","min_tail_frames":25,"require_programme_title":true}"#.into(),
+            last_picture:last.into(),
+        };
+        let id = docs
+            .conversion_start(
+                before.generation,
+                before.revision,
+                ConversionOptions {
+                    target: ConversionFormat::Stl25,
+                    precision: ConversionPrecision::Exact,
+                },
+                Some(studio),
+            )
+            .unwrap();
+        assert_eq!(ready(&docs, id).phase, ConversionPhase::Reviewing);
+        id
+    };
+    let path = root.path().join("output.stl");
+    for last in ["", "00:00:02:24"] {
+        let id = review(last);
+        assert!(!docs.stl_proof(id).unwrap().passed);
+        assert!(docs.conversion_publish(id, path.to_str().unwrap()).is_err());
+        assert!(!path.exists());
+        let report = root.path().join(if last.is_empty() {
+            "missing.json"
+        } else {
+            "short.json"
+        });
+        docs.stl_save(id, &report).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&fs::read(&report).unwrap()).unwrap();
+        assert_eq!(json["proof"]["passed"], false);
+        assert!(docs.stl_save(id, &report).is_err());
+        assert!(docs.stl_save(id, &path).is_err());
+        docs.conversion_cancel(id).unwrap();
+        assert!(docs.stl_proof(id).is_err());
+    }
+    let id = review("00:00:03:00");
+    let proof = docs.stl_proof(id).unwrap();
+    assert!(proof.passed, "{:?}", proof.quality);
+    assert_eq!(proof.frames[0].rows[0].text, "Café");
+    docs.conversion_publish(id, path.to_str().unwrap()).unwrap();
+    assert_eq!(ready(&docs, id).phase, ConversionPhase::Published);
+    assert_eq!(&fs::read(path).unwrap()[14..21], b"0FEssai");
+}
+
 fn fixture(extension: &str) -> (tempfile::TempDir, Documents, String) {
     let root = tempfile::tempdir().unwrap();
     let original = match extension {
@@ -41,6 +103,7 @@ fn start(docs: &Documents, target: ConversionFormat) -> u64 {
             target,
             precision: ConversionPrecision::Exact,
         },
+        None,
     )
     .unwrap()
 }
@@ -341,7 +404,8 @@ fn failures_preserve_review_for_retry_and_competing_outputs_are_never_replaced()
             ConversionOptions {
                 target: ConversionFormat::Ssa,
                 precision: ConversionPrecision::Exact
-            }
+            },
+            None
         )
         .is_err()
     );
@@ -591,8 +655,43 @@ pub(crate) fn ipc_samples() -> Vec<(&'static str, &'static str, serde_json::Valu
     );
     let id = start(&docs, ConversionFormat::Ssa);
     let blocked = serde_json::to_value(ready(&docs, id)).unwrap();
-    vec![
+    action(
+        &docs,
+        Action::Edit {
+            cue_id: first.id,
+            start_ms: 1000,
+            end_ms: 2000,
+            text: "Café".into(),
+        },
+    );
+    let mut samples = vec![];
+    for (name, limit) in [("stlPassed", 37), ("stlFailed", 2)] {
+        let before = snapshot(&docs);
+        let id = docs
+            .conversion_start(
+                before.generation,
+                before.revision,
+                ConversionOptions {
+                    target: ConversionFormat::Stl25,
+                    precision: ConversionPrecision::Exact,
+                },
+                Some(crate::conversion_review::StlRequest {
+                    settings: Default::default(),
+                    profile:
+                        serde_json::json!({"schema_version":1,"fps":25,"max_characters":limit})
+                            .to_string(),
+                    last_picture: String::new(),
+                }),
+            )
+            .unwrap();
+        assert_eq!(ready(&docs, id).phase, ConversionPhase::Reviewing);
+        let proof = docs.stl_proof(id).unwrap();
+        assert_eq!(proof.passed, limit == 37);
+        samples.push((name, "StlProof", serde_json::to_value(proof).unwrap()));
+    }
+    samples.extend([
         ("conversionReview", "ConversionReview", reviewing),
         ("conversionBlocked", "ConversionReview", blocked),
-    ]
+    ]);
+    samples
 }

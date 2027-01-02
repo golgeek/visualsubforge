@@ -1,6 +1,8 @@
 <script lang="ts">
   import { interfaceText } from '../i18n/interface.svelte';
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
+  import { stlLive } from '../authoring/stl-live.svelte';
+  import { currentTeletext, TeletextTrack } from './teletext';
   import TimelineStrip from '../timeline/TimelineStrip.svelte';
   import type { TimelineView } from '../timeline/timeline-view.svelte';
   import type { Cue } from '../client';
@@ -11,6 +13,8 @@
     mediaPrompt,
     timeline,
     cues = [],
+    generation = 0,
+    revision = 0,
     selected = null,
     cuts = [],
     disabled = true,
@@ -25,6 +29,8 @@
     video: HTMLDivElement | undefined;
     timeline?: TimelineView;
     cues?: Cue[];
+    generation?: number;
+    revision?: number;
     selected?: number | null;
     cuts?: number[];
     disabled?: boolean;
@@ -34,6 +40,54 @@
     onseek?: (seconds: number) => void;
   } = $props();
   const status = $derived(media.status);
+  const prepared = $derived(currentTeletext(stlLive, { generation, revision }));
+  // Only session changes affect the upload. mpv, not the 100 ms status poll,
+  // owns the clock for seeks, frame steps, loops and normal playback.
+  const session = $derived(
+    status.available && status.loaded && status.videoStream !== null
+      ? status.session
+      : null,
+  );
+  const active = $derived(prepared && stlLive.enabled && session !== null);
+  const track = new TeletextTrack((session, preview) =>
+    untrack(() => media.teletext(session, preview)),
+  );
+  let failed = $state(false);
+  let restore = $state<number | null>(null);
+  async function retryRestore() {
+    const target = session;
+    if (target === null || restore !== target || active) return;
+    restore = null;
+    try {
+      await track.update(target, null);
+      if (session === target && !active) failed = false;
+    } catch {
+      if (session === target && !active) restore = target;
+    }
+  }
+  $effect(() => {
+    restore = null;
+    if (!prepared && stlLive.enabled) stlLive.setEnabled(false);
+    if (session === null) return;
+    if (active) failed = false;
+    void track
+      .update(
+        session,
+        active
+          ? {
+              generation,
+              revision,
+              grid: stlLive.grid,
+              frames: stlLive.frames,
+            }
+          : null,
+      )
+      .catch(() => {
+        failed = true;
+        if (!active) restore = session;
+        stlLive.setEnabled(false);
+      });
+  });
 </script>
 
 <section class="video-panel" aria-label={t('preview')}>
@@ -41,6 +95,55 @@
     <strong>{t('video')}</strong><span class="filename" title={media.path}>
       {media.path.split(/[\\/]/).pop()}
     </span>
+    {#if restore !== null && restore === session && !active}
+      <button
+        type="button"
+        class="warning"
+        title={t('teletextFailed')}
+        aria-label={t('retryRestore')}
+        onclick={retryRestore}
+      >
+        ⚠ ↻
+      </button>
+    {/if}
+    {#if prepared}
+      {#if failed && restore === null}
+        <span
+          class="warning"
+          role="status"
+          title={t('teletextFailed')}
+          aria-label={t('teletextFailed')}
+        >
+          ⚠
+        </span>
+      {/if}
+      <button
+        type="button"
+        aria-label={t('teletext')}
+        title={session === null
+          ? t('teletextUnavailable')
+          : active
+            ? t('teletextOff')
+            : t('teletextOn')}
+        aria-pressed={active}
+        disabled={disabled || session === null}
+        onclick={() => stlLive.setEnabled(!active)}
+      >
+        {t('teletextShort')}
+      </button>
+      {#if active}
+        <button
+          type="button"
+          aria-label={t('teletextGrid')}
+          title={t('teletextGrid')}
+          aria-pressed={stlLive.grid}
+          {disabled}
+          onclick={() => (stlLive.grid = !stlLive.grid)}
+        >
+          {t('teletextGridShort')}
+        </button>
+      {/if}
+    {/if}
   </div>
   <div
     bind:this={video}
@@ -126,6 +229,16 @@
     flex-shrink: 0;
   }
 
+  .panelbar button {
+    padding: 1px 5px;
+    min-height: 22px;
+    white-space: nowrap;
+    font-size: 11px;
+  }
+  .panelbar button[aria-pressed='true'] {
+    box-shadow: inset 0 -2px currentColor;
+    font-weight: bold;
+  }
   .panelbar strong {
     font-size: 12px;
   }

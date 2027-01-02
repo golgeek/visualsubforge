@@ -1054,9 +1054,44 @@ impl Documents {
             any(target_os = "macos", target_os = "windows", target_os = "linux")
         )
     ))]
+    pub(crate) fn teletext_document(
+        &self,
+        generation: u64,
+        revision: u64,
+    ) -> Result<(crate::subtitle_preview::Revision, subtitle_core::Document)> {
+        let store = self
+            .0
+            .try_lock()
+            .map_err(|_| "Document busy; retry teletext preview")?;
+        if store.generation != generation || store.revision() != revision {
+            return Err("The teletext preview is out of date".into());
+        }
+        let editor = &store.loaded.as_ref().ok_or("Open subtitles first")?.editor;
+        Ok((
+            crate::subtitle_preview::Revision(generation, editor.subtitle_revision()),
+            editor.document().clone(),
+        ))
+    }
+
+    #[cfg(test)]
     pub(crate) fn preview_since(
         &self,
         previous: Option<crate::subtitle_preview::Revision>,
+    ) -> Result<Option<crate::subtitle_preview::Snapshot>> {
+        self.preview_for(previous, None)
+    }
+
+    #[cfg(any(
+        test,
+        all(
+            feature = "media-prototype",
+            any(target_os = "macos", target_os = "windows", target_os = "linux")
+        )
+    ))]
+    pub(crate) fn preview_for(
+        &self,
+        previous: Option<crate::subtitle_preview::Revision>,
+        teletext_revision: Option<u64>,
     ) -> Result<Option<crate::subtitle_preview::Snapshot>> {
         use crate::subtitle_preview::{Revision, Snapshot};
         // Save/open can hold the document lock for IO. Never stall transport for it.
@@ -1072,7 +1107,9 @@ impl Documents {
                 .as_ref()
                 .map_or(0, |d| d.editor.subtitle_revision()),
         );
-        if previous == Some(revision) {
+        // The normal track ignores marker-only edits. An export projection is
+        // tied to the full snapshot key, including those edits.
+        if previous == Some(revision) && teletext_revision.is_none_or(|r| r == store.revision()) {
             return Ok(None);
         }
         let content = match &store.loaded {
@@ -2447,7 +2484,17 @@ mod tests {
             let mut store = documents.0.lock().unwrap();
             open(&mut store, &path);
             assert!(documents.preview_since(None).unwrap().is_none());
+            assert!(documents.teletext_document(1, 0).is_err());
         }
+        assert_eq!(documents.teletext_document(1, 0).unwrap().0, Revision(1, 0));
+        assert!(documents.teletext_document(2, 0).is_err());
+        assert!(documents.teletext_document(1, 1).is_err());
+        assert!(
+            documents
+                .preview_for(Some(Revision(1, 0)), Some(1))
+                .unwrap()
+                .is_some()
+        );
         let first = documents.preview_since(None).unwrap().unwrap();
         assert_eq!(first.revision, Revision(1, 0));
         assert_eq!(

@@ -38,6 +38,14 @@ fn primary(value: &str) -> Result<Option<u8>, Problem> {
     Ok(Some(code))
 }
 
+/// Count the rows used by manual placement with exactly the export parser.
+/// Zero means there is no usable projection; review reports the reason.
+pub fn stl_line_count(cue: &Cue, source: &Source) -> u32 {
+    parse(cue, source).map_or(0, |(lines, _)| {
+        u32::try_from(lines.len()).unwrap_or(u32::MAX)
+    })
+}
+
 pub(super) fn project(
     cue: &Cue,
     source: &Source,

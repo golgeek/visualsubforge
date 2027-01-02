@@ -1791,6 +1791,8 @@
           {mediaPrompt}
           {media}
           bind:video
+          generation={subtitles.snapshot.generation}
+          revision={subtitles.snapshot.revision}
           {timeline}
           cues={subtitles.snapshot.cues}
           selected={subtitles.selected}

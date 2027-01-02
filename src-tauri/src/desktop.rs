@@ -495,6 +495,7 @@ pub enum FileChoice {
     ReviewPackage,
     SaveReviewPackage,
     ComparisonReport,
+    StlReport,
     ExportSrt,
     ExportAss,
     ExportSsa,
@@ -721,6 +722,7 @@ pub async fn choose_file(
             FileChoice::SaveReviewPackage => dialog
                 .add_filter(filter, &["vsfreview"])
                 .blocking_save_file(),
+            FileChoice::StlReport => dialog.add_filter(filter, &["json"]).blocking_save_file(),
             FileChoice::ComparisonReport => {
                 dialog.add_filter(filter, &["html"]).blocking_save_file()
             }

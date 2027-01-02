@@ -1,3 +1,6 @@
+import { stlLive } from './stl-live.svelte';
+import { blank, request, type Draft } from './stl-draft';
+import { stlProof, stlSave, type StlProof } from '../client';
 import { DiagnosticError, diagnosticDetail } from '../ui/error-message';
 import { interfaceText } from '../i18n/interface.svelte';
 import {
@@ -57,6 +60,10 @@ export class ConversionSession {
   applyingDraft = $state(false);
   error = $state('');
   detail = $state('');
+  draft = $state.raw<Draft>(blank());
+  proof = $state.raw<StlProof | null>(null);
+  receipt = $state('');
+  reportFailed = $state(false);
   private report(message = '', cause?: unknown) {
     this.error = cause instanceof DiagnosticError ? cause.message : message;
     this.detail =
@@ -72,6 +79,7 @@ export class ConversionSession {
     private subtitles: DocumentSession,
     private api = client,
   ) {
+    this.draft = stlLive.forDocument(subtitles, subtitles.snapshot);
     this.options = {
       target: this.source === 'srt' ? 'ass' : 'srt',
       precision: 'exact',
@@ -115,14 +123,58 @@ export class ConversionSession {
       this.current &&
       !!this.view &&
       ['reviewing', 'failed'].includes(this.view.phase) &&
+      (this.options.target !== 'stl25' || this.proof?.passed === true) &&
       this.view.report?.outputBytes != null
     );
   }
   private active(epoch: number) {
     return this.alive && epoch === this.epoch;
   }
+  edit(draft: Draft) {
+    if (!this.canConfigure) return;
+    this.draft = draft;
+    stlLive.remember(draft);
+    this.configure(this.options);
+  }
+  preview(enabled: boolean) {
+    if (!enabled) {
+      stlLive.setEnabled(false);
+      return;
+    }
+    if (this.current && this.proof?.quality)
+      stlLive.show(this.subtitles.snapshot, this.proof);
+  }
+  async saveReport() {
+    if (!this.canConfigure || !this.current || !this.proof || this.id === null)
+      return;
+    const epoch = ++this.epoch;
+    this.picking = this.pending = true;
+    this.receipt = '';
+    try {
+      const path = await this.api.chooseFile('stlReport', 'STL-QC.json');
+      if (!path || !this.active(epoch)) return;
+      if (!this.current) {
+        this.report(interfaceText().t('conversion:invalid'));
+        return;
+      }
+      await stlSave(this.id, path);
+      if (this.active(epoch)) {
+        this.receipt = path;
+        this.reportFailed = false;
+        this.report();
+      }
+    } catch {
+      if (this.active(epoch)) this.reportFailed = true;
+    } finally {
+      if (this.active(epoch)) this.picking = this.pending = false;
+    }
+  }
   configure(options: ConversionOptions) {
     if (!this.canConfigure) return;
+    this.proof = null;
+    this.reportFailed = false;
+    this.receipt = '';
+    if (this.options.target === 'stl25') stlLive.resetPreview();
     this.options = {
       ...options,
       precision: options.target === 'srt' ? 'exact' : options.precision,
@@ -150,6 +202,10 @@ export class ConversionSession {
   }
   async start() {
     if (!this.canStart) return;
+    this.proof = null;
+    this.reportFailed = false;
+    this.receipt = '';
+    if (this.options.target === 'stl25') stlLive.resetPreview();
     const capture = {
       document: this.subtitles.snapshot,
       options: JSON.stringify(this.options),
@@ -164,7 +220,11 @@ export class ConversionSession {
       if (!this.active(epoch)) return;
       this.id = null;
       this.capture = capture;
-      const id = await this.api.conversionStart(capture.document, options);
+      const id = await this.api.conversionStart(
+        capture.document,
+        options,
+        options.target === 'stl25' ? request(this.draft) : null,
+      );
       if (!this.active(epoch)) {
         await this.api.conversionCancel(id).catch(() => {});
         return;
@@ -211,6 +271,20 @@ export class ConversionSession {
       this.fail(interfaceText().t('conversion:invalid'));
       return;
     }
+    if (
+      view.phase === 'reviewing' &&
+      view.options.target === 'stl25' &&
+      !this.proof
+    ) {
+      const proof = await stlProof(this.id);
+      if (!this.active(epoch)) return;
+      if (!this.current) {
+        this.fail(interfaceText().t('conversion:invalid'));
+        return;
+      }
+      this.proof = proof;
+    }
+    if (view.phase === 'stale' || view.phase === 'cancelled') this.proof = null;
     const previous = this.view?.phase;
     this.view = view;
     // Routine reads of an unchanged review must not erase a picker or dispatch failure.

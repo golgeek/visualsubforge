@@ -103,6 +103,31 @@ fn packets(
         return Err(PacketError::Limit);
     }
     cues.sort_by_key(|(index, cue)| (cue.start().get(), *index));
+    let duration_ms = cues.iter().map(|(_, c)| c.end().get()).max().unwrap_or(0);
+    timed_packets(
+        header,
+        codec,
+        duration_ms,
+        cues.into_iter()
+            .map(|(index, cue)| Ok((cue.start().get(), cue.end().get(), packet(index, cue)?))),
+    )
+}
+
+/// The same bounded Matroska writer for presentations with multiple layers
+/// per cue. Packets are ordered by start time; both endpoints are milliseconds.
+pub fn timed_packets(
+    header: &str,
+    codec: &str,
+    duration_ms: u64,
+    packets: impl Iterator<Item = Result<(u64, u64, String), PacketError>>,
+) -> Result<Option<Vec<u8>>, PacketError> {
+    if header.len() > MAX_BYTES / 2 {
+        return Err(PacketError::Limit);
+    }
+    let mut packets = packets.peekable();
+    if packets.peek().is_none() {
+        return Ok(None);
+    }
     let mut ebml = Vec::new();
     for (id, value) in [(0x4286, 1), (0x42f7, 1), (0x42f2, 4), (0x42f3, 8)] {
         uint(id, value, &mut ebml);
@@ -118,7 +143,7 @@ fn packets(
     uint(0x2ad7b1, 1_000_000, &mut info); // one timestamp tick = one millisecond
     element(0x4d80, b"VisualSubForge", &mut info);
     element(0x5741, b"VisualSubForge", &mut info);
-    let duration = cues.iter().map(|(_, c)| c.end().get()).max().unwrap_or(0) as f64;
+    let duration = duration_ms as f64;
     element(0x4489, &duration.to_be_bytes(), &mut info);
     element(0x1549a966, &info, &mut segment);
 
@@ -132,14 +157,15 @@ fn packets(
     element(0xae, &track, &mut tracks);
     element(0x1654ae6b, &tracks, &mut segment);
 
-    for (index, cue) in cues {
+    for packet in packets {
+        let (start, end, text) = packet?;
         let mut block = vec![0x81, 0, 0, 0]; // track 1, relative timestamp 0, no lacing
-        block.extend_from_slice(packet(index, cue)?.as_bytes());
+        block.extend_from_slice(text.as_bytes());
         let mut group = Vec::new();
         element(0xa1, &block, &mut group);
-        uint(0x9b, cue.end().get() - cue.start().get(), &mut group);
+        uint(0x9b, end.saturating_sub(start), &mut group);
         let mut cluster = Vec::new();
-        uint(0xe7, cue.start().get(), &mut cluster);
+        uint(0xe7, start, &mut cluster);
         element(0xa0, &group, &mut cluster);
         element(0x1f43b675, &cluster, &mut segment);
         // Account for the hex expansion and small EBML/segment wrappers before

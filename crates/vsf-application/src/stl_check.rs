@@ -11,17 +11,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 const GSI: usize = 1024;
 const TTI: usize = 128;
 
-#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[derive(Clone, Debug, Serialize)]
 pub struct Diagnostic {
     pub code: &'static str,
     pub field: &'static str,
     /// Zero-based byte offset in the file; may be EOF for missing bytes.
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub offset: usize,
     /// One-based physical TTI block, independent of the stored subtitle number.
+    #[cfg_attr(feature = "specta", specta(type = Option<u32>))]
     pub block: Option<usize>,
     pub message: String,
 }
 
+#[cfg_attr(feature = "specta", derive(specta::Type))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
@@ -31,20 +35,31 @@ pub enum Status {
     Incomplete,
 }
 
-#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct Report {
     pub schema_version: u32,
     pub status: Status,
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub blocks: usize,
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub subtitles: usize,
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub groups: usize,
     pub fps: Option<u8>,
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub max_row_bytes: usize,
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub max_row_characters: usize,
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub max_row_cells: usize,
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub max_rows: usize,
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub errors: usize,
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub unsupported: usize,
+    #[cfg_attr(feature = "specta", specta(type = u32))]
     pub omitted: usize,
     pub diagnostics: Vec<Diagnostic>,
 }

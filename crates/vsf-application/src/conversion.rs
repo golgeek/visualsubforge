@@ -3,6 +3,7 @@ use crate::Result;
 pub mod release;
 mod script;
 mod stl;
+pub use stl::{StlFrame, StlPlacement, StlRow, StlSettings, stl_line_count};
 mod text;
 pub mod variants;
 pub(crate) use text::ass_to_srt;
@@ -173,12 +174,12 @@ impl Proposal {
     }
 }
 
-pub fn propose(
+fn prepare_report(
     document: &Document,
     source: &Source,
     options: ConversionOptions,
-    mut checkpoint: impl FnMut() -> Result<()>,
-) -> Result<Proposal> {
+    checkpoint: &mut impl FnMut() -> Result<()>,
+) -> Result<ConversionReport> {
     checkpoint()?;
     if Some(source.format()) == options.target.format() {
         return Err("Choose a different format; use Save As for a same-format copy".into());
@@ -188,15 +189,56 @@ pub fn propose(
     }
     crate::subtitle_file::validate_document(document, source)?;
     checkpoint()?;
-    let mut report = ConversionReport {
+    Ok(ConversionReport {
         source: source.format().try_into()?,
         options,
         cues: document.cues().len() as u32,
         output_bytes: None,
         issues: Vec::new(),
-    };
+    })
+}
+
+/// Prepare the exact STL bytes and their teletext projection in one review.
+/// Invalid settings block publication through the report, not a partial file.
+pub fn propose_stl(
+    document: &Document,
+    source: &Source,
+    options: ConversionOptions,
+    settings: &StlSettings,
+    mut checkpoint: impl FnMut() -> Result<()>,
+) -> Result<(Proposal, Vec<StlFrame>)> {
+    if options.target != ConversionFormat::Stl25 {
+        return Err("STL settings require the STL25 target".into());
+    }
+    let report = prepare_report(document, source, options, &mut checkpoint)?;
+    let mut frames = Vec::new();
+    let proposal = stl::propose(
+        document,
+        source,
+        report,
+        settings,
+        Some(&mut frames),
+        &mut checkpoint,
+    )?;
+    Ok((proposal, frames))
+}
+
+pub fn propose(
+    document: &Document,
+    source: &Source,
+    options: ConversionOptions,
+    mut checkpoint: impl FnMut() -> Result<()>,
+) -> Result<Proposal> {
+    let mut report = prepare_report(document, source, options, &mut checkpoint)?;
     if options.target == ConversionFormat::Stl25 {
-        return stl::propose(document, source, report, &mut checkpoint);
+        return stl::propose(
+            document,
+            source,
+            report,
+            &StlSettings::default(),
+            None,
+            &mut checkpoint,
+        );
     }
     report.issue("canonical", ConversionSeverity::Notice,
         "The separate export uses UTF-8 without BOM, LF endings and canonical records. SRT labels are renumbered; source formatting is not retained.",
