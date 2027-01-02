@@ -18,7 +18,13 @@ pub(crate) fn row_span(row: &[u8], align: u8) -> Range<usize> {
     first..last + 1
 }
 
-pub(super) fn check(block: &[u8], at: usize, h: &Header, report: &mut Report) {
+pub(super) fn check(
+    block: &[u8],
+    at: usize,
+    h: &Header,
+    report: &mut Report,
+    mut delivery: Option<&mut super::profile::Inspector<'_>>,
+) {
     let tf = &block[16..];
     let start = at + 16;
     let Some(end) = tf.iter().position(|&b| b == 0x8f) else {
@@ -53,12 +59,25 @@ pub(super) fn check(block: &[u8], at: usize, h: &Header, report: &mut Report) {
         next += raw.len() + 1;
         report.max_row_bytes = report.max_row_bytes.max(raw.len());
         let span = row_span(raw, block[14]);
-        let line = measure(raw, offset, span, explicit_boxes, report);
+        let pos = offset + span.start;
+        let line = measure(
+            raw,
+            offset,
+            span,
+            explicit_boxes,
+            report,
+            delivery.as_deref_mut(),
+        );
         // Both one and two CR/LFs occur between double-height lines (Tech 3360 p. 21).
         // Only a row empty after justification can stand for the lower half.
         if line.cells == 0 && previous_double {
             previous_double = false;
             continue;
+        }
+        if line.visible
+            && let Some(qc) = delivery.as_deref_mut()
+        {
+            qc.end_line(pos, line.characters);
         }
         report.max_row_characters = report.max_row_characters.max(line.characters);
         report.max_row_cells = report.max_row_cells.max(line.cells);
@@ -125,9 +144,11 @@ fn measure(
     span: Range<usize>,
     explicit_boxes: bool,
     report: &mut Report,
+    mut delivery: Option<&mut super::profile::Inspector<'_>>,
 ) -> Line {
     let mut line = Line::default();
     let mut boxed = false;
+    let mut colour = 7; // White at the start of each row (EN 300 706, Table 26).
     let mut i = 0;
     while i < row.len() {
         let offset = start + i;
@@ -148,7 +169,7 @@ fn measure(
         line.cells += 1;
         let displayed = !explicit_boxes || boxed;
         match code {
-            0x01..=0x07 => (), // alpha colour; one spacing control
+            0x01..=0x07 => colour = code, // alpha colour; one spacing control
             0x0c | 0x0d => {
                 if line.visible && line.double != (code == 0x0d) {
                     report.unsupported(offset, "TF", "Mixed character heights within a line");
@@ -195,6 +216,9 @@ fn measure(
                     if displayed {
                         line.characters += 1;
                         line.visible = true;
+                        if let Some(qc) = delivery.as_deref_mut() {
+                            qc.glyph(offset, &row[i - 2..span.end], colour, line.double);
+                        }
                     }
                 } else {
                     report.error(
@@ -209,6 +233,9 @@ fn measure(
                 line.characters += 1;
                 if !matches!(code, b' ' | 0xa0 | 0xff) {
                     line.visible = true;
+                    if let Some(qc) = delivery.as_deref_mut() {
+                        qc.glyph(offset, &row[i - 1..span.end], colour, line.double);
+                    }
                 }
             }
             _ => (),

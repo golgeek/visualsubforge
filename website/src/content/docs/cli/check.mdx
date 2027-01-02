@@ -17,6 +17,7 @@ The last extension selects the check. For `.stl` (any letter case), VSF reads th
 ```sh
 vsf check --subtitles captions.srt --profile vsf-default
 vsf check --subtitles captions.stl
+vsf check --subtitles captions.stl --profile delivery.json --last-picture 01:45:00:00
 ```
 
 ### Text subtitles
@@ -29,7 +30,13 @@ This command reads the subtitle file and profile only. A quality gate that expec
 
 ### Binary EBU STL
 
-`check` reads the original bytes. It compares the header with the blocks on disk, checks frame-based times and measures text against the declared limits and the teletext grid. It does not import the file or apply an editor quality profile. `--encoding` is not valid for STL. No profile is needed; `--profile` applies only to text files.
+`check` reads the original bytes. It compares the header with the blocks on disk, checks frame-based times and measures text against the declared limits and the teletext grid. It does not import the file or apply an editor quality profile. `--encoding` is not valid for STL.
+
+`--profile` adds delivery rules from a separate JSON file, not an editor preset.
+For example, `{"schema_version":1,"fps":25,"max_lines":2,"max_characters":36}`
+checks cadence, visible text lines and displayed characters. The two halves of
+a double-height line count as one text line. If you set `min_tail_frames`,
+provide the absolute timecode of the last useful video frame with `--last-picture`.
 
 ## Usage
 
@@ -45,6 +52,9 @@ This command reads the subtitle file and profile only. A quality gate that expec
 
 For STL, only exit code `0` indicates a pass. Unsupported features such as multiple disks, extension blocks and cumulative subtitles produce `incomplete` even if the checker also finds errors.
 
+Warnings alone do not fail a check. A required but missing last picture returns
+`incomplete` unless a known error has already failed the check.
+
 ## JSON output
 
 ### Text report
@@ -58,6 +68,11 @@ The versioned result includes the complete findings, the affected-cue count, the
 </Callout>
 
 ### STL report
+
+With `--profile`, schema 2 wraps the original report in `structure` and adds
+`delivery` with separate errors, warnings, locations and tail coverage. Use the
+top-level `status` for the overall verdict. Without a profile the output stays
+at schema 1.
 
 This example uses one double-height subtitle. Its three letters occupy six bytes: one accent uses two bytes, and two controls each take one byte and one cell.
 

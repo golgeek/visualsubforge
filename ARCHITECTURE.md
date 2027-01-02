@@ -175,8 +175,10 @@ shared operations. Actual build dependencies are declared in each `Cargo.toml`.
 For [binary EBU STL checks](docs/stl-check.md), `vsf check` selects the binary
 path by the final `.stl` extension (case-insensitive). The CLI passes a bounded
 snapshot to `vsf-application::stl_check`. It inspects the original bytes
-independently of subtitle import, conversion and writing. The CLI formats the
-bounded diagnostics and maps coverage and findings to exit codes.
+independently of subtitle import, conversion and writing. When requested,
+`stl_check::profile` observes the same parsed cues and displayed characters
+and maintains a separate delivery report. The CLI owns bounded profile IO,
+formats the diagnostics and maps coverage and findings to exit codes.
 
 The pure `vsf-application::cue_transfer` module owns bounded SRT text transfer,
 stable chronological ordering, group shifts, paste planning and combine for

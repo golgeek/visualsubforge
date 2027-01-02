@@ -27,10 +27,16 @@ pub fn run(
         if args.encoding.is_some() {
             return Err((2, "--encoding is not valid for binary EBU STL".into()));
         }
-        if args.profile.is_some() {
-            return Err((2, "--profile is only available for text subtitles".into()));
-        }
-        return super::stl_check::run(&args.subtitles, args.json, file_cancel);
+        return super::stl_check::run(
+            &args.subtitles,
+            args.profile.as_deref(),
+            args.last_picture.as_deref(),
+            args.json,
+            file_cancel,
+        );
+    }
+    if args.last_picture.is_some() {
+        return Err((2, "--last-picture requires an .stl file".into()));
     }
     authoring(args, cancel).map_err(|error| (error_code(&error), error.to_string()))
 }

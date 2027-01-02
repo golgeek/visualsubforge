@@ -1,6 +1,7 @@
 //! Read-only checks on the original EBU STL bytes (Tech 3264-E, §§4–5).
 //! Never decode as a text subtitle, or round-trip through a writer.
 mod gsi;
+pub mod profile;
 mod text;
 mod tti;
 
@@ -21,7 +22,7 @@ pub struct Diagnostic {
     pub message: String,
 }
 
-#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
     #[default]
@@ -122,6 +123,14 @@ impl Timecode {
 
 /// Inspect a bounded input snapshot. Cancellation never returns a partial success.
 pub fn check(bytes: &[u8], cancelled: &AtomicBool) -> Option<Report> {
+    inspect(bytes, cancelled, None)
+}
+
+fn inspect(
+    bytes: &[u8],
+    cancelled: &AtomicBool,
+    mut delivery: Option<&mut profile::Inspector<'_>>,
+) -> Option<Report> {
     if cancelled.load(Ordering::Relaxed) {
         return None;
     }
@@ -170,12 +179,21 @@ pub fn check(bytes: &[u8], cancelled: &AtomicBool) -> Option<Report> {
     }
     report.groups = groups.iter().filter(|&&used| used).count();
     let header = gsi::check(header, &mut report);
+    if let Some(qc) = delivery.as_deref_mut() {
+        qc.header(bytes, &report);
+    }
     let mut sequence = tti::Sequence::default();
     for (index, block) in blocks.iter().enumerate() {
         if cancelled.load(Ordering::Relaxed) {
             return None;
         }
-        sequence.check(block, GSI + index * TTI, &header, &mut report);
+        sequence.check(
+            block,
+            GSI + index * TTI,
+            &header,
+            &mut report,
+            delivery.as_deref_mut(),
+        );
     }
     Some(report)
 }

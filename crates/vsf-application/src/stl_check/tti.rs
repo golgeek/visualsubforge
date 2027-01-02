@@ -10,7 +10,14 @@ pub(super) struct Sequence {
 }
 
 impl Sequence {
-    pub(super) fn check(&mut self, b: &[u8], at: usize, h: &Header, report: &mut Report) {
+    pub(super) fn check(
+        &mut self,
+        b: &[u8],
+        at: usize,
+        h: &Header,
+        report: &mut Report,
+        mut delivery: Option<&mut super::profile::Inspector<'_>>,
+    ) {
         let sn = u16::from_le_bytes([b[1], b[2]]);
         let continuation = self.extension == Some(sn);
         if !continuation {
@@ -69,8 +76,13 @@ impl Sequence {
             self.previous_time = None;
             return;
         }
-        if h.timed {
-            self.timing(b, at, h, report);
+        let times = if h.timed {
+            self.timing(b, at, h, report)
+        } else {
+            None
+        };
+        if let Some(qc) = delivery.as_deref_mut() {
+            qc.begin(sn, at, times);
         }
         if h.level_one && !(1..=23).contains(&b[13]) {
             report.error(
@@ -88,13 +100,22 @@ impl Sequence {
                 "Expected justification code 0 to 3",
             );
         }
-        super::text::check(b, at, h, report);
+        super::text::check(b, at, h, report, delivery.as_deref_mut());
+        if let Some(qc) = delivery {
+            qc.end_cue(report.fps);
+        }
     }
 
-    fn timing(&mut self, b: &[u8], at: usize, h: &Header, report: &mut Report) {
+    fn timing(
+        &mut self,
+        b: &[u8],
+        at: usize,
+        h: &Header,
+        report: &mut Report,
+    ) -> Option<(Timecode, Option<Timecode>)> {
         let start = Timecode::checked([b[5], b[6], b[7], b[8]], at + 5, 1, "TCI", report);
         let end = Timecode::checked([b[9], b[10], b[11], b[12]], at + 9, 1, "TCO", report);
-        let Some(start) = start else { return };
+        let start = start?;
         if at == GSI && h.first_in.is_some_and(|first| first != start) {
             report.error(
                 264,
@@ -131,5 +152,7 @@ impl Sequence {
             }
             self.previous_time = Some((start, end));
         }
+        // Diagnostics need only a valid start; speed and tail checks need a usable end too.
+        Some((start, end.filter(|end| start < *end)))
     }
 }
