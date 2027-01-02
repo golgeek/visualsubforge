@@ -30,7 +30,7 @@ This command reads the subtitle file and profile only. A quality gate that expec
 
 ### Binary EBU STL
 
-`check` reads the original bytes. It compares the header with the blocks on disk, checks frame-based times and measures text against the declared limits and the teletext grid. It does not import the file or apply an editor quality profile. `--encoding` is not valid for STL.
+`check` reads the original bytes. It compares the header with the blocks on disk, checks frame-based times and measures text against the declared limits and the teletext grid. It does not import the file or apply an editor quality profile. `--encoding` is not valid for STL. To create a new STL from text, use <a href={sitePath("cli/export/")}>`vsf export`</a>.
 
 `--profile` adds delivery rules from a separate JSON file, not an editor preset.
 For example, `{"schema_version":1,"fps":25,"max_lines":2,"max_characters":36}`

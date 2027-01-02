@@ -77,6 +77,67 @@ fn expected(docs: &Documents, id: u64) -> String {
     };
     prepared.proposal.output().unwrap().to_owned()
 }
+#[test]
+fn reviewed_stl_is_binary_new_only_and_preserves_the_accepted_document() {
+    let (root, docs, original) = fixture("srt");
+    let id = start(&docs, ConversionFormat::Stl25);
+    let output = root.path().join("output.STL");
+    assert_eq!(ready(&docs, id).phase, ConversionPhase::Reviewing);
+    assert!(
+        docs.conversion_publish(id, output.to_str().unwrap())
+            .is_err()
+    );
+    assert!(!output.exists());
+    let cue = &snapshot(&docs).cues[0];
+    action(
+        &docs,
+        Action::Edit {
+            cue_id: cue.id,
+            start_ms: 1000,
+            end_ms: 2000,
+            text: "Accepted".into(),
+        },
+    );
+    let before = serde_json::to_value(snapshot(&docs)).unwrap();
+    let recovery = recovery_image(&docs);
+    let id = start(&docs, ConversionFormat::Stl25);
+    assert_eq!(ready(&docs, id).phase, ConversionPhase::Reviewing);
+    let reviewed = {
+        let store = docs.0.lock().unwrap();
+        let job = store.texts.job.as_ref().unwrap();
+        let Some(Prepared::Conversion(prepared)) = &job.proposal else {
+            panic!("No review")
+        };
+        prepared.proposal.bytes().unwrap().to_owned()
+    };
+    assert_eq!(&reviewed[1043..1051], b"Accepted");
+    let other = root.path().join("other.bin");
+    docs.conversion_publish(id, other.to_str().unwrap())
+        .unwrap();
+    assert_eq!(
+        ready(&docs, id).export_failure,
+        Some(ExportFailure::Extension)
+    );
+    assert!(!other.exists());
+    let taken = root.path().join("taken.stl");
+    fs::write(&taken, b"Keep").unwrap();
+    docs.conversion_publish(id, taken.to_str().unwrap())
+        .unwrap();
+    assert_eq!(ready(&docs, id).phase, ConversionPhase::Failed);
+    assert_eq!(fs::read(taken).unwrap(), b"Keep");
+    docs.conversion_publish(id, output.to_str().unwrap())
+        .unwrap();
+    assert_eq!(ready(&docs, id).phase, ConversionPhase::Published);
+    assert_eq!(fs::read(output).unwrap(), reviewed);
+    assert_eq!(
+        fs::read_to_string(root.path().join("source.srt")).unwrap(),
+        original
+    );
+    assert_eq!(serde_json::to_value(snapshot(&docs)).unwrap(), before);
+    assert!(recovery_image(&docs) == recovery);
+    assert_eq!(action(&docs, Action::Undo).cues[0].text, cue.text);
+    docs.shutdown_quality().unwrap();
+}
 fn recovery_image(docs: &Documents) -> (CheckpointKey, Vec<u8>, String, bool) {
     let store = docs.0.lock().unwrap();
     let loaded = store.loaded.as_ref().unwrap();
@@ -183,7 +244,7 @@ fn reviewed_export_uses_exact_bytes_and_preserves_dirty_history_path_and_recover
             ConversionFormat::Ass,
             ConversionFormat::Ssa,
         ] {
-            if target.format().extension() == extension {
+            if target.extension() == extension {
                 continue;
             }
             let id = start(&docs, target);
@@ -191,14 +252,14 @@ fn reviewed_export_uses_exact_bytes_and_preserves_dirty_history_path_and_recover
             let bytes = expected(&docs, id);
             let path = root
                 .path()
-                .join(format!("converted.{}", target.format().extension()));
+                .join(format!("converted.{}", target.extension()));
             docs.conversion_publish(id, path.to_str().unwrap()).unwrap();
             let view = ready(&docs, id);
             assert_eq!(view.phase, ConversionPhase::Published, "{:?}", view.error);
             assert_eq!(fs::read_to_string(&path).unwrap(), bytes);
             let reopened = vsf_application::subtitle_file::parse_document(
                 bytes.as_bytes(),
-                Some(target.format().extension()),
+                Some(target.extension()),
             )
             .unwrap();
             assert_eq!(reopened.document.cues().len(), snapshot(&docs).cues.len());

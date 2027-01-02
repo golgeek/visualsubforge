@@ -381,7 +381,7 @@ pub(super) fn metadata(
     CueMetadata::new(fields).map_err(String::from)
 }
 
-fn omitted_records(
+pub(super) fn omitted_records(
     document: &Document,
     source: &Source,
     report: &mut ConversionReport,

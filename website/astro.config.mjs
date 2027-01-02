@@ -76,6 +76,7 @@ export default defineConfig({
               'resync',
               'extract',
               'combine',
+              'export',
               'compare',
               'review',
               'check',

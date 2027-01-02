@@ -42,6 +42,12 @@ export const cli = {
       video: 'No',
     },
     {
+      name: 'export',
+      slug: 'export',
+      description: 'Convert subtitles to a new file and review any losses.',
+      video: 'No',
+    },
+    {
       name: 'compare',
       slug: 'compare',
       description:

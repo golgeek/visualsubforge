@@ -131,7 +131,10 @@ async fn request_file(
     let plugin = matches!(kind, FileChoice::Plugin);
     let conversion = matches!(
         kind,
-        FileChoice::ExportSrt | FileChoice::ExportAss | FileChoice::ExportSsa
+        FileChoice::ExportSrt
+            | FileChoice::ExportAss
+            | FileChoice::ExportSsa
+            | FileChoice::ExportStl
     );
     let preset = matches!(
         kind,
@@ -207,6 +210,7 @@ async fn request_file(
         | FileChoice::ExportSrt
         | FileChoice::ExportAss
         | FileChoice::ExportSsa
+        | FileChoice::ExportStl
         | FileChoice::SaveProject
         | FileChoice::SaveTimingPreset
         | FileChoice::SaveQualityPreset => {

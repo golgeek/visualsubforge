@@ -4,6 +4,7 @@ pub(crate) mod args;
 mod check;
 mod combine;
 mod compare;
+mod export;
 mod extract;
 mod plugins;
 pub(crate) mod review;
@@ -78,31 +79,33 @@ pub(crate) fn main() -> ExitCode {
         diagnostic(format!("Cannot install cancellation handler: {error}"));
         return ExitCode::from(5);
     }
-    let result = match cli.command {
-        Command::Combine { files, output } => combine::run(&files, &output, &cancel),
-        Command::Extract(args) => extract::run(args, &cancel),
-        Command::Review(args) => review::run(args, &cancel),
-        Command::Compare(args) => compare::run(args, &cancel),
-        Command::Fix(args::Fix::Timing(args)) => {
-            timing::run(args, &file_cancel).map_err(|e| (plugins::error_code(&e), e.to_string()))
-        }
-        Command::Plugin(args) => plugins::run(args.command, &file_cancel)
-            .map_err(|e| (plugins::error_code(&e), e.to_string())),
-        Command::Resync(args) => run(args, &cancel).map_err(|error| {
-            let code = match &error {
-                Error::InvalidInput(_) => 2,
-                Error::Analysis(_) => 4,
-                Error::Io(_) => 5,
-                Error::InputChanged(_) => 6,
-                Error::Timeout => 7,
-                Error::Cancelled => 130,
-            };
-            (code, error.to_string())
-        }),
-        Command::Stats(args) => stats::run(args, &cancel)
-            .map_err(|error| (check::error_code(&error), error.to_string())),
-        Command::Check(args) => check::run(args, &cancel, &file_cancel),
-    };
+    let result =
+        match cli.command {
+            Command::Combine { files, output } => combine::run(&files, &output, &cancel),
+            Command::Export(args) => export::run(args, &file_cancel)
+                .map_err(|e| (plugins::error_code(&e), e.to_string())),
+            Command::Extract(args) => extract::run(args, &cancel),
+            Command::Review(args) => review::run(args, &cancel),
+            Command::Compare(args) => compare::run(args, &cancel),
+            Command::Fix(args::Fix::Timing(args)) => timing::run(args, &file_cancel)
+                .map_err(|e| (plugins::error_code(&e), e.to_string())),
+            Command::Plugin(args) => plugins::run(args.command, &file_cancel)
+                .map_err(|e| (plugins::error_code(&e), e.to_string())),
+            Command::Resync(args) => run(args, &cancel).map_err(|error| {
+                let code = match &error {
+                    Error::InvalidInput(_) => 2,
+                    Error::Analysis(_) => 4,
+                    Error::Io(_) => 5,
+                    Error::InputChanged(_) => 6,
+                    Error::Timeout => 7,
+                    Error::Cancelled => 130,
+                };
+                (code, error.to_string())
+            }),
+            Command::Stats(args) => stats::run(args, &cancel)
+                .map_err(|error| (check::error_code(&error), error.to_string())),
+            Command::Check(args) => check::run(args, &cancel, &file_cancel),
+        };
     match result {
         Ok(code) => ExitCode::from(code),
         Err((code, error)) => {

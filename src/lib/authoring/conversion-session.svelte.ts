@@ -20,6 +20,10 @@ const client = {
   conversionPublish,
 };
 
+function extension(target: ConversionOptions['target']) {
+  return target === 'stl25' ? 'stl' : target;
+}
+
 function failureMessage(view: ConversionReview) {
   const t = interfaceText().getFixedT(null, 'conversion');
   const code = view.exportFailure;
@@ -35,7 +39,7 @@ function failureMessage(view: ConversionReview) {
     string
   >;
   if (code && Object.hasOwn(messages, code))
-    return t(messages[code], { extension: view.options.target });
+    return t(messages[code], { extension: extension(view.options.target) });
   return t(view.report ? 'write' : 'reviewFailed');
 }
 
@@ -248,6 +252,7 @@ export class ConversionSession {
         srt: 'exportSrt',
         ass: 'exportAss',
         ssa: 'exportSsa',
+        stl25: 'exportStl',
       };
       const original = this.capture.document.path ?? 'Untitled';
       const dot = original.lastIndexOf('.');
@@ -258,7 +263,7 @@ export class ConversionSession {
       const stem = dot > separator + 1 ? original.slice(0, dot) : original;
       const path = await this.api.chooseFile(
         kind[this.options.target],
-        `${stem}.converted.${this.options.target}`,
+        `${stem}.converted.${extension(this.options.target)}`,
       );
       if (!this.active(epoch)) return;
       if (!this.current) {

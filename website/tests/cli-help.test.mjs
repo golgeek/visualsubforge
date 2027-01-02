@@ -80,6 +80,7 @@ test('generated command pages cover every runnable command', () => {
     check: ['check'],
     combine: ['combine'],
     compare: ['compare'],
+    export: ['export'],
     extract: ['extract'],
     'fix-timing': ['fix timing'],
     plugin: ['plugin', 'plugin apply', 'plugin check', 'plugin preview'],
@@ -98,6 +99,11 @@ test('generated command pages cover every runnable command', () => {
     'utf8',
   );
   assert.match(check, /vsf check --subtitles captions\.stl/);
+  assert.match(entries.export.synopsis, /--subtitles <FILE> --output <FILE>/);
+  assert.deepEqual(
+    entries.export.exitCodes.map(({ name }) => Number(name)),
+    [0, 1, 2, 3, 5, 6, 130],
+  );
   const runnable = Object.keys(entries)
     .filter((command) => command !== 'fix')
     .sort();

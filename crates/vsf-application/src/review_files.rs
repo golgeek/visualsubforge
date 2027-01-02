@@ -209,7 +209,7 @@ pub(crate) fn protect(output: &Path, input: &FileIdentity) -> Result<()> {
     }
     Ok(())
 }
-fn output_error(error: new_output::Error) -> Error {
+pub(crate) fn output_error(error: new_output::Error) -> Error {
     match error {
         new_output::Error::InvalidInput(e) => Error::Invalid(e),
         new_output::Error::Io(e) => Error::Io(e),

@@ -62,11 +62,50 @@ select **Review conversion**. Exact timing is the default. Read the loss and
 blocking findings before choosing a new output filename; blocked reviews cannot
 export. Changing options requires another review. Export completion shows the new
 path and leaves the original document open, with its saved state and Undo/Redo
-history unchanged. Open the exported file separately to edit it.
+history unchanged. Only the text formats can be reopened for editing.
+
+### EBU STL (25 fps, export only)
+
+From SRT, ASS or SSA select **EBU STL · 25 fps**. Keep the original as the
+editable master. The new `.stl` file is a binary exchange copy, not a project
+or a Save As destination. This profile does not certify broadcast readiness.
+
+- **Timing:** use absolute times. The program starts at zero; no project or
+  video offset is added. Exact mode requires multiples of 40 ms. Nearest frame
+  rounds each boundary separately, ties up, and reports affected cues. Cues
+  must be ordered, non-overlapping before rounding, last at least one frame
+  after rounding and end before 24:00:00:00. Adjacent cues are allowed.
+- **Presentation:** one or two non-empty lines, double height, bottom center
+  (first row 22 or 20). Physical breaks and ASS `\N` are retained; `\n` is a
+  space unless wrapping mode 2 is active. Plain SRT keeps literal backslashes.
+  Explicit primary overrides (`\1c` or `\c` with `&HBBGGRR&`) can select red,
+  green, yellow, blue, magenta, cyan or white. Unmarked text defaults to white,
+  not to the named ASS style. Use one color per line. Extended SRT also accepts
+  uppercase primary commands. Inline colors persist until changed or reset.
+  For example, `{\1c&H00FFFF&}First{\1c}\NSecond` produces yellow then white.
+- **Losses and limits:** review discarded styles, comments, attachments and
+  placement. Balanced SRT bold, italic and underline are removed, not emitted
+  as literal tags. Ambiguous markup, drawings, timed effects, unsupported
+  characters and colors block the entire export. Text is normalized to NFC
+  and encoded in the supported Latin CCT 00 subset, never transliterated.
+  Row limit: 40 cells including one height and two start-box commands, plus
+  one cell for an explicit color. Up to 37 characters fit without a color
+  command, 36 with one. End-box commands use up to two remaining cells.
+  Accents can take two bytes but one cell. Each cue has 111 bytes including
+  controls and row break, plus a terminator. There is no automatic reflow,
+  extension block, truncation or partial export.
+- **Header:** STL25.01, level 1 teletext, code page 850, unspecified language
+  (`00`), one disk and group, 1–65,535 sequential cues. Title, country,
+  dates and other editorial fields are left blank. Check the recipient’s
+  timecode, language, layout and metadata requirements separately.
+
+References: [EBU Tech 3264-E](https://tech.ebu.ch/docs/tech/tech3264.pdf),
+§§4–5 and Appendix 2 (pp. 19, 24); [EBU Tech 3360](https://tech.ebu.ch/docs/tech/tech3360.pdf),
+§1.4 and pp. 59–61 for teletext mapping and row limits.
 
 ## Output and loss policy
 
-Conversion prepares a separate UTF-8 file with LF endings, no BOM and canonical
+Text conversion prepares a separate UTF-8 file with LF endings, no BOM and canonical
 records. It leaves the accepted document/source pair and Undo history unchanged.
 The immutable proposal owns the exact prospective bytes and a report. A blocked
 report has no publishable bytes. Reports group exact occurrence counts by reason

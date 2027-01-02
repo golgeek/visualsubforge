@@ -24,7 +24,7 @@ impl Documents {
         }
         store.texts.ensure_idle()?;
         let loaded = store.loaded.as_ref().ok_or("Open subtitles first")?;
-        if loaded.source().format() == options.target.format() {
+        if Some(loaded.source().format()) == options.target.format() {
             return Err("Choose a different format; use Save As for a same-format copy".into());
         }
         let document = loaded.editor.document().clone();
@@ -143,7 +143,7 @@ impl Documents {
         if prepared.source_path != source_path {
             return Err("The subtitle path changed; review conversion again".into());
         }
-        if prepared.proposal.output().is_none() {
+        if prepared.proposal.bytes().is_none() {
             return Err("Resolve the blocking conversion findings before export".into());
         }
         let prepared = prepared.clone();
@@ -157,24 +157,15 @@ impl Documents {
                 let start = Instant::now();
                 checkpoint(&cancel, start)?;
                 let path = new_output::resolve(&path).map_err(destination_error)?;
-                if path
+                let extension = prepared.proposal.report().options.target.extension();
+                if !path
                     .extension()
                     .and_then(|e| e.to_str())
-                    .and_then(subtitle_formats::Format::from_extension)
-                    != Some(prepared.proposal.report().options.target.format())
+                    .is_some_and(|e| e.eq_ignore_ascii_case(extension))
                 {
                     return Err(WorkerFailure::export(
                         ExportFailure::Extension,
-                        format!(
-                            "Converted output must use .{}",
-                            prepared
-                                .proposal
-                                .report()
-                                .options
-                                .target
-                                .format()
-                                .extension()
-                        ),
+                        format!("Converted output must use .{extension}"),
                     ));
                 }
                 if let Some(source) = &prepared.source_path {
@@ -195,9 +186,8 @@ impl Documents {
                     &path,
                     prepared
                         .proposal
-                        .output()
-                        .ok_or("Conversion has no publishable output")?
-                        .as_bytes(),
+                        .bytes()
+                        .ok_or("Conversion has no publishable output")?,
                     || checkpoint(&cancel, start),
                 )
                 .map_err(write_error)?;

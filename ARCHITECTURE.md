@@ -188,6 +188,8 @@ history when a caller applies the replacement plan.
 
 The pure `ass_transfer` module converts selected ASS/SSA events in accepted document order using the conversion text encoder. It validates canonical bytes through the SRT transfer reader and returns typed losses before the desktop writes its clipboard. The desktop captures selected cues and the shared source under the version lock, then converts and writes on the blocking worker.
 
+`vsf-application::conversion` owns [export-only EBU STL](docs/format-conversion.md#ebu-stl-25-fps-export-only). A reviewed proposal owns either text or binary data. The desktop worker publishes its byte view through the same revision, cancellation and no-replace checks. The frontend receives only the report and receipt. An export target need not be an editable `subtitle-formats` source; STL is never registered for Open, Save or recovery.
+
 The pure `ass_transfer_input` reader selects one grammar at the leading record and checks external ASS/SSA transfer budgets before cloning event text. Full scripts use the format parser. Fragments resolve a declared schema or validate canonical positional Dialogue records. All inputs reach the same SRT paste plan and version-checked editor operation.
 
 The desktop clipboard owner lazily starts one thread. That thread alone opens,

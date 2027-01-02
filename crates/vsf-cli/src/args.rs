@@ -38,6 +38,8 @@ pub enum Command {
     Fix(Fix),
     /// Check subtitle authoring rules or binary EBU STL without changing the file.
     Check(Check),
+    /// Convert text subtitles to a new file using its extension.
+    Export(Export),
     /// Summarize accepted subtitle metrics without changing the file.
     Stats(Stats),
     /// Transfer SRT/ASS/SSA/WebVTT timings between versions of the same programme.
@@ -176,6 +178,34 @@ fn parse_plugin_setting(text: &str) -> Result<(String, serde_json::Value), Strin
         serde_json::from_str(value).map_err(|e| format!("Invalid setting JSON: {e}"))?,
     ))
 }
+#[derive(Args)]
+#[command(
+    after_help = "The output extension selects the format. Existing files are never replaced.\nLosses require --accept with the review ID from the same input, options and output path.\nExit codes: 0 written or clean preview, 1 blocked conversion, 2 invalid input/limit, 3 review required, 5 IO, 6 changed input or review, 130 cancelled."
+)]
+pub struct Export {
+    /// SRT, ASS or SSA source, up to 16 MiB.
+    #[arg(long, value_name = "FILE")]
+    pub subtitles: PathBuf,
+    /// Confirm the input encoding for legacy files (for example windows-1252 or cp932).
+    #[arg(long, value_name = "CODEC")]
+    pub encoding: Option<vsf_application::encoding::Codec>,
+    /// New .srt, .ass, .ssa or .stl (EBU STL25.01) file in a different format.
+    #[arg(short, long, value_name = "FILE")]
+    pub output: PathBuf,
+    /// Report the proposed conversion without writing a file.
+    #[arg(long, conflicts_with = "accept")]
+    pub preview: bool,
+    /// Allow nearest-frame (STL) or centisecond (ASS/SSA) rounding, ties later. Changes still need review.
+    #[arg(long)]
+    pub round: bool,
+    /// Write only if the recomputed export matches this review ID.
+    #[arg(long, value_name = "ID", value_parser = parse_review_id)]
+    pub accept: Option<String>,
+    /// Emit the versioned export report as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
 fn parse_review_id(text: &str) -> Result<String, String> {
     if text.len() != 64
         || !text

@@ -188,7 +188,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           chosenKind = args.kind!;
           suggested = args.current!;
-          return pickerCancel ? null : `/fixture/export.${view.options.target}`;
+          return pickerCancel
+            ? null
+            : `/fixture/export.${view.options.target === 'stl25' ? 'stl' : view.options.target}`;
         case 'conversion_publish':
           published++;
           if (language) {
@@ -550,6 +552,7 @@ async function lifecycle() {
   }
   for (const [path, target, expected] of [
     ['/with.dots/name.srt', 'ass', '/with.dots/name.converted.ass'],
+    ['/with.dots/name.srt', 'stl25', '/with.dots/name.converted.stl'],
     ['C:\\with.dots\\name.srt', 'ssa', 'C:\\with.dots\\name.converted.ssa'],
     ['/home/.subtitles', 'srt', '/home/.subtitles.converted.srt'],
   ] as const) {
@@ -572,7 +575,8 @@ async function lifecycle() {
     const choice = h.state.choices[0]!;
     assert(
       choice.current === expected &&
-        choice.kind.toLowerCase() === `export${target}`,
+        choice.kind.toLowerCase() ===
+          `export${target === 'stl25' ? 'stl' : target}`,
       'Incorrect destination filter or suggestion',
     );
     assert(
@@ -582,7 +586,7 @@ async function lifecycle() {
     h.dispose();
   }
   passed(
-    'All three destination filters suggest separate filenames across POSIX, Windows and hidden paths',
+    'Destination filters suggest separate filenames across POSIX, Windows and hidden paths',
   );
 }
 
@@ -618,6 +622,24 @@ async function run() {
         '[aria-label="Conversion precision"]',
       )!.value === 'exact',
       'Timing rounding was enabled by default',
+    );
+    select('Conversion format', 'stl25');
+    await tick();
+    assert(
+      host.textContent!.includes('EBU STL') &&
+        host.textContent!.includes('Nearest frame (40 ms)') &&
+        !host.textContent!.includes('Nearest 10 ms'),
+      'Missing export-only STL profile or incorrect precision',
+    );
+    select('Conversion precision', 'nearest');
+    await tick();
+    select('Conversion format', 'ass');
+    await tick();
+    assert(
+      host.querySelector<HTMLSelectElement>(
+        '[aria-label="Conversion precision"]',
+      )!.value === 'exact',
+      'Rounding consent leaked between formats',
     );
     button('Review conversion').click();
     await until(() => host.textContent!.includes('Export is blocked'));
@@ -756,6 +778,28 @@ async function run() {
     passed(
       'Styled sources offer SRT conversion with explicit loss reporting and stale publication refusal',
     );
+    pickerCancel = false;
+    await show();
+    select('Conversion format', 'stl25');
+    await tick();
+    button('Review conversion').click();
+    await until(
+      () => !!host.querySelector('[aria-label="Conversion loss report"]'),
+    );
+    button('Choose new output file…').click();
+    await until(
+      () => !!host.querySelector('[aria-label="Conversion exported"]'),
+    );
+    assert(
+      String(chosenKind) === 'exportStl' &&
+        String(suggested) === '/fixture/source.converted.stl' &&
+        host.textContent!.includes('/fixture/export.stl') &&
+        !host.textContent!.includes('Use Open Subtitles') &&
+        host.textContent!.includes('STL is export only'),
+      'STL receipt must identify a separate, non-editable binary file',
+    );
+    await hide();
+    passed('STL uses its own destination and keeps the original for editing');
     await lifecycle();
     heading.textContent = `PASS: all ${output.querySelectorAll('li').length} conversion checks`;
   } catch (error) {

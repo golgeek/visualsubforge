@@ -2173,7 +2173,8 @@ export type vsf_application_conversion_ConversionExample = {
   detail: string;
 };
 
-export type vsf_application_conversion_ConversionFormat = 'srt' | 'ass' | 'ssa';
+export type vsf_application_conversion_ConversionFormat =
+  'srt' | 'ass' | 'ssa' | 'stl25';
 
 export type vsf_application_conversion_ConversionIssue = {
   code: string;
@@ -2202,7 +2203,7 @@ export type visualsubforge_conversion_review_ConversionPhase =
 
 export type vsf_application_conversion_ConversionPrecision =
   | 'exact'
-  /**  Round each endpoint to the nearest 10 ms, with ties rounding upward. */
+  /**  Round each endpoint to the nearest target tick, ties upward. */
   | 'nearest';
 
 export type vsf_application_conversion_ConversionReport = {
@@ -3011,6 +3012,7 @@ export type visualsubforge_desktop_FileChoice =
   | 'exportSrt'
   | 'exportAss'
   | 'exportSsa'
+  | 'exportStl'
   | 'project'
   | 'legacyProject'
   | 'saveProject'
