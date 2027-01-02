@@ -339,7 +339,25 @@ export type ConversionOptions = Parameters<typeof commands.conversionStart>[2];
 export const conversionStart = (
   document: Pick<DocumentSnapshot, 'generation' | 'revision'>,
   options: ConversionOptions,
-) => commands.conversionStart(document.generation, document.revision, options);
+  studio: StlRequest | null = null,
+) =>
+  commands.conversionStart(
+    document.generation,
+    document.revision,
+    options,
+    studio,
+  );
+export type StlRequest = NonNullable<
+  Parameters<typeof commands.conversionStart>[3]
+>;
+export type StlProof = Awaited<ReturnType<typeof commands.stlProof>>;
+export const stlCueLayout = (
+  generation: number,
+  revision: number,
+  cueId: number,
+) => commands.stlCueLayout(generation, revision, cueId);
+export const stlProof = (id: number) => commands.stlProof(id);
+export const stlSave = (id: number, path: string) => commands.stlSave(id, path);
 export const conversionView = (id: number) => commands.conversionView(id);
 export async function conversionCancel(id: number): Promise<void> {
   await commands.conversionCancel(id);

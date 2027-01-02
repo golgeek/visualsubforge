@@ -1,6 +1,7 @@
 use super::{MAX_CUE_BYTES, Projection};
 use crate::quality::{Error, Result};
 use serde::{Deserialize, Serialize};
+use subtitle_formats::ass;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -9,6 +10,7 @@ pub enum Format {
     Bold,
     Italic,
     Underline,
+    LineColor { rgb: [u8; 3], extended: bool },
 }
 #[derive(Debug, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -29,6 +31,7 @@ pub fn format_selection(source: &str, start: u32, end: u32, style: Format) -> Re
         style,
         None,
         subtitle_formats::Format::Srt,
+        None,
     )
 }
 pub fn format_webvtt_selection(
@@ -44,6 +47,7 @@ pub fn format_webvtt_selection(
         style,
         None,
         subtitle_formats::Format::WebVtt,
+        None,
     )
 }
 pub fn format_ass_selection(
@@ -60,8 +64,61 @@ pub fn format_ass_selection(
         style,
         Some(inherited),
         subtitle_formats::Format::Ass,
+        None,
     )
 }
+
+/// Resolve the draft style and script wrapping from the same document snapshot.
+pub fn format_ass_draft(
+    source: &str,
+    start: u32,
+    end: u32,
+    style: Format,
+    script: &ass::Source,
+    style_name: &str,
+) -> Result<Formatted> {
+    let definition = script
+        .styles()
+        .iter()
+        .find(|style| style.name == style_name)
+        .ok_or_else(|| {
+            Error::Invalid(
+                "The assigned style is undefined; choose an existing style before formatting"
+                    .into(),
+            )
+        })?;
+    let emphasis = |field: &str| {
+        definition
+            .fields
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(field))
+            .map(|(_, value)| value.trim())
+            .unwrap_or("0")
+            .parse::<i32>()
+            .map(|value| value != 0)
+            .map_err(|_| {
+                Error::Invalid(format!(
+                    "Style {field} is not a valid integer; edit tags manually"
+                ))
+            })
+    };
+    let inherited = match style {
+        Format::Bold => Some(emphasis("Bold")?),
+        Format::Italic => Some(emphasis("Italic")?),
+        Format::Underline => Some(emphasis("Underline")?),
+        Format::LineColor { .. } => None,
+    };
+    format_selection_inherited(
+        source,
+        start,
+        end,
+        style,
+        inherited,
+        subtitle_formats::Format::Ass,
+        Some(script),
+    )
+}
+
 fn format_selection_inherited(
     source: &str,
     start: u32,
@@ -69,6 +126,7 @@ fn format_selection_inherited(
     style: Format,
     inherited: Option<bool>,
     format: subtitle_formats::Format,
+    script: Option<&ass::Source>,
 ) -> Result<Formatted> {
     if source.len() > MAX_CUE_BYTES || source.contains(['\r', '\0']) {
         return Err(Error::Invalid(
@@ -89,6 +147,14 @@ fn format_selection_inherited(
         .ok_or_else(|| Error::Invalid("Selection splits a Unicode character.".into()))?;
     let b =
         byte(end).ok_or_else(|| Error::Invalid("Selection splits a Unicode character.".into()))?;
+    let style = match style {
+        Format::Bold => 'b',
+        Format::Italic => 'i',
+        Format::Underline => 'u',
+        Format::LineColor { rgb, extended } => {
+            return super::line_color::apply(source, a..b, format, script, rgb, extended);
+        }
+    };
     if a >= b {
         return Err(Error::Invalid("Select the text to format first.".into()));
     }
@@ -107,11 +173,7 @@ fn format_selection_inherited(
             "Selection splits a Unicode character.".into(),
         ));
     }
-    let style = match style {
-        Format::Bold => 'b',
-        Format::Italic => 'i',
-        Format::Underline => 'u',
-    };
+
     let open = if let Some(inherited) = inherited {
         format!("{{\\{style}{}}}", u8::from(!inherited))
     } else {

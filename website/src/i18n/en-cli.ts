@@ -42,6 +42,12 @@ export const cli = {
       video: 'No',
     },
     {
+      name: 'export',
+      slug: 'export',
+      description: 'Convert subtitles to a new file and review any losses.',
+      video: 'No',
+    },
+    {
       name: 'compare',
       slug: 'compare',
       description:
@@ -57,7 +63,8 @@ export const cli = {
     {
       name: 'check',
       slug: 'check',
-      description: 'Check subtitles against a quality profile.',
+      description:
+        'Check text subtitles against a profile or inspect binary EBU STL.',
       video: 'No',
     },
     {
@@ -100,6 +107,7 @@ printf '%s\\n' '1' '00:00:01,000 --> 00:00:03,500' 'Example cue.' '' | \\
     review: 'vsf review show round-1.vsfreview --json',
     check:
       'vsf check --subtitles tos-quality.fr.srt --profile vsf-default --json',
+    checkStl: 'vsf check --subtitles captions.stl --json',
     stats:
       'vsf stats --subtitles tos-quality.fr.srt --profile vsf-default --json',
     timing: `${featureCommands.timing.split('\n\n')[0]} --json`,

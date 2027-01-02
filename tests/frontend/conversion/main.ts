@@ -16,10 +16,13 @@ import {
 } from '../../../src/lib/client';
 import {
   conversionReview,
+  stlPassed,
+  stlFailed,
   conversionBlocked,
   styledDocument,
 } from '../ipc-contract-samples';
 
+const studio = new URLSearchParams(location.search).has('studio');
 const language = new URLSearchParams(location.search).get('language');
 const host = document.querySelector<HTMLElement>('#test')!;
 const heading = document.querySelector('#result')!;
@@ -65,9 +68,24 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
+import { blank } from '../../../src/lib/authoring/stl-draft';
 function snapshot(): DocumentSnapshot {
   return {
     ...structuredClone(emptyDocument),
+    ...(new URLSearchParams(location.search).has('master')
+      ? {
+          stlSource: {
+            name: 'demo.stl',
+            openAttributes: 2,
+            settings: {
+              ...blank().settings,
+              originalTitle: 'Mire',
+              episodeTitle: 'Essai',
+              placements: [{ cueId: '1', row: 3, align: 0, offsets: [5] }],
+            },
+          },
+        }
+      : {}),
     loaded: true,
     generation: 1,
     revision: 2,
@@ -118,6 +136,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       command: string,
       args: {
         options?: ConversionOptions;
+        studio?: unknown;
         kind?: FileChoice;
         current?: string;
         path?: string;
@@ -126,10 +145,11 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
       switch (command) {
         case 'conversion_start': {
           requested++;
+          if (args.studio) host.dataset.studio = JSON.stringify(args.studio);
           view = review(
             args.options!,
             doc,
-            !doc.format && args.options!.precision === 'exact',
+            !studio && !doc.format && args.options!.precision === 'exact',
           );
           view.id = requested;
           if (language) {
@@ -146,7 +166,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               });
             }
           }
-          if (holdPreparation || (language && requested === 1)) {
+          if (holdPreparation || (!studio && language && requested === 1)) {
             view.phase = 'preparing';
             view.report = null;
           } else if (
@@ -168,6 +188,19 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           return requested;
         }
+        case 'stl_cue_layout':
+          host.dataset.projection = JSON.stringify(args);
+          if (new URLSearchParams(location.search).has('reposition'))
+            return [2, { cueId: '1', row: 4, align: 0, offsets: [0, 2] }];
+          return new URLSearchParams(location.search).has('position')
+            ? [2, { cueId: '1', row: 5, align: 0, offsets: [0, 1] }]
+            : [1, null];
+        case 'stl_proof':
+          return structuredClone(host.dataset.failed ? stlFailed : stlPassed);
+        case 'stl_save':
+          if (host.dataset.rejectReport) throw new Error('Already exists');
+          host.dataset.saved = args.path;
+          return;
         case 'conversion_view':
           if (language && host.dataset.lost)
             throw new Error('IO /données/été.ass');
@@ -188,7 +221,9 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           }
           chosenKind = args.kind!;
           suggested = args.current!;
-          return pickerCancel ? null : `/fixture/export.${view.options.target}`;
+          return pickerCancel
+            ? null
+            : `/fixture/export.${view.options.target === 'stl25' ? 'stl' : view.options.target}`;
         case 'conversion_publish':
           published++;
           if (language) {
@@ -550,6 +585,7 @@ async function lifecycle() {
   }
   for (const [path, target, expected] of [
     ['/with.dots/name.srt', 'ass', '/with.dots/name.converted.ass'],
+    ['/with.dots/name.srt', 'stl25', '/with.dots/name.converted.stl'],
     ['C:\\with.dots\\name.srt', 'ssa', 'C:\\with.dots\\name.converted.ssa'],
     ['/home/.subtitles', 'srt', '/home/.subtitles.converted.srt'],
   ] as const) {
@@ -572,7 +608,8 @@ async function lifecycle() {
     const choice = h.state.choices[0]!;
     assert(
       choice.current === expected &&
-        choice.kind.toLowerCase() === `export${target}`,
+        choice.kind.toLowerCase() ===
+          `export${target === 'stl25' ? 'stl' : target}`,
       'Incorrect destination filter or suggestion',
     );
     assert(
@@ -582,7 +619,7 @@ async function lifecycle() {
     h.dispose();
   }
   passed(
-    'All three destination filters suggest separate filenames across POSIX, Windows and hidden paths',
+    'Destination filters suggest separate filenames across POSIX, Windows and hidden paths',
   );
 }
 
@@ -590,8 +627,31 @@ async function run() {
   try {
     if (language) startInterface(language);
     await subtitles.command({ kind: 'status' });
+    if (new URLSearchParams(location.search).has('reposition')) {
+      const { stlLive } =
+        await import('../../../src/lib/authoring/stl-live.svelte');
+      const previous = stlLive.forDocument(subtitles, subtitles.snapshot);
+      stlLive.remember({
+        ...previous,
+        settings: {
+          ...previous.settings,
+          placements: [{ cueId: '1', row: 3, align: 0, offsets: [2, 9] }],
+        },
+      });
+      doc = {
+        ...doc,
+        revision: doc.revision + 1,
+        cues: [
+          {
+            ...doc.cues[0]!,
+            text: '{\\pos(79,86)}{\\1c&H00FFFF&}Été à Paris{\\1c}\nBonjour !',
+          },
+        ],
+      };
+      await subtitles.command({ kind: 'status' });
+    }
     subtitles.select(1);
-    subtitles.text = 'unapplied';
+    if (!studio) subtitles.text = 'unapplied';
     await show();
     if (language) return;
     assert(
@@ -618,6 +678,24 @@ async function run() {
         '[aria-label="Conversion precision"]',
       )!.value === 'exact',
       'Timing rounding was enabled by default',
+    );
+    select('Conversion format', 'stl25');
+    await tick();
+    assert(
+      host.textContent!.includes('EBU STL') &&
+        host.textContent!.includes('Nearest frame (40 ms)') &&
+        !host.textContent!.includes('Nearest 10 ms'),
+      'Missing export-only STL profile or incorrect precision',
+    );
+    select('Conversion precision', 'nearest');
+    await tick();
+    select('Conversion format', 'ass');
+    await tick();
+    assert(
+      host.querySelector<HTMLSelectElement>(
+        '[aria-label="Conversion precision"]',
+      )!.value === 'exact',
+      'Rounding consent leaked between formats',
     );
     button('Review conversion').click();
     await until(() => host.textContent!.includes('Export is blocked'));
@@ -756,6 +834,28 @@ async function run() {
     passed(
       'Styled sources offer SRT conversion with explicit loss reporting and stale publication refusal',
     );
+    pickerCancel = false;
+    await show();
+    select('Conversion format', 'stl25');
+    await tick();
+    button('Review conversion').click();
+    await until(
+      () => !!host.querySelector('[aria-label="Conversion loss report"]'),
+    );
+    button('Choose new output file…').click();
+    await until(
+      () => !!host.querySelector('[aria-label="Conversion exported"]'),
+    );
+    assert(
+      String(chosenKind) === 'exportStl' &&
+        String(suggested) === '/fixture/source.converted.stl' &&
+        host.textContent!.includes('/fixture/export.stl') &&
+        !host.textContent!.includes('Use Open Subtitles') &&
+        host.textContent!.includes('Reopen the exported STL'),
+      'STL receipt must explain how to open the new binary copy',
+    );
+    await hide();
+    passed('STL uses its own destination and keeps the original for editing');
     await lifecycle();
     heading.textContent = `PASS: all ${output.querySelectorAll('li').length} conversion checks`;
   } catch (error) {

@@ -44,7 +44,7 @@ export function classifyFiles(paths: string[], text = english): OpenFile[] {
       throw new Error(text.t('start:invalidPath'));
     if (hasProjectExtension(path)) return { path, kind: 'project' };
     if (extension === 'vssprj') return { path, kind: 'legacy' };
-    if (['srt', 'ass', 'ssa', 'vtt'].includes(extension ?? ''))
+    if (['srt', 'ass', 'ssa', 'vtt', 'stl'].includes(extension ?? ''))
       return { path, kind: 'subtitles' };
     if (media.has(extension ?? '')) return { path, kind: 'media' };
     throw new Error(text.t('start:unsupportedFile'));

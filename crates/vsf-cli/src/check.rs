@@ -1,6 +1,6 @@
 //! Output/argument adapter only; both application callers share the evaluator.
 use crate::args::Check;
-use std::{io::Write, path::Path};
+use std::{io::Write, sync::atomic::AtomicBool};
 use vsf_application::{
     quality::{self, Error, Profile},
     resync::Cancellation,
@@ -14,10 +14,41 @@ pub fn error_code(error: &Error) -> u8 {
     }
 }
 
-pub fn run(args: Check, cancel: &Cancellation) -> quality::Result<u8> {
-    let profile = match Profile::builtin(&args.profile) {
+pub fn run(
+    args: Check,
+    cancel: &Cancellation,
+    file_cancel: &AtomicBool,
+) -> Result<u8, (u8, String)> {
+    if args
+        .subtitles
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
+    {
+        if args.encoding.is_some() {
+            return Err((2, "--encoding is not valid for binary EBU STL".into()));
+        }
+        return super::stl_check::run(
+            &args.subtitles,
+            args.profile.as_deref(),
+            args.last_picture.as_deref(),
+            args.json,
+            file_cancel,
+        );
+    }
+    if args.last_picture.is_some() {
+        return Err((2, "--last-picture requires an .stl file".into()));
+    }
+    authoring(args, cancel).map_err(|error| (error_code(&error), error.to_string()))
+}
+
+fn authoring(args: Check, cancel: &Cancellation) -> quality::Result<u8> {
+    let path = args
+        .profile
+        .as_deref()
+        .ok_or_else(|| Error::Invalid("--profile is required for text subtitles".into()))?;
+    let profile = match path.to_str().and_then(Profile::builtin) {
         Some(profile) => profile,
-        None => quality::read_profile(Path::new(&args.profile))?,
+        None => quality::read_profile(path)?,
     };
     let (report, choice) =
         quality::check_encoded(&args.subtitles, &profile, args.encoding, |_, _| {

@@ -317,7 +317,12 @@ fn make_file(
             &mut *check,
         )?;
         view.issues = record.report.issues;
-        (record.output, "ass")
+        let text = match record.output {
+            Some(super::Payload::Text(text)) => Some(text),
+            Some(super::Payload::Binary(_)) => return Err("Expected an ASS text export.".into()),
+            None => None,
+        };
+        (text, "ass")
     };
     view.cues = ids.len() as u32;
     let Some(text) = text else { return Ok(vec![]) };

@@ -42,7 +42,7 @@
     subtitles: DocumentSession;
     projects: Pick<
       ProjectWorkflow,
-      'path' | 'referenceChanged' | 'standaloneSave'
+      'path' | 'referenceChanged' | 'standaloneSave' | 'studioDirty'
     >;
     nativeMenus: boolean;
     diagnostics: boolean;
@@ -60,6 +60,7 @@
   const status = $derived(media.status);
   const documentName = $derived(
     doc.path?.split(/[\\/]/).pop() ??
+      doc.stlSource?.name ??
       doc.extractedFrom?.suggested_name ??
       (doc.loaded ? interfaceText().t('recovery:untitled') : t('noSubtitles')),
   );
@@ -76,6 +77,7 @@
   );
   const changes = $derived(
     [
+      projects.studioDirty && 'STL',
       doc.projectRulesDirty && t('rules'),
       doc.review?.dirty && t('review'),
       doc.translation?.dirty && t('translation'),

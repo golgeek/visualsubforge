@@ -136,6 +136,7 @@
   "openReplaced": "Ouverture remplacée. Réessayez.",
   "openFailed": "Ouverture du projet impossible. Réessayez.",
   "encodingPending": "Sous-titres enregistrés. Impossible de mettre à jour l’encodage du projet. Vérifiez le projet et enregistrez-le à nouveau.",
+  "discardStudio": "Si vous abandonnez, vous perdrez les réglages et placements STL non enregistrés.",
   "groupConflict": "Ouvrez Groupes de calage pour vérifier les sous-titres modifiés avant d’enregistrer.",
   "saveGroupsFirst": "Enregistrez les sous-titres avant d’enregistrer les groupes de calage."
 }

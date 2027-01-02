@@ -25,9 +25,11 @@ export const fileFilters = {
   reviewPackage: 'filterReview',
   saveReviewPackage: 'filterSaveReview',
   comparisonReport: 'filterReport',
+  stlReport: 'filterStlReport',
   exportSrt: 'filterConverted',
   exportAss: 'filterConverted',
   exportSsa: 'filterConverted',
+  exportStl: 'filterConverted',
   project: 'filterProject',
   legacyProject: 'filterLegacy',
   saveProject: 'filterProject',
@@ -42,7 +44,10 @@ export function fileDialogLabels(kind: FileChoice, text: i18n) {
   const t = text.getFixedT(null, 'fileDialogs');
   const filter = fileFilters[kind];
   const title =
-    kind === 'exportSrt' || kind === 'exportAss' || kind === 'exportSsa'
+    kind === 'exportSrt' ||
+    kind === 'exportAss' ||
+    kind === 'exportSsa' ||
+    kind === 'exportStl'
       ? t('exportConverted')
       : t(kind);
   return { title, filter: filter ? t(filter) : '' };

@@ -49,7 +49,11 @@ pub enum EncodingChange {
     },
 }
 
-pub(crate) type ProjectSource = (Option<assignments::TimingGroups>, Option<SourceEncoding>);
+pub(crate) type ProjectSource<'a> = (
+    Option<assignments::TimingGroups>,
+    Option<SourceEncoding>,
+    super::studio::Studio<'a>,
+);
 
 impl Documents {
     pub(crate) fn confirmed_source(&self, path: &Path) -> Option<SourceEncoding> {

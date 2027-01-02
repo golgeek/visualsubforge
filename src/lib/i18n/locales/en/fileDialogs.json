@@ -27,6 +27,8 @@
   "saveTimingPreset": "Export Timing Preset",
   "qualityPreset": "Import Quality Profile",
   "saveQualityPreset": "Export Quality Profile",
+  "stlReport": "Save STL quality report",
+  "filterStlReport": "STL QC (JSON)",
   "filterSubtitles": "Subtitles",
   "filterFont": "Single fonts",
   "filterPlugin": "Plugin manifest",

@@ -260,6 +260,7 @@ Undo.
 
 | Flag | Coverage and additional prerequisites |
 | --- | --- |
+| `--stl` | Run alone on the default desktop test build. Edit text and revision from a synthetic EBU STL, save and reopen the project, review the teletext proof and verify the exact exported bytes. Uses the system language unless `VSF_STL_UI_LANGUAGE=fr` or `VSF_STL_UI_LANGUAGE=en` is set for the isolated profile. See [independent STL check](#independent-stl-check) for optional IRT validation. |
 | `--extraction=accept` | Selects the second embedded SRT track, opens it outside the attached project, saves it, closes it and reopens it. Checks provenance, exact SRT bytes and reopened cues. Uses the default test build and FFmpeg/ffprobe on PATH. |
 | `--extraction=cancel` | Cancels at the project confirmation after FFmpeg prepares the selected track. Checks the previous Rust document snapshot, project attachment and original files. Same prerequisites as acceptance. |
 | `--scene-quit-save` | Opens a version 3 scene cache, runs a Standard rescan, quits normally and checks the new version and cuts on disk. |
@@ -824,3 +825,21 @@ Record results and link evidence on [#453](https://github.com/golgeek/visualsubf
 Review screenshots before claiming correct rendering. Physical scaling, human
 tap timing, output latency, GPU-specific artifacts, other platforms, French
 layout and external players still require separate acceptance.
+
+## Independent STL check
+
+Set `VSF_STL_SCF_ROOT` to a local [IRT SCF](https://github.com/IRT-Open-Source/scf/tree/dc839a1d9178986a313f687eb8742bae53b41535)
+checkout at `dc839a1d9178986a313f687eb8742bae53b41535` with `python3` and
+`xmllint` available. For example, on macOS or Linux:
+
+```sh
+VSF_STL_SCF_ROOT=/path/to/scf VSF_STL_UI_LANGUAGE=fr npm run test:desktop -- --stl
+```
+
+This test downloads nothing. It checks the converter and schema hashes, decodes
+`data/reviewed.stl` (not the input), validates its XML offline and checks the
+revision, country, display mode, block count and both texts. `receipt.json`
+records the output and XML digests. A missing or mismatched tool fails this
+opt-in check. Without the variable the byte comparison still runs, but no IRT
+result is claimed. XML validation alone cannot prove binary equivalence or
+receiver compatibility.

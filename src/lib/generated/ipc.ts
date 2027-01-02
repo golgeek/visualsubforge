@@ -511,11 +511,18 @@ export const commands = {
     generation: number,
     revision: number,
     options: vsf_application_conversion_ConversionOptions,
+    studio: {
+      settings: vsf_application_conversion_stl_StlSettings_Deserialize;
+      profile: string;
+      lastPicture: string;
+      normalizeOpenAttributes?: boolean;
+    } | null,
   ) =>
     __TAURI_INVOKE<number>('conversion_start', {
       generation,
       revision,
       options,
+      studio,
     }),
   conversionView: (id: number) =>
     __TAURI_INVOKE<visualsubforge_conversion_review_ConversionReview>(
@@ -526,6 +533,17 @@ export const commands = {
     __TAURI_INVOKE<null>('conversion_cancel', { id }),
   conversionPublish: (id: number, path: string) =>
     __TAURI_INVOKE<null>('conversion_publish', { id, path }),
+  stlCueLayout: (generation: number, revision: number, cueId: number) =>
+    __TAURI_INVOKE<
+      [number, vsf_application_conversion_stl_StlPlacement_Serialize | null]
+    >('stl_cue_layout', { generation, revision, cueId }),
+  stlProof: (id: number) =>
+    __TAURI_INVOKE<visualsubforge_conversion_review_StlProof_Serialize>(
+      'stl_proof',
+      { id },
+    ),
+  stlSave: (id: number, path: string) =>
+    __TAURI_INVOKE<null>('stl_save', { id, path }),
   textStart: (
     generation: number,
     revision: number,
@@ -929,6 +947,7 @@ export type visualsubforge_media_Action =
   | { kind: 'status' }
   | { kind: 'pause'; paused: boolean }
   | { kind: 'seek'; seconds: number }
+  | { kind: 'teletext'; preview: visualsubforge_media_TeletextPreview | null }
   | { kind: 'previewPoint'; seconds: number }
   | {
       kind: 'startRun';
@@ -2173,7 +2192,8 @@ export type vsf_application_conversion_ConversionExample = {
   detail: string;
 };
 
-export type vsf_application_conversion_ConversionFormat = 'srt' | 'ass' | 'ssa';
+export type vsf_application_conversion_ConversionFormat =
+  'srt' | 'ass' | 'ssa' | 'stl25';
 
 export type vsf_application_conversion_ConversionIssue = {
   code: string;
@@ -2202,7 +2222,7 @@ export type visualsubforge_conversion_review_ConversionPhase =
 
 export type vsf_application_conversion_ConversionPrecision =
   | 'exact'
-  /**  Round each endpoint to the nearest 10 ms, with ties rounding upward. */
+  /**  Round each endpoint to the nearest target tick, ties upward. */
   | 'nearest';
 
 export type vsf_application_conversion_ConversionReport = {
@@ -2598,6 +2618,27 @@ export type vsf_application_encoding_Decoding = {
   evidence: vsf_application_encoding_Evidence;
 };
 
+export type vsf_application_stl_check_profile_Delivery = {
+  tail: vsf_application_stl_check_profile_Tail;
+  tail_frames: number | null;
+  errors: number;
+  warnings: number;
+  omitted: number;
+  max_text_lines: number;
+  /**  Visible lines by alpha colour index. A multicolour line may count in several bins. */
+  colour_lines: [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  diagnostics: vsf_application_stl_check_profile_Finding[];
+};
+
 export type visualsubforge_preferences_appearance_Density =
   'comfortable' | 'compact';
 
@@ -2620,6 +2661,16 @@ export type vsf_application_language_analysis_Detail = {
   word: string;
   replacement: string | null;
   manualReason: string | null;
+};
+
+export type vsf_application_stl_check_Diagnostic = {
+  code: string;
+  field: string;
+  /**  Zero-based byte offset in the file; may be EOF for missing bytes. */
+  offset: number;
+  /**  One-based physical TTI block, independent of the stored subtitle number. */
+  block: number | null;
+  message: string;
 };
 
 export type visualsubforge_document_review_discussion_Discussion =
@@ -3008,9 +3059,11 @@ export type visualsubforge_desktop_FileChoice =
   | 'reviewPackage'
   | 'saveReviewPackage'
   | 'comparisonReport'
+  | 'stlReport'
   | 'exportSrt'
   | 'exportAss'
   | 'exportSsa'
+  | 'exportStl'
   | 'project'
   | 'legacyProject'
   | 'saveProject'
@@ -3066,6 +3119,18 @@ export type vsf_application_quality_check_Finding = {
   expected: string;
   explanation: string;
   language: vsf_application_language_analysis_Detail | null;
+};
+
+export type vsf_application_stl_check_profile_Finding = {
+  code: string;
+  severity: string;
+  field: string;
+  offset: number;
+  block: number | null;
+  subtitle: number | null;
+  timecode: string | null;
+  line: number | null;
+  message: string;
 };
 
 export type visualsubforge_quality_check_FindingView =
@@ -3228,7 +3293,15 @@ export type visualsubforge_font_review_FontReview_Serialize = {
 };
 
 export type vsf_application_text_formatting_Format =
-  'bold' | 'italic' | 'underline';
+  | 'bold'
+  | 'italic'
+  | 'underline'
+  | {
+      lineColor: {
+        rgb: [number, number, number];
+        extended: boolean;
+      };
+    };
 
 export type visualsubforge_document_FormatView = {
   name: string;
@@ -4464,6 +4537,13 @@ export type vsf_application_quality_profile_Profile =
   | vsf_application_quality_profile_Profile_Serialize
   | vsf_application_quality_profile_Profile_Deserialize;
 
+export type vsf_application_stl_check_profile_ProfileReport = {
+  schema_version: number;
+  status: vsf_application_stl_check_Status;
+  structure: vsf_application_stl_check_Report;
+  delivery: vsf_application_stl_check_profile_Delivery;
+};
+
 export type vsf_application_quality_profile_Profile_Deserialize = {
   version: number;
   kind: vsf_application_quality_profile_Kind;
@@ -4621,6 +4701,8 @@ export type visualsubforge_project_Project_Deserialize = {
   options: visualsubforge_project_Options_Deserialize;
   scenes: visualsubforge_scenes_Saved_Deserialize | null;
   manualMarkers?: visualsubforge_project_markers_ManualMarkers_Deserialize | null;
+  /**  Optional STL project metadata (placement exceptions, GSI, profile, last picture). */
+  stl?: visualsubforge_project_StlProjectData_Deserialize | null;
 };
 
 export type visualsubforge_project_Project_Serialize = {
@@ -4637,6 +4719,8 @@ export type visualsubforge_project_Project_Serialize = {
   options: visualsubforge_project_Options_Serialize;
   scenes: visualsubforge_scenes_Saved_Serialize | null;
   manualMarkers?: visualsubforge_project_markers_ManualMarkers_Serialize | null;
+  /**  Optional STL project metadata (placement exceptions, GSI, profile, last picture). */
+  stl?: visualsubforge_project_StlProjectData_Serialize | null;
 };
 
 export type vsf_application_text_selection_Property =
@@ -4976,6 +5060,23 @@ export type visualsubforge_document_translation_Reply_Serialize = {
   context: visualsubforge_document_translation_TranslationSummary_Serialize | null;
   job: visualsubforge_document_translation_JobView | null;
   document: visualsubforge_document_Snapshot_Serialize | null;
+};
+
+export type vsf_application_stl_check_Report = {
+  schema_version: number;
+  status: vsf_application_stl_check_Status;
+  blocks: number;
+  subtitles: number;
+  groups: number;
+  fps: number | null;
+  max_row_bytes: number;
+  max_row_characters: number;
+  max_row_cells: number;
+  max_rows: number;
+  errors: number;
+  unsupported: number;
+  omitted: number;
+  diagnostics: vsf_application_stl_check_Diagnostic[];
 };
 
 export type visualsubforge_quality_check_Request = {
@@ -5861,6 +5962,7 @@ export type vsf_application_review_package_threads_SnapshotCue = {
 };
 
 export type visualsubforge_document_Snapshot_Deserialize = {
+  stlSource: visualsubforge_document_StlSourceView_Deserialize | null;
   decoding: vsf_application_encoding_Decoding | null;
   groupsDirty: boolean;
   groupsConflict: boolean;
@@ -5883,6 +5985,7 @@ export type visualsubforge_document_Snapshot_Deserialize = {
 };
 
 export type visualsubforge_document_Snapshot_Serialize = {
+  stlSource?: visualsubforge_document_StlSourceView_Serialize | null;
   decoding?: vsf_application_encoding_Decoding | null;
   groupsDirty?: boolean;
   groupsConflict?: boolean;
@@ -6001,6 +6104,9 @@ export type visualsubforge_media_Status =
   | visualsubforge_media_Status_Serialize
   | visualsubforge_media_Status_Deserialize;
 
+export type vsf_application_stl_check_Status =
+  'passed' | 'failed' | 'incomplete';
+
 export type visualsubforge_media_Status_Deserialize = {
   session: number;
   available: boolean;
@@ -6077,6 +6183,245 @@ export type visualsubforge_media_Status_Serialize = {
   previewFontsOmitted: boolean;
   previewDocumentGeneration: number | null;
   previewDocumentRevision: number | null;
+};
+
+export type vsf_application_conversion_stl_StlFrame =
+  | vsf_application_conversion_stl_StlFrame_Serialize
+  | vsf_application_conversion_stl_StlFrame_Deserialize;
+
+export type vsf_application_conversion_stl_StlFrame_Deserialize = {
+  cueId: string;
+  rows: vsf_application_conversion_stl_StlRow[];
+  /**  Effective extended-SRT placement when no explicit STL override was set. */
+  inferred: vsf_application_conversion_stl_StlPlacement_Deserialize | null;
+};
+
+export type vsf_application_conversion_stl_StlFrame_Serialize = {
+  cueId: string;
+  rows: vsf_application_conversion_stl_StlRow[];
+  /**  Effective extended-SRT placement when no explicit STL override was set. */
+  inferred?: vsf_application_conversion_stl_StlPlacement_Serialize | null;
+};
+
+export type visualsubforge_project_StlMasterRef = {
+  /**  One-based original record per working cue (None for new cues). */
+  records: (number | null)[];
+  /**  Filename of the master STL file. */
+  name: string;
+  /**  SHA-256 of the master STL file for verification. */
+  sha256: string;
+};
+
+export type vsf_application_conversion_stl_StlPlacement =
+  | vsf_application_conversion_stl_StlPlacement_Serialize
+  | vsf_application_conversion_stl_StlPlacement_Deserialize;
+
+export type vsf_application_conversion_stl_StlPlacement_Deserialize = {
+  cueId: string;
+  /**  Only a placement supplied by the imported master yields to an SRT anchor. */
+  inherited?: boolean;
+  /**  First double-height row (one-based); omit for bottom placement. */
+  row: number | null;
+  /**  JC: manual (0), left (1), centre (2) or right (3). */
+  align: number;
+  /**  Spaces before the controls on each manually placed line. */
+  offsets: number[];
+};
+
+export type vsf_application_conversion_stl_StlPlacement_Serialize = {
+  cueId: string;
+  /**  Only a placement supplied by the imported master yields to an SRT anchor. */
+  inherited?: boolean;
+  /**  First double-height row (one-based); omit for bottom placement. */
+  row: number | null;
+  /**  JC: manual (0), left (1), centre (2) or right (3). */
+  align: number;
+  /**  Spaces before the controls on each manually placed line. */
+  offsets: number[];
+};
+
+/**
+ *  Persisted STL project metadata: placement exceptions (by cue ID verified
+ *  against the source subtitle SHA-256), GSI settings, conversion profile,
+ *  and the last picture timecode. No subtitle text or binary payload is stored.
+ */
+export type visualsubforge_project_StlProjectData =
+  | visualsubforge_project_StlProjectData_Serialize
+  | visualsubforge_project_StlProjectData_Deserialize;
+
+/**
+ *  Persisted STL project metadata: placement exceptions (by cue ID verified
+ *  against the source subtitle SHA-256), GSI settings, conversion profile,
+ *  and the last picture timecode. No subtitle text or binary payload is stored.
+ */
+export type visualsubforge_project_StlProjectData_Deserialize = {
+  /**
+   *  SHA-256 of the source subtitle file (SRT/ASS) used to verify cue IDs
+   *  for placement exceptions.
+   */
+  sha256: string;
+  /**  Conversion settings including placement exceptions. */
+  settings: vsf_application_conversion_stl_StlSettings_Deserialize;
+  /**  JSON profile used for conversion (e.g., fps, min_tail_frames). */
+  profile: string;
+  /**  Last picture timecode in HH:MM:SS:FF format. */
+  lastPicture: string;
+  /**  Optional reference to the local master STL file for rebinding. */
+  master?: visualsubforge_project_StlMasterRef | null;
+};
+
+/**
+ *  Persisted STL project metadata: placement exceptions (by cue ID verified
+ *  against the source subtitle SHA-256), GSI settings, conversion profile,
+ *  and the last picture timecode. No subtitle text or binary payload is stored.
+ */
+export type visualsubforge_project_StlProjectData_Serialize = {
+  /**
+   *  SHA-256 of the source subtitle file (SRT/ASS) used to verify cue IDs
+   *  for placement exceptions.
+   */
+  sha256: string;
+  /**  Conversion settings including placement exceptions. */
+  settings: vsf_application_conversion_stl_StlSettings_Serialize;
+  /**  JSON profile used for conversion (e.g., fps, min_tail_frames). */
+  profile: string;
+  /**  Last picture timecode in HH:MM:SS:FF format. */
+  lastPicture: string;
+  /**  Optional reference to the local master STL file for rebinding. */
+  master?: visualsubforge_project_StlMasterRef | null;
+};
+
+export type visualsubforge_conversion_review_StlProof =
+  | visualsubforge_conversion_review_StlProof_Serialize
+  | visualsubforge_conversion_review_StlProof_Deserialize;
+
+export type visualsubforge_conversion_review_StlProof_Deserialize = {
+  frames: vsf_application_conversion_stl_StlFrame_Deserialize[];
+  quality: vsf_application_stl_check_profile_ProfileReport | null;
+  passed: boolean;
+};
+
+export type visualsubforge_conversion_review_StlProof_Serialize = {
+  frames: vsf_application_conversion_stl_StlFrame_Serialize[];
+  quality: vsf_application_stl_check_profile_ProfileReport | null;
+  passed: boolean;
+};
+
+export type visualsubforge_conversion_review_StlRequest =
+  | visualsubforge_conversion_review_StlRequest_Serialize
+  | visualsubforge_conversion_review_StlRequest_Deserialize;
+
+export type visualsubforge_conversion_review_StlRequest_Deserialize = {
+  settings: vsf_application_conversion_stl_StlSettings_Deserialize;
+  profile: string;
+  lastPicture: string;
+  normalizeOpenAttributes?: boolean;
+};
+
+export type visualsubforge_conversion_review_StlRequest_Serialize = {
+  settings: vsf_application_conversion_stl_StlSettings_Serialize;
+  profile: string;
+  lastPicture: string;
+  normalizeOpenAttributes: boolean;
+};
+
+export type vsf_application_conversion_stl_StlRow = {
+  row: number;
+  /**  Zero-based start of the displayed text, after margins and controls. */
+  column: number;
+  text: string;
+  color: number;
+  characters: number;
+  /**  Includes margins and closing controls; excludes 8A and 8F. */
+  bytes: number;
+  cells: number;
+};
+
+/**  Empty fields preserve the original STL25 export defaults. */
+export type vsf_application_conversion_stl_StlSettings =
+  | vsf_application_conversion_stl_StlSettings_Serialize
+  | vsf_application_conversion_stl_StlSettings_Deserialize;
+
+/**  Empty fields preserve the original STL25 export defaults. */
+export type vsf_application_conversion_stl_StlSettings_Deserialize = {
+  language: string;
+  originalTitle: string;
+  episodeTitle?: string;
+  translatedTitle: string;
+  translator: string;
+  publisher: string;
+  country: string;
+  creationDate: string;
+  revisionDate: string;
+  revisionNumber: string;
+  /**  Absolute HH:MM:SS:FF, not an offset to apply to the cues. */
+  programmeStart: string;
+  placements: vsf_application_conversion_stl_StlPlacement_Deserialize[];
+};
+
+/**  Empty fields preserve the original STL25 export defaults. */
+export type vsf_application_conversion_stl_StlSettings_Serialize = {
+  language: string;
+  originalTitle: string;
+  episodeTitle: string;
+  translatedTitle: string;
+  translator: string;
+  publisher: string;
+  country: string;
+  creationDate: string;
+  revisionDate: string;
+  revisionNumber: string;
+  /**  Absolute HH:MM:SS:FF, not an offset to apply to the cues. */
+  programmeStart: string;
+  placements: vsf_application_conversion_stl_StlPlacement_Serialize[];
+};
+
+export type visualsubforge_document_StlSourceView =
+  | visualsubforge_document_StlSourceView_Serialize
+  | visualsubforge_document_StlSourceView_Deserialize;
+
+export type visualsubforge_document_StlSourceView_Deserialize = {
+  name: string;
+  settings: vsf_application_conversion_stl_StlSettings_Deserialize;
+  openAttributes: number;
+};
+
+export type visualsubforge_document_StlSourceView_Serialize = {
+  name: string;
+  settings: vsf_application_conversion_stl_StlSettings_Serialize;
+  openAttributes: number;
+};
+
+/**
+ *  Incoming STL workspace data from the frontend (SaveRequest/workspace).
+ *  Carries generation/revision for concurrency control plus the editable subset.
+ */
+export type visualsubforge_project_StlWorkspaceInput =
+  | visualsubforge_project_StlWorkspaceInput_Serialize
+  | visualsubforge_project_StlWorkspaceInput_Deserialize;
+
+/**
+ *  Incoming STL workspace data from the frontend (SaveRequest/workspace).
+ *  Carries generation/revision for concurrency control plus the editable subset.
+ */
+export type visualsubforge_project_StlWorkspaceInput_Deserialize = {
+  generation: number;
+  revision: number;
+  settings: vsf_application_conversion_stl_StlSettings_Deserialize;
+  profile: string;
+  lastPicture: string;
+};
+
+/**
+ *  Incoming STL workspace data from the frontend (SaveRequest/workspace).
+ *  Carries generation/revision for concurrency control plus the editable subset.
+ */
+export type visualsubforge_project_StlWorkspaceInput_Serialize = {
+  generation: number;
+  revision: number;
+  settings: vsf_application_conversion_stl_StlSettings_Serialize;
+  profile: string;
+  lastPicture: string;
 };
 
 export type vsf_application_authoring_styles_StyleFieldChange = {
@@ -6238,6 +6583,9 @@ export type vsf_application_quality_statistics_Summary_Serialize = {
   rules: vsf_application_quality_statistics_RuleCount[];
 };
 
+export type vsf_application_stl_check_profile_Tail =
+  'not_requested' | 'missing_last_picture' | 'unavailable' | 'checked';
+
 export type visualsubforge_text_review_Target = {
   cueIndex: number;
   matchIndex: number;
@@ -6250,6 +6598,27 @@ export type vsf_application_create_project_TargetError =
   | { kind: 'collision' }
   | { kind: 'exists'; path: string }
   | { kind: 'destination'; detail: string };
+
+export type visualsubforge_media_TeletextFrame = {
+  cueId: string;
+  rows: visualsubforge_media_TeletextRow[];
+};
+
+export type visualsubforge_media_TeletextPreview = {
+  generation: number;
+  revision: number;
+  grid: boolean;
+  frames: visualsubforge_media_TeletextFrame[];
+};
+
+export type visualsubforge_media_TeletextRow = {
+  row: number;
+  column: number;
+  text: string;
+  color: number;
+  characters: number;
+  cells: number;
+};
 
 export type vsf_application_quality_profile_TextAlgorithm =
   'vss_utf16_v1' | 'visible_utf16_v1';
@@ -6744,6 +7113,8 @@ export type visualsubforge_project_WorkspaceInput_Deserialize = {
   session: number;
   positionSeconds: number;
   options: visualsubforge_project_Options_Deserialize;
+  /**  Optional STL workspace input (generation, revision, settings, profile, lastPicture). */
+  stl?: visualsubforge_project_StlWorkspaceInput_Deserialize | null;
 };
 
 export type visualsubforge_project_WorkspaceInput_Serialize = {
@@ -6753,6 +7124,8 @@ export type visualsubforge_project_WorkspaceInput_Serialize = {
   session: number;
   positionSeconds: number;
   options: visualsubforge_project_Options_Serialize;
+  /**  Optional STL workspace input (generation, revision, settings, profile, lastPicture). */
+  stl: visualsubforge_project_StlWorkspaceInput_Serialize | null;
 };
 
 /* Tauri Specta runtime */

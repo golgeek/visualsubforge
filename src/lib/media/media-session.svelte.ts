@@ -8,6 +8,7 @@ import {
 import { errorMessage } from '../ui/error-message';
 import { DesktopFailure } from '../workspace/desktop-failure';
 import { LiveLoop } from './live-loop';
+import type { TeletextPreview } from './teletext';
 
 // The player may have acted before the reply was lost. Keep the last
 // acknowledged state until a fresh status arrives and never replay the command.
@@ -34,6 +35,7 @@ function commandFailure(action: MediaAction, cause: unknown): DesktopFailure {
         ? 'hideVideoFailed'
         : 'restoreVideoFailed',
     previewPoint: 'pointFailed',
+    teletext: 'playbackChangeUnconfirmed',
     decode: 'playbackChangeUnconfirmed',
   } satisfies Record<MediaAction['kind'], DesktopFailure['key']>;
   return new DesktopFailure(keys[action.kind], cause);
@@ -587,6 +589,12 @@ export class MediaSession {
           : interfaceText().t('playback:openFailed', { detail }),
       );
     }
+  }
+  async teletext(session: number, preview: TeletextPreview | null) {
+    if (!this.alive || this.value.session !== session) return;
+    // Never adopt a track reply as a transport update; a newer seek may
+    // already be in progress. The normal poll publishes preview diagnostics.
+    await this.send({ kind: 'teletext', preview }, session);
   }
   async occlude(occluded: boolean) {
     if (!this.alive || !this.value.available || !this.value.surfaceAboveWebview)

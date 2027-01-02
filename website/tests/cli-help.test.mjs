@@ -80,6 +80,7 @@ test('generated command pages cover every runnable command', () => {
     check: ['check'],
     combine: ['combine'],
     compare: ['compare'],
+    export: ['export'],
     extract: ['extract'],
     'fix-timing': ['fix timing'],
     plugin: ['plugin', 'plugin apply', 'plugin check', 'plugin preview'],
@@ -87,6 +88,22 @@ test('generated command pages cover every runnable command', () => {
     review: ['review', 'review merge', 'review show'],
     stats: ['stats'],
   };
+  assert.match(entries.check.synopsis, /--subtitles <FILE>/);
+  assert.ok(
+    entries.check.options.some(({ description }) =>
+      description.includes('.stl'),
+    ),
+  );
+  const check = readFileSync(
+    new URL('../src/content/docs/cli/check.mdx', import.meta.url),
+    'utf8',
+  );
+  assert.match(check, /vsf check --subtitles captions\.stl/);
+  assert.match(entries.export.synopsis, /--subtitles <FILE> --output <FILE>/);
+  assert.deepEqual(
+    entries.export.exitCodes.map(({ name }) => Number(name)),
+    [0, 1, 2, 3, 5, 6, 130],
+  );
   const runnable = Object.keys(entries)
     .filter((command) => command !== 'fix')
     .sort();

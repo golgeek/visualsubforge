@@ -1,4 +1,5 @@
 import { interfaceText } from '../../../src/lib/i18n/interface.svelte';
+import { blank } from '../../../src/lib/authoring/stl-draft';
 import { visualCheckpoint } from '../visual-checkpoint';
 import { emptyQuality } from '../empty-quality';
 import { chooseCommand } from '../command-discovery';
@@ -561,6 +562,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           savedSubtitle = args.request!.subtitlePath as string | null;
           document.body.dataset.savedSubtitle = savedSubtitle ?? '';
           saves.push(args.request!);
+          if (referenceTrial === 'stlProject')
+            document.body.dataset.savedStudio = JSON.stringify(
+              args.request!.stl ?? null,
+            );
           if (query.has('releaseTrial'))
             document.body.dataset.savedOptions = JSON.stringify(
               args.request!.options,
@@ -1016,6 +1021,14 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               ],
             };
           }
+          if (referenceTrial === 'stlProject' && action.kind === 'open') {
+            doc.cues[0]!.id = 77;
+            if (query.has('replace') && action.path !== '/other.srt') {
+              doc.dirty = true;
+              doc.revision = 1;
+              doc.cues[0]!.text = 'Edited text';
+            }
+          }
           if (query.has('legacyTrial')) {
             if (action.kind === 'open') {
               doc.decoding = { codec: 'windows-1252', evidence: 'likely' };
@@ -1043,7 +1056,10 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
                 },
               };
           }
-          if (saving && action.kind === 'save') {
+          if (
+            (saving || referenceTrial === 'stlProject') &&
+            action.kind === 'save'
+          ) {
             document.body.dataset.subtitleWrites = String(++subtitleWrites);
             const { saveError, saveDetail } = document.body.dataset;
             if (saveError)
@@ -1198,6 +1214,19 @@ async function run() {
       project.scenes = null;
       project.positionSeconds = 0;
     }
+    if (referenceTrial === 'stlProject') {
+      project.version = 12;
+      project.stl = {
+        sha256: 'a'.repeat(64),
+        profile: '{"schema_version":1,"fps":25,"min_tail_frames":2}',
+        lastPicture: '00:00:05:00',
+        settings: {
+          ...blank().settings,
+          originalTitle: 'Title',
+          placements: [{ cueId: '1', row: 4, align: 0, offsets: [7] }],
+        },
+      };
+    }
     if (referenceTrial === 'changedReference') {
       project.version = query.has('tagged') ? 10 : 2;
       project.translation = {
@@ -1239,10 +1268,13 @@ async function run() {
         case 'fileIssue':
         case 'changedReference':
         case 'skipRelink':
+        case 'stlProject':
         case 'destinations':
           document.querySelector('#result')!.remove();
           document.querySelector('#checks')!.remove();
           if (query.has('quit')) menuAction('quit');
+          if (referenceTrial === 'stlProject' && query.has('replace'))
+            menuAction('openSubtitles');
           break;
         case 'translation':
           document.querySelector('#result')!.remove();

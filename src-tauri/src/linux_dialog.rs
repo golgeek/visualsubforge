@@ -131,7 +131,10 @@ async fn request_file(
     let plugin = matches!(kind, FileChoice::Plugin);
     let conversion = matches!(
         kind,
-        FileChoice::ExportSrt | FileChoice::ExportAss | FileChoice::ExportSsa
+        FileChoice::ExportSrt
+            | FileChoice::ExportAss
+            | FileChoice::ExportSsa
+            | FileChoice::ExportStl
     );
     let preset = matches!(
         kind,
@@ -157,7 +160,7 @@ async fn request_file(
             named.glob("*.vsfreview")
         } else if matches!(kind, FileChoice::ComparisonReport) {
             named.glob("*.html")
-        } else if plugin {
+        } else if plugin || matches!(kind, FileChoice::StlReport) {
             named.glob("*.json")
         } else if font {
             named.glob("*.ttf").glob("*.otf")
@@ -176,6 +179,11 @@ async fn request_file(
         } else if conversion || matches!(kind, FileChoice::SaveSubtitles) {
             named.glob(&format!("*.{subtitle_extension}"))
         } else {
+            let named = if matches!(kind, FileChoice::Subtitles) {
+                named.glob("*.stl").glob("*.STL")
+            } else {
+                named
+            };
             named
                 .glob("*.srt")
                 .glob("*.ass")
@@ -203,10 +211,12 @@ async fn request_file(
         FileChoice::CreateTranslationMemory
         | FileChoice::SaveReviewPackage
         | FileChoice::ComparisonReport
+        | FileChoice::StlReport
         | FileChoice::SaveSubtitles
         | FileChoice::ExportSrt
         | FileChoice::ExportAss
         | FileChoice::ExportSsa
+        | FileChoice::ExportStl
         | FileChoice::SaveProject
         | FileChoice::SaveTimingPreset
         | FileChoice::SaveQualityPreset => {

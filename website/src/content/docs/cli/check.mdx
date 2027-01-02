@@ -1,6 +1,6 @@
 ---
 title: vsf check
-description: Apply a named quality profile to a subtitle file and report findings for a person or a CI step.
+description: Check text subtitles against a profile or inspect a binary EBU STL file without changing it.
 eyebrow: Command line
 command: true
 action: problems
@@ -12,11 +12,31 @@ import { sitePath } from "../../../lib/paths";
 
 ## How it works
 
-Choose a built-in profile or a version-2 quality `.vsfpreset`. Use `./` to distinguish a path from a matching built-in ID. VSF checks accepted subtitle content against those explicit rules. It describes unsupported or unavailable coverage even when the available checks find nothing.
+The last extension selects the check. For `.stl` (any letter case), VSF reads the original binary file. All other inputs follow the text path. It never rewrites the file.
+
+```sh
+vsf check --subtitles captions.srt --profile vsf-default
+vsf check --subtitles captions.stl
+vsf check --subtitles captions.stl --profile delivery.json --last-picture 01:45:00:00
+```
+
+### Text subtitles
+
+`--profile` is required. Choose a built-in profile or a version-2 quality `.vsfpreset`. Use `./` to distinguish a path from a matching built-in ID. VSF checks accepted subtitle content against those explicit rules. It describes unsupported or unavailable coverage even when the available checks find nothing.
 
 This command reads the subtitle file and profile only. A quality gate that expects full coverage should use a profile with rules the command can evaluate. Rules needing scene data can make the report incomplete. All twelve SW presets from [Subfactory](https://www.subfactory.fr/) report partial coverage. For example, use `--profile sw4-us-fr-subset` for the French SW4 US rules.
 
 **Available from VSF 0.4.0.** For older SRT, ASS or SSA files, compare any encoding guess on standard error with the text you expect. Use `--encoding windows-1250`, `windows-1251`, `windows-1252`, `iso-8859-15` or `cp932` for a known code page. WebVTT requires UTF-8.
+
+### Binary EBU STL
+
+`check` reads the original bytes. It compares the header with the blocks on disk, checks frame-based times and measures text against the declared limits and the teletext grid. It does not import the file or apply an editor quality profile. `--encoding` is not valid for STL. To create a new STL from text, use <a href={sitePath("cli/export/")}>`vsf export`</a>.
+
+`--profile` adds delivery rules from a separate JSON file, not an editor preset.
+For example, `{"schema_version":1,"fps":25,"max_lines":2,"max_characters":36}`
+checks cadence, visible text lines and displayed characters. The two halves of
+a double-height line count as one text line. If you set `min_tail_frames`,
+provide the absolute timecode of the last useful video frame with `--last-picture`.
 
 ## Usage
 
@@ -30,7 +50,14 @@ This command reads the subtitle file and profile only. A quality gate that expec
 
 <CliHelp command="check" part="exitCodes" />
 
+For STL, only exit code `0` indicates a pass. Unsupported features such as multiple disks, extension blocks and cumulative subtitles produce `incomplete` even if the checker also finds errors.
+
+Warnings alone do not fail a check. A required but missing last picture returns
+`incomplete` unless a known error has already failed the check.
+
 ## JSON output
+
+### Text report
 
 The versioned result includes the complete findings, the affected-cue count, the effective profile and its hash, per-cue metrics and coverage. This excerpt comes from a run on the Tears of Steel quality sample.
 
@@ -39,3 +66,16 @@ The versioned result includes the complete findings, the affected-cue count, the
 <Callout kind="tip" title="Find the cue in the app">
   The Issues tab links findings to the waveform and cue list. See <a href={sitePath("features/quality/")}>Quality checks and profiles</a> for choosing and sharing rules.
 </Callout>
+
+### STL report
+
+With `--profile`, schema 2 wraps the original report in `structure` and adds
+`delivery` with separate errors, warnings, locations and tail coverage. Use the
+top-level `status` for the overall verdict. Without a profile the output stays
+at schema 1.
+
+This example uses one double-height subtitle. Its three letters occupy six bytes: one accent uses two bytes, and two controls each take one byte and one cell.
+
+<CliExample command="checkStl" />
+
+Each diagnostic gives a code, field, message and byte offset starting at zero. Physical TTI blocks start at one. The report lists up to 100 diagnostics; `omitted` counts the rest.

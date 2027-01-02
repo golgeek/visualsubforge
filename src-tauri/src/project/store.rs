@@ -21,6 +21,7 @@ struct Store {
     pending: Option<Baseline>,
 }
 struct Baseline {
+    studio: Option<(String, Option<crate::document::ImportedMaster>)>,
     marker_session: Option<u64>,
     saved_media: Option<SavedMedia>,
     token: u64,
@@ -245,6 +246,7 @@ impl Projects {
         })?;
         let bytes = read_bytes(&path)?;
         let Resolved {
+            studio,
             saved_media,
             project,
             translation,
@@ -266,6 +268,7 @@ impl Projects {
             None
         } else {
             Some(Baseline {
+                studio,
                 marker_session: None,
                 saved_media,
                 token,
@@ -349,7 +352,8 @@ impl Projects {
             token,
             media.as_deref(),
             subtitles.as_deref(),
-            |_, _, _, _| {},
+            |_| true,
+            |_, _, _, _, _| {},
         )
     }
     pub(crate) fn attach_with(
@@ -357,11 +361,13 @@ impl Projects {
         token: u64,
         media_path: Option<&Path>,
         subtitle_path: Option<&Path>,
+        verify_subtitles: impl FnOnce(&str) -> bool,
         accept: impl FnOnce(
             &crate::quality_profile::Policy,
             TranslationContext,
             crate::document::review::Context,
             Option<crate::document::assignments::TimingGroups>,
+            Option<crate::document::ImportedMaster>,
         ),
     ) -> Result<Attachment> {
         let mut store = self.state.lock().map_err(|_| "Project state unavailable")?;
@@ -378,6 +384,11 @@ impl Projects {
         }) {
             return Err("Project media or target subtitles changed during restoration".into());
         }
+        if let Some((expected, _)) = store.pending.as_ref().and_then(|p| p.studio.as_ref())
+            && !verify_subtitles(expected)
+        {
+            return Err("Working subtitles changed during STL restoration".into());
+        }
         let mut pending = store.pending.take().ok_or("Project open unavailable")?;
         // Infallible assignment callback, with document -> project lock order.
         accept(
@@ -385,6 +396,7 @@ impl Projects {
             std::mem::take(&mut pending.translation),
             std::mem::take(&mut pending.review),
             pending.timing_groups.take(),
+            pending.studio.take().and_then(|(_, master)| master),
         );
         let attachment = pending.attachment();
         store.active = Some(pending);
@@ -520,6 +532,7 @@ impl Projects {
                 .map_err(|detail| ProjectSaveFailure::Write { detail })?;
         }
         let saved = Baseline {
+            studio: None,
             marker_session: project.marker_session,
             saved_media: SavedMedia::from_project(&persisted),
             token,

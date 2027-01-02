@@ -10,6 +10,33 @@ style alone. Mixed values, local overrides and style resets can affect the
 result. Check it in playback. Use source editing for protected effects,
 drawings and ambiguous commands. For basic SRT use bold, italic and underline.
 
+## Color one line
+
+Place the cursor on a line in **Subtitle text** or select part of that line.
+Choose **Line color** and pick white, yellow, cyan, green, magenta, red or
+blue. The whole line changes, not just the selection. Choosing another color
+replaces the first one. Pending typing is committed first, so **Undo** can
+remove the color without undoing that typing. Save as usual.
+
+- In ASS and SSA, `\N` starts a new line. A typed line break becomes `\N`
+  when the edit is accepted. `\n` only starts a line when the active wrap
+  mode is 2 (`WrapStyle: 2` or `\q2`). Automatic wrapping to fit the screen
+  does not create another editable line.
+- In plain SRT, check **Use extended SRT** before choosing a color. The box
+  starts checked on cues with recognized tags. In an imported STL working copy,
+  line color is available directly. The tags are
+  saved in the cue, and some players show or ignore them. Physical line
+  breaks separate lines. An existing complete override also enables ASS
+  escapes in that cue. If adding a tag would reinterpret literal text such
+  as `C:\New`, the edit is refused. WebVTT has no **Line color** control.
+
+The command writes a primary color such as `{\1c&H00FFFF&}` for yellow. It
+restores the previous color or uses `{\1c}` for the active style, without
+changing the shared style or other lines. In ASS and SSA, uppercase `\1C`
+and `\C` are preserved but do not count as primary color changes. Use source
+editing for conflicting colors, resets inside the line, drawings or timed
+effects. For a smaller span in ASS or SSA, use **Format selection** instead.
+
 ## Find a recurring word
 
 Press Ctrl/Cmd+F to open **Find** above the cue list. The query is selected

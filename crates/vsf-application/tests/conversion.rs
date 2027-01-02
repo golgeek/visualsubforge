@@ -47,8 +47,7 @@ fn escaped_srt_override_stays_literal_in_ass_and_ssa_export() {
     let input = SRT.replace("<i>世界</i>\nSecond line", r"Show \{\an8} here");
     for target in [ConversionFormat::Ass, ConversionFormat::Ssa] {
         let proposal = propose(&input, target, ConversionPrecision::Exact);
-        let output =
-            subtitle_formats::parse(proposal.output().unwrap(), Some(target.format())).unwrap();
+        let output = subtitle_formats::parse(proposal.output().unwrap(), target.format()).unwrap();
         assert_eq!(
             output.document.cues()[0].text(),
             "Show \\\u{2060}\\{\\\u{2060}an8\\} here"
@@ -70,7 +69,7 @@ fn all_six_directions_have_parseable_separate_outputs_and_explicit_losses() {
             assert!(!proposal.report().blocked(), "{:?}", proposal.report());
             let output = proposal.output().unwrap();
             assert_eq!(proposal.report().output_bytes, Some(output.len() as u32));
-            let exported = subtitle_formats::parse(output, Some(target.format())).unwrap();
+            let exported = subtitle_formats::parse(output, target.format()).unwrap();
             assert_eq!(exported.document.cues().len(), 2);
             for (before, after) in original
                 .document
@@ -542,7 +541,7 @@ fn mixed_attachments_separated_by_events_remain_usable_after_conversion() {
         ) + "[Graphics]\nfilename: still.bmp\nOPAQUE!!\n";
         let proposal = propose(&input, target, ConversionPrecision::Exact);
         let output = proposal.output().unwrap();
-        let reopened = subtitle_formats::parse(output, Some(target.format())).unwrap();
+        let reopened = subtitle_formats::parse(output, target.format()).unwrap();
         let script = reopened.source.ass().unwrap();
         let list = script.attachments(200);
         assert_eq!(list.total, 2);

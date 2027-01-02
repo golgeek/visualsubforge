@@ -77,6 +77,13 @@ complete plans remain in Rust.
 | [Rich editing and release](episode-release.md) (development) | Selection formatting, placement, timing groups, visible counts, font checks, ASS sequences, motion, lyrics and reviewed variants. Original fixtures exercise legacy input, Undo, round trips and strict exports. | Browser previews use sample data. FFmpeg 7.1.5 decoder and libass frame checks cover specific files. Native picture, device playback, external editors and packaged high-DPI behavior still need separate verification. |
 | Subtitle formats | SRT, [ASS/SSA](ass-ssa-documents.md) and [WebVTT](webvtt.md), cue/history operations and same-format source preservation. [Tag policy](subtitle-tags.md) covers fansub SRT. | ASS/SSA uses 10 ms ticks; SRT/WebVTT use milliseconds. WebVTT CSS/region/ruby/font preview limits remain; no WebVTT conversion or settings-authoring UI. Native preview has a separate 4 MiB cap. |
 | Styles, fonts and conversion | Reviewed [ASS/SSA style/font authoring](style-authoring.md), [font diagnostics](preview-fonts.md) and all six [SRT/ASS/SSA conversion directions](format-conversion.md). | Unsupported attachments stay read-only; unsafe references/effects are refused. Conversion publishes a separate file after loss review. Font rendering depends on the runtime. |
+| [Line color](text-editing.md#color-one-line) | Apply one of seven colors to a whole logical line in ASS/SSA, extended SRT or an imported STL working copy. Undo the color separately from typing. | Plain SRT requires opt-in. Some players display the tags literally. No WebVTT control. |
+| [EBU STL exchange](format-conversion.md#ebu-stl-25-fps) (development) | Desktop Open creates a detached text copy. Export SRT, ASS or SSA to a new STL25.01 file after review. The desktop checks the proposed bytes and can save a JSON report. | 25 fps, level 1 teletext, Latin CCT 00, one block per cue. No in-place binary edits. Failed or incomplete delivery checks prevent export. |
+| [Command-line conversion](format-conversion.md#command-line) | `vsf export` previews conversions from SRT, ASS or SSA to another text format or 25 fps STL. Losses require the matching review ID. | New files only. No binary input or project settings. Run the delivery check separately. |
+| [Binary STL checks](stl-check.md) | `vsf check` inspects 25 and 30 fps files without changing them. Optional JSON profiles add delivery rules and can require the last useful picture. | An incomplete result is not a pass. Inspecting a 30 fps file does not enable 30 fps import or export. |
+| [Teletext preview and placement](format-conversion.md#desktop-delivery-settings) | Preview the proposed rows on a 40 × 23 grid. Move a cue on a paused picture with the pointer or arrow keys. Placement has its own Undo. | Static SRT positions are approximate. Control codes consume cells. Review again after edits. The preview simulates the layout, not a broadcast receiver. |
+| [STL workspace](projects.md#stl-workspace) | A version 12 project retains header fields, the delivery profile, last useful picture, placement exceptions and an optional link to the original master. | Save the whole project. Keep the working text and linked master together and unchanged between saves and reopening. The project embeds neither file. |
+| [Offline templates](studio-profiles.md) | Choose an editing profile independently of the STL delivery rules. Save named local delivery presets for reuse. | Partial 25 fps checks, not publisher approval. Presets exclude cue positions and the last useful picture. |
 | Text, quality and language | [Find while editing and review tag-aware replacements](text-editing.md), [12 SW2–SW4 FR/EN preset subsets, Problems and gap repairs](subtitle-quality.md), [English/French tools](language-tools.md) and [statistics](statistics.md), with desktop/CLI operations. | No regex/cross-cue search; ambiguous transformations stay manual. Text tools skip individual cues above 64 KiB. Statistics and quality checking do not change save eligibility. |
 | Timing and scenes | [Undoable manual additions and suppressions](scene-quality.md#manual-scene-changes), solid cut markers, drag-only buffers, gap lane, accepted issue stripes, full-file minimap and a video scrubber outside native bounds. [Batch timing](batch-timing.md), [joint desktop and CLI timing repairs](timing-repair-all.md) and [timing presets](timing-presets.md); accepted batches use one Undo step. | Bounded chronological units can include the following cue’s start. Desktop repairs can use a stable Quick capture. Incomplete scene evidence requires explicit opt-in for batch units. Completed detection is heuristic and Reduced detail can miss cuts. Timed/ambiguous effects remain protected. |
 | Saves, recovery, projects and settings | One Rust accepted-state/history owner; atomic save, writer-conflict protection, durable accepted-state recovery, one Save action for the project and edited subtitles, separate status for each file, destination selection before writes and project-only retry after a subtitle save, [confirmed project subtitle references](projects.md) and [cross-instance Settings merges, scoped Undo and shortcut presets](settings-shortcuts.md). See [persistence ownership](../ARCHITECTURE.md#persistence-and-recovery). | Persistence is capped at 16 MiB. External writers need not honor leases. Recovery excludes drafts/history and requires a new file. No power-loss guarantee. Project files reference separate subtitle files. |
@@ -91,6 +98,11 @@ complete plans remain in Rust.
 
 ## Remaining gates
 
+- Run the [STL desktop workflow](../tests/desktop/README.md#optional-feature-suites)
+  on each target platform. It exercises import, editing, project save/close/reopen
+  and reviewed binary export together. The optional IRT SCF check reads that export,
+  not the input. File selections are supplied by the test. Verify real dialogs,
+  placement on video and the intended receiver and delivery profile separately.
 - Resolve retained CoreAudio loop-clear interruption and Linux Pulse clock/content
   failures on identified runtimes. The interpolation option remains unadopted;
   see [native reliability](native-reliability.md) and the
@@ -121,8 +133,9 @@ native playback/composition acceptance.
 Arrange Panels supports constrained row moves/swaps, panel visibility, user defaults
 and optional project layouts. It pauses and hides video until Done/Escape. Minimum
 sizes are refused for new moves; saved layouts scroll when the window is smaller.
-Review includes Statistics. Only project layouts require version 3; ordinary saves
-retain version 1/2, and removing the layout returns to the compatible version.
+Review includes Statistics. A project layout requires at least version 3.
+Removing it lowers the saved version only if no other feature requires that
+version or a later one.
 The custom-layout native GPU/input trials remain separate from playback-free
 webview and modeled occlusion checks.
 

@@ -180,7 +180,10 @@ export class WorkspaceDialogsState {
   async openPluginCue(id: number) {
     await this.openAuthoringCue(id, 'plugins');
   }
-  async openAuthoringCue(id: number, identity: 'plugins' | 'fonts') {
+  async openAuthoringCue(
+    id: number,
+    identity: 'plugins' | 'fonts' | 'conversion',
+  ) {
     if (!this.alive || this.modal.identity !== identity || this.subtitles.dirty)
       return;
     const snapshot = this.subtitles.snapshot;

@@ -2,6 +2,11 @@
 use crate::Result;
 pub mod release;
 mod script;
+mod stl;
+pub use stl::{
+    StlFrame, StlImport, StlOrigin, StlPlacement, StlRow, StlSettings, import_stl, stl_cue_layout,
+    stl_line_count,
+};
 mod text;
 pub mod variants;
 pub(crate) use text::ass_to_srt;
@@ -17,14 +22,21 @@ pub enum ConversionFormat {
     Srt,
     Ass,
     Ssa,
+    Stl25,
 }
 impl ConversionFormat {
-    pub fn format(self) -> Format {
+    /// Only text targets are also editable document formats.
+    pub fn format(self) -> Option<Format> {
         match self {
-            Self::Srt => Format::Srt,
-            Self::Ass => Format::Ass,
-            Self::Ssa => Format::Ssa,
+            Self::Srt => Some(Format::Srt),
+            Self::Ass => Some(Format::Ass),
+            Self::Ssa => Some(Format::Ssa),
+            Self::Stl25 => None,
         }
+    }
+
+    pub fn extension(self) -> &'static str {
+        self.format().map_or("stl", Format::extension)
     }
 }
 impl TryFrom<Format> for ConversionFormat {
@@ -43,7 +55,7 @@ impl TryFrom<Format> for ConversionFormat {
 #[serde(rename_all = "camelCase")]
 pub enum ConversionPrecision {
     Exact,
-    /// Round each endpoint to the nearest 10 ms, with ties rounding upward.
+    /// Round each endpoint to the nearest target tick, ties upward.
     Nearest,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -137,17 +149,109 @@ impl ConversionReport {
 
 pub struct Proposal {
     report: ConversionReport,
-    output: Option<String>,
+    output: Option<Payload>,
+}
+enum Payload {
+    Text(String),
+    Binary(Vec<u8>),
 }
 impl Proposal {
     pub fn report(&self) -> &ConversionReport {
         &self.report
     }
 
-    /// Only the exact reviewed bytes may be published. Blocked reports have none.
+    /// Text-only view, never interprets a binary export as UTF-8.
     pub fn output(&self) -> Option<&str> {
-        self.output.as_deref()
+        match self.output.as_ref()? {
+            Payload::Text(text) => Some(text),
+            Payload::Binary(_) => None,
+        }
     }
+
+    /// Only the exact reviewed bytes may be published. Blocked reports have none.
+    pub fn bytes(&self) -> Option<&[u8]> {
+        Some(match self.output.as_ref()? {
+            Payload::Text(text) => text.as_bytes(),
+            Payload::Binary(bytes) => bytes,
+        })
+    }
+}
+
+fn prepare_report(
+    document: &Document,
+    source: &Source,
+    options: ConversionOptions,
+    checkpoint: &mut impl FnMut() -> Result<()>,
+) -> Result<ConversionReport> {
+    checkpoint()?;
+    if Some(source.format()) == options.target.format() {
+        return Err("Choose a different format; use Save As for a same-format copy".into());
+    }
+    if document.cues().len() > 100_000 {
+        return Err("Conversion supports at most 100,000 cues".into());
+    }
+    crate::subtitle_file::validate_document(document, source)?;
+    checkpoint()?;
+    Ok(ConversionReport {
+        source: source.format().try_into()?,
+        options,
+        cues: document.cues().len() as u32,
+        output_bytes: None,
+        issues: Vec::new(),
+    })
+}
+
+/// Prepare the exact STL bytes and their teletext projection in one review.
+/// Invalid settings block publication through the report, not a partial file.
+pub fn propose_stl(
+    document: &Document,
+    source: &Source,
+    options: ConversionOptions,
+    settings: &StlSettings,
+    mut checkpoint: impl FnMut() -> Result<()>,
+) -> Result<(Proposal, Vec<StlFrame>)> {
+    if options.target != ConversionFormat::Stl25 {
+        return Err("STL settings require the STL25 target".into());
+    }
+    let report = prepare_report(document, source, options, &mut checkpoint)?;
+    let mut frames = Vec::new();
+    let proposal = stl::propose(
+        document,
+        source,
+        report,
+        settings,
+        None,
+        Some(&mut frames),
+        &mut checkpoint,
+    )?;
+    Ok((proposal, frames))
+}
+
+/// Review a detached STL import. The ordinary timing, settings and publication
+/// checks apply even when all text fields can be retained verbatim.
+pub fn repropose_stl(
+    document: &Document,
+    source: &Source,
+    options: ConversionOptions,
+    settings: &StlSettings,
+    origin: &StlOrigin,
+    mut checkpoint: impl FnMut() -> Result<()>,
+) -> Result<(Proposal, Vec<StlFrame>)> {
+    if options.target != ConversionFormat::Stl25 || !matches!(source, Source::Srt(_)) {
+        return Err("STL re-export requires a detached SRT document and the STL25 target".into());
+    }
+    let report = prepare_report(document, source, options, &mut checkpoint)?;
+    let mut frames = Vec::new();
+    let proposal = stl::propose(
+        document,
+        source,
+        report,
+        settings,
+        Some(origin),
+        Some(&mut frames),
+        &mut checkpoint,
+    )?;
+    Ok((proposal, frames))
 }
 
 pub fn propose(
@@ -156,22 +260,18 @@ pub fn propose(
     options: ConversionOptions,
     mut checkpoint: impl FnMut() -> Result<()>,
 ) -> Result<Proposal> {
-    checkpoint()?;
-    if source.format() == options.target.format() {
-        return Err("Choose a different format; use Save As for a same-format copy".into());
+    let mut report = prepare_report(document, source, options, &mut checkpoint)?;
+    if options.target == ConversionFormat::Stl25 {
+        return stl::propose(
+            document,
+            source,
+            report,
+            &StlSettings::default(),
+            None,
+            None,
+            &mut checkpoint,
+        );
     }
-    if document.cues().len() > 100_000 {
-        return Err("Conversion supports at most 100,000 cues".into());
-    }
-    crate::subtitle_file::validate_document(document, source)?;
-    checkpoint()?;
-    let mut report = ConversionReport {
-        source: source.format().try_into()?,
-        options,
-        cues: document.cues().len() as u32,
-        output_bytes: None,
-        issues: Vec::new(),
-    };
     report.issue("canonical", ConversionSeverity::Notice,
         "The separate export uses UTF-8 without BOM, LF endings and canonical records. SRT labels are renumbered; source formatting is not retained.",
         1, None, "The open document, original file and Undo history remain unchanged.");
@@ -236,13 +336,13 @@ pub fn propose(
         None
     } else {
         let document = Document::new(cues)?;
-        let source = subtitle_formats::parse(&header, Some(options.target.format()))?.source;
+        let source = subtitle_formats::parse(&header, options.target.format())?.source;
         match crate::subtitle_file::validate_document(&document, &source) {
             Ok(()) => {
                 checkpoint()?;
                 let bytes = source.serialize(&document)?;
                 report.output_bytes = Some(bytes.len() as u32);
-                Some(bytes)
+                Some(Payload::Text(bytes))
             }
             Err(error) => {
                 report.issue(

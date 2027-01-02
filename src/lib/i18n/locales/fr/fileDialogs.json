@@ -27,6 +27,8 @@
   "saveTimingPreset": "Exporter un préréglage de calage",
   "qualityPreset": "Importer un profil de qualité",
   "saveQualityPreset": "Exporter un profil de qualité",
+  "stlReport": "Enregistrer le rapport de contrôle STL",
+  "filterStlReport": "STL QC (JSON)",
   "filterSubtitles": "Sous-titres",
   "filterFont": "Polices individuelles",
   "filterPlugin": "Manifeste d’extension",

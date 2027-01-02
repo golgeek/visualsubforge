@@ -2,6 +2,69 @@
 //! document review owner; handlers never perform filesystem work on the UI thread.
 use crate::{document::Documents, ipc_number::SafeU64, quality_check::Key};
 use serde::Serialize;
+
+#[derive(serde::Deserialize, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct StlRequest {
+    pub settings: vsf_application::conversion::StlSettings,
+    pub profile: String,
+    pub last_picture: String,
+    #[serde(default)]
+    pub normalize_open_attributes: bool,
+}
+
+// Retrieved once per review, never sent on the 400 ms status poll.
+#[derive(Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StlProof {
+    pub frames: Vec<vsf_application::conversion::StlFrame>,
+    // The desktop only checks one generated TTI per cue (max 65,535); all
+    // counts and offsets fit the u32 wire representation.
+    pub quality: Option<vsf_application::stl_check::profile::ProfileReport>,
+    pub passed: bool,
+}
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn stl_cue_layout(
+    app: tauri::AppHandle,
+    generation: SafeU64,
+    revision: SafeU64,
+    cue_id: SafeU64,
+) -> Result<(u32, Option<vsf_application::conversion::StlPlacement>), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (source, cue) = app.state::<Documents>().authoring_cue(
+            generation.get(),
+            revision.get(),
+            cue_id.get(),
+        )?;
+        Ok(vsf_application::conversion::stl_cue_layout(&cue, &source))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn stl_proof(app: tauri::AppHandle, id: SafeU64) -> Result<StlProof, String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<Documents>().stl_proof(id.get()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn stl_save(
+    app: tauri::AppHandle,
+    id: SafeU64,
+    path: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Documents>()
+            .stl_save(id.get(), std::path::Path::new(&path))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 use tauri::Manager;
 use vsf_application::conversion::{ConversionOptions, ConversionReport};
 
@@ -47,10 +110,11 @@ pub(crate) async fn conversion_start(
     generation: SafeU64,
     revision: SafeU64,
     options: ConversionOptions,
+    studio: Option<StlRequest>,
 ) -> Result<SafeU64, String> {
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<Documents>()
-            .conversion_start(generation.get(), revision.get(), options)?
+            .conversion_start(generation.get(), revision.get(), options, studio)?
             .try_into()
             .map_err(str::to_owned)
     })

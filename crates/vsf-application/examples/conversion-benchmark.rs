@@ -50,7 +50,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ConversionFormat::Ass,
             ConversionFormat::Ssa,
         ] {
-            if target.format() == parsed.source.format() {
+            if target.format() == Some(parsed.source.format()) {
                 continue;
             }
             let policies = if parsed.source.format() == Format::Srt {
@@ -61,10 +61,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             for precision in policies {
                 let blocked = parsed.source.format() == Format::Srt
                     && precision == ConversionPrecision::Exact;
-                println!(
-                    "phase {extension}-{}-{precision:?}",
-                    target.format().extension()
-                );
+                println!("phase {extension}-{}-{precision:?}", target.extension());
                 io::stdout().flush()?;
                 let mut times = vec![];
                 for run in 0..21 {
@@ -81,7 +78,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if let Some(output) = proposal.output() {
                         let result = subtitle_file::parse_document(
                             output.as_bytes(),
-                            Some(target.format().extension()),
+                            Some(target.extension()),
                         )?;
                         assert_eq!(result.document.cues().len(), 10_000);
                         for (before, after) in

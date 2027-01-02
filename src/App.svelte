@@ -151,6 +151,7 @@
   import {
     readTimingMetric,
     type WorkspaceAction,
+    type TextFormat,
     type QualityRule,
     type ProjectReferenceIssue,
   } from './lib/client';
@@ -409,6 +410,7 @@
       () => review.drafts.size,
       {
         dirty: (): boolean => projects.releaseDirty,
+        bindsStudioText: (): boolean => projects.bindsStudioText,
         saveSubtitles: (): Promise<boolean> => projects.saveSubtitles(false),
         discard: (): void => projects.discardRelease(),
       },
@@ -1211,6 +1213,18 @@
     );
   });
 
+  function formatText(style: TextFormat) {
+    return formatCueText(
+      {
+        workspace,
+        subtitles,
+        alive: () => !workspace.disposed,
+        editor: () => textEditor,
+      },
+      style,
+    );
+  }
+
   const cueActions = {
     markerRevision: () => markers.status?.revision,
     refreshMarkers: () => markers.refresh(),
@@ -1788,9 +1802,16 @@
           !layout.custom.rows.some((row) => row.panels.includes('video'))}
       >
         <VideoPreview
+          {subtitles}
+          {formatText}
+          editingBlocked={workspaceModal.active ||
+            cueEditing.composing ||
+            cueEditing.discarding}
           {mediaPrompt}
           {media}
           bind:video
+          generation={subtitles.snapshot.generation}
+          revision={subtitles.snapshot.revision}
           {timeline}
           cues={subtitles.snapshot.cues}
           selected={subtitles.selected}
@@ -2139,16 +2160,7 @@
                 await workspaceModal.open('encoding');
             }),
           formatSelection: () => void workspaceModal.open('selection'),
-          formatText: (style) =>
-            formatCueText(
-              {
-                workspace,
-                subtitles,
-                alive: () => !workspace.disposed,
-                editor: () => textEditor,
-              },
-              style,
-            ),
+          formatText,
         }}
       />
     </div>

@@ -76,6 +76,8 @@ pub(super) fn inspect(
         identity,
     ) {
         (Some(media), Some(subtitles), Some(identity)) if inspection.ready() => Some(Project {
+            stl: None,
+            stl_input: None,
             version: 1,
             media_path: Some(media.to_string_lossy().into_owned()),
             subtitle_path: Some(subtitles.to_string_lossy().into_owned()),

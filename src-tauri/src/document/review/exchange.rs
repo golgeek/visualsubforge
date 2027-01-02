@@ -342,6 +342,7 @@ impl Documents {
                 recovered: false,
                 resynced: false,
                 translation: Default::default(),
+                stl: None,
                 extracted_from: None,
                 review: Context {
                     scenes: Default::default(),

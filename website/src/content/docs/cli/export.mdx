@@ -1,0 +1,51 @@
+---
+title: vsf export
+description: Convert text subtitles to a new file, inspect any changes and approve losses before writing.
+eyebrow: Command line
+command: true
+---
+import CliHelp from "../../../components/CliHelp.astro";
+import { sitePath } from "../../../lib/paths";
+
+## How it works
+
+Start with an SRT, ASS or SSA file. The last extension of `--output` selects a different format: `.srt`, `.ass`, `.ssa` or `.stl` (case-insensitive). Text output is UTF-8. An STL is a binary EBU STL25.01 file, not a text file with a different name. The destination directory must exist and the file must not, even for a preview. The source stays untouched.
+
+```sh
+vsf export --subtitles captions.srt --output captions.stl --preview --json
+```
+
+If VSF can only guess the source encoding, confirm the known code page with `--encoding`, for example `--encoding windows-1252`. No desktop settings or video are needed.
+
+## Usage
+
+<CliHelp command="export" part="usage" />
+
+Without `--preview`, a conversion with no reported losses or blockers writes the new file immediately. Exact timing is the default. To inspect rounding to 25 fps (STL) or to centiseconds (ASS and SSA), repeat the preview with `--round`. Halfway values go to the later time. Rounding is not consent to write.
+
+```sh
+vsf export --subtitles captions.srt --output captions.stl --preview --round
+```
+
+For `needsReview`, inspect the issues, then repeat the command **without** `--preview` and add `--accept` followed by the review ID. Keep the same input, destination, encoding and rounding options. A changed proposal needs a fresh review. `--accept` cannot override a blocker. A clean preview also supplies an ID so a script can require an exact match before writing.
+
+## Options
+
+<CliHelp command="export" part="options" />
+
+## Exit codes
+
+<CliHelp command="export" part="exitCodes" />
+
+## JSON output
+
+`--json` sends a `schemaVersion: 1` report to stdout. Only `written` means a file was created. `preview`, `needsReview` and `blocked` leave the destination absent. The report includes `decoding`, `conversion` (source, options, cue count, output size and issues), `reviewId` and `outputSha256`. Issues carry a severity, code, count and a limited set of examples. Blocked proposals have no output hash or review ID. Check the exit code before parsing stdout: operational errors go to stderr and may not produce a report.
+
+## Check the result
+
+The STL exporter uses Level 1 teletext, Latin table 00, unspecified language and zero programme start. It does not infer a broadcaster's metadata, positions or speaker colours. Check the written file separately with <a href={sitePath("cli/check/")}>`vsf check`</a>. A structural pass is not approval for delivery.
+
+```sh
+vsf check --subtitles captions.stl --json
+vsf check --subtitles captions.stl --profile delivery.json --json
+```

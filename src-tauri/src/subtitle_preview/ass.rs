@@ -45,7 +45,7 @@ pub(super) fn serialize_document(
         .map_err(|error| error.to_string())
 }
 
-fn hex_url(output: Vec<u8>) -> String {
+pub(super) fn hex_url(output: Vec<u8>) -> String {
     let mut url = String::with_capacity(6 + output.len() * 2);
     url.push_str("hex://");
     const HEX: &[u8] = b"0123456789abcdef";

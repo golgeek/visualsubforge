@@ -354,17 +354,23 @@ impl Documents {
         let subtitle_path = store.loaded.as_ref().and_then(|loaded| loaded.path.clone());
         // Existing publication order is document -> project. The callback only
         // assigns validated staged data and cannot fail after attachment changes.
+        let loaded = store.loaded.as_ref();
+        let saved_bytes = loaded
+            .filter(|d| !d.subtitle_dirty())
+            .map(|d| d.saved_bytes.clone());
         let attached = projects.attach_with(
             token,
             media_path,
             subtitle_path.as_deref(),
-            |policy, translation, review, groups| {
+            |expected| saved_bytes.is_some_and(|bytes| super::studio::digest(&bytes) == expected),
+            |policy, translation, review, groups, master| {
                 store.quality.project_baseline = Some(policy.clone());
                 store.quality.effective_epoch = next;
                 store.quality.current = policy.clone();
                 store.quality.epoch = next;
                 if let Some(loaded) = &mut store.loaded {
                     loaded.translation = translation;
+                    loaded.stl = master;
                     loaded.review = review;
                     if let Some(groups) = groups {
                         loaded.restore_groups(groups);

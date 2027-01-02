@@ -29,7 +29,11 @@
       },
       {
         "name": "check",
-        "description": "Check subtitle authoring rules without changing the file"
+        "description": "Check subtitle authoring rules or binary EBU STL without changing the file"
+      },
+      {
+        "name": "export",
+        "description": "Convert text subtitles to a new file using its extension"
       },
       {
         "name": "stats",
@@ -676,21 +680,25 @@
       "notes": "Review timing changes or write a previously reviewed selection to a new file\nPreview writes nothing. Nonzero shot buffers require a scene file or --without-scenes."
     },
     "check": {
-      "synopsis": "vsf check [OPTIONS] --subtitles <FILE> --profile <ID_OR_FILE>",
+      "synopsis": "vsf check [OPTIONS] --subtitles <FILE>",
       "arguments": [],
       "commands": [],
       "options": [
         {
           "name": "--encoding <CODEC>",
-          "description": "Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252, iso-8859-15 or cp932"
+          "description": "Text only. Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252, iso-8859-15 or cp932"
         },
         {
           "name": "--subtitles <FILE>",
-          "description": "SRT, ASS, SSA or WebVTT to check"
+          "description": "SRT, ASS, SSA, WebVTT or binary EBU STL (.stl), up to 16 MiB"
         },
         {
           "name": "--profile <ID_OR_FILE>",
-          "description": "Explicit built-in ID or quality-preset path. Prefix a colliding filename with ./"
+          "description": "Text: required built-in ID or preset path (use ./ for a colliding name). STL: optional delivery JSON path"
+        },
+        {
+          "name": "--last-picture <HH:MM:SS:FF>",
+          "description": "STL only. Last useful picture for a delivery profile with min_tail_frames"
         },
         {
           "name": "--json",
@@ -727,7 +735,77 @@
           "description": "cancelled"
         }
       ],
-      "notes": "Check subtitle authoring rules without changing the file\nUse vsf-default, an SW pack ID (sw{2,3,4}-{uk,us}-{fr,en}-subset, e.g. sw4-us-fr-subset), or a version-2 .vsfpreset path.\nSW profiles report partial coverage. The old sw3-uk-vo-subset ID selects sw3-uk-en-subset.\nNo media tools, GUI, or desktop settings are required. Input files are never modified."
+      "notes": "Check subtitle authoring rules or binary EBU STL without changing the file\nText: use vsf-default, an SW pack ID (sw{2,3,4}-{uk,us}-{fr,en}-subset, e.g. sw4-us-fr-subset), or a version-2 .vsfpreset path.\nSW profiles report partial coverage. The old sw3-uk-vo-subset ID selects sw3-uk-en-subset.\n.stl (case-insensitive): single-disk STL25.01 or STL30.01, Level-1 teletext, Latin table 00.\nSTL: optional delivery JSON (64 KiB maximum). Warnings alone do not fail.\nNo media tools, GUI, or desktop settings are required. Input files are never modified."
+    },
+    "export": {
+      "synopsis": "vsf export [OPTIONS] --subtitles <FILE> --output <FILE>",
+      "arguments": [],
+      "commands": [],
+      "options": [
+        {
+          "name": "--subtitles <FILE>",
+          "description": "SRT, ASS or SSA source, up to 16 MiB"
+        },
+        {
+          "name": "--encoding <CODEC>",
+          "description": "Confirm the input encoding for legacy files (for example windows-1252 or cp932)"
+        },
+        {
+          "name": "-o, --output <FILE>",
+          "description": "New .srt, .ass, .ssa or .stl (EBU STL25.01) file in a different format"
+        },
+        {
+          "name": "--preview",
+          "description": "Report the proposed conversion without writing a file"
+        },
+        {
+          "name": "--round",
+          "description": "Allow nearest-frame (STL) or centisecond (ASS/SSA) rounding, ties later. Changes still need review"
+        },
+        {
+          "name": "--accept <ID>",
+          "description": "Write only if the recomputed export matches this review ID"
+        },
+        {
+          "name": "--json",
+          "description": "Emit the versioned export report as JSON"
+        },
+        {
+          "name": "-h, --help",
+          "description": "Print help"
+        }
+      ],
+      "exitCodes": [
+        {
+          "name": "0",
+          "description": "written or clean preview"
+        },
+        {
+          "name": "1",
+          "description": "blocked conversion"
+        },
+        {
+          "name": "2",
+          "description": "invalid input/limit"
+        },
+        {
+          "name": "3",
+          "description": "review required"
+        },
+        {
+          "name": "5",
+          "description": "IO"
+        },
+        {
+          "name": "6",
+          "description": "changed input or review"
+        },
+        {
+          "name": "130",
+          "description": "cancelled"
+        }
+      ],
+      "notes": "Convert text subtitles to a new file using its extension\nThe output extension selects the format. Existing files are never replaced.\nLosses require --accept with the review ID from the same input, options and output path."
     },
     "stats": {
       "synopsis": "vsf stats [OPTIONS] --subtitles <FILE> --profile <ID_OR_FILE>",

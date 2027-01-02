@@ -56,7 +56,9 @@ for (const language of layoutLocales) {
           name: settings('quality'),
         });
         await capture('default', heading);
-        await expect(select.locator('option')).toHaveCount(13);
+        await expect(select.locator('option')).toHaveCount(
+          builtinQualityProfiles.length,
+        );
         await expect(dialog.locator('.coverage')).toHaveText(t('complete'));
         await select.focus();
         await host.evaluate((el) => (el.dataset.holdSave = 'yes'));

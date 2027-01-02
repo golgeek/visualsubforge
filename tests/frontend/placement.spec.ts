@@ -2,6 +2,33 @@ import { expect, test } from '@playwright/test';
 import { layoutLocales, localeText } from './locale-cases';
 import { expectStableLayout } from './stable-layout';
 
+for (const mode of ['tags', 'master']) {
+  test(`Placement ${mode}: allow direct editing, even after switching cues`, async ({
+    page,
+  }) => {
+    await page.goto(`/tests/frontend/placement/?language=en&${mode}`);
+    const opt = page.getByRole('checkbox', { name: /Use extended SRT/ });
+    const button = (name: string) =>
+      page.getByRole('button', { name, exact: true });
+    const board = button('Move subtitle anchor');
+    await expect(board).toBeEnabled({ timeout: 4000 });
+    if (mode === 'tags') await expect(opt).toBeChecked();
+    else await expect(opt).toHaveCount(0);
+    await button('Next cue on this frame').click();
+    if (mode === 'tags') {
+      await expect(opt).not.toBeChecked();
+      await expect(board).toBeDisabled();
+      await page.locator('dialog header select').selectOption('0');
+      await expect(opt).toBeChecked();
+    } else await expect(opt).toHaveCount(0);
+    await button('Bottom right').click();
+    await button('Apply placement').click();
+    await expect(page.locator('#test')).toHaveAttribute(
+      'data-edit',
+      /"extended":true/,
+    );
+  });
+}
 for (const lang of layoutLocales) {
   const t = localeText(lang).getFixedT(null, 'styles');
   for (const [width, height] of [

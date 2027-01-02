@@ -11,6 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use tauri::Manager;
+use vsf_application::conversion::StlSettings;
 use vsf_application::regular_file::{OpenError, open_regular_file};
 pub(crate) mod create;
 pub(crate) mod import;
@@ -19,6 +20,9 @@ use markers::ManualMarkers;
 pub(crate) use markers::marker_media_digest;
 mod save_failure;
 pub(crate) use save_failure::{ProjectSaveFailure, SaveResult};
+mod stl;
+#[cfg(test)]
+mod stl_tests;
 mod store;
 #[cfg(test)]
 mod translation_tests;
@@ -97,6 +101,50 @@ pub struct Options {
     #[serde(default)]
     pub quality: Option<crate::quality_profile::Profile>,
 }
+/// Persisted STL project metadata: placement exceptions (by cue ID verified
+/// against the source subtitle SHA-256), GSI settings, conversion profile,
+/// and the last picture timecode. No subtitle text or binary payload is stored.
+#[derive(Clone, Default, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StlProjectData {
+    /// SHA-256 of the source subtitle file (SRT/ASS) used to verify cue IDs
+    /// for placement exceptions.
+    pub sha256: String,
+    /// Conversion settings including placement exceptions.
+    pub settings: StlSettings,
+    /// JSON profile used for conversion (e.g., fps, min_tail_frames).
+    pub profile: String,
+    /// Last picture timecode in HH:MM:SS:FF format.
+    pub last_picture: String,
+    /// Optional reference to the local master STL file for rebinding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub master: Option<StlMasterRef>,
+}
+#[derive(Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StlMasterRef {
+    /// One-based original record per working cue (None for new cues).
+    pub records: Vec<Option<u32>>,
+    /// Filename of the master STL file.
+    pub name: String,
+    /// SHA-256 of the master STL file for verification.
+    pub sha256: String,
+}
+/// Incoming STL workspace data from the frontend (SaveRequest/workspace).
+/// Carries generation/revision for concurrency control plus the editable subset.
+#[derive(Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StlWorkspaceInput {
+    #[serde(with = "crate::ipc_number")]
+    #[specta(type = crate::ipc_number::SafeU64)]
+    pub generation: u64,
+    #[serde(with = "crate::ipc_number")]
+    #[specta(type = crate::ipc_number::SafeU64)]
+    pub revision: u64,
+    pub settings: StlSettings,
+    pub profile: String,
+    pub last_picture: String,
+}
 #[derive(Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Project {
@@ -121,6 +169,12 @@ pub struct Project {
     pub scenes: Option<crate::scenes::Saved>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     manual_markers: Option<ManualMarkers>,
+    /// Optional STL project metadata (placement exceptions, GSI, profile, last picture).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stl: Option<StlProjectData>,
+    #[serde(skip)]
+    #[specta(skip)]
+    stl_input: Option<StlWorkspaceInput>,
     /// Runtime-only input to the store's protection of previously offline edits.
     #[serde(skip)]
     marker_session: Option<u64>,
@@ -141,7 +195,9 @@ impl Project {
     // Layout is the only v3 feature. Ordinary view saves (including quit) must
     // retain the oldest format that represents the actual project contents.
     fn version_for_save(&self) -> u32 {
-        if self
+        if self.stl.is_some() {
+            12
+        } else if self
             .translation
             .as_ref()
             .is_some_and(ProjectContext::has_memory)
@@ -185,7 +241,10 @@ impl Project {
         if let Some(profile) = &self.options.quality {
             crate::quality_profile::Policy::new(profile.clone(), self.options.timing.clone())?;
         }
-        if !matches!(self.version, 1..=11) {
+        if self.stl.is_some() && (self.version != 12 || self.subtitle_path.is_none()) {
+            return Err("STL settings require a version 12 project and saved subtitles".into());
+        }
+        if !matches!(self.version, 1..=12) {
             return Err("Unsupported VSF project version".into());
         }
         if let Some(layout) = &self.options.layout {
@@ -423,6 +482,7 @@ impl SavedMedia {
     }
 }
 struct Resolved {
+    studio: Option<(String, Option<crate::document::ImportedMaster>)>,
     saved_media: Option<SavedMedia>,
     media_issue: Option<MediaIssue>,
     project: Project,
@@ -475,6 +535,7 @@ fn resolve(
             saved_media = Some(media);
         }
     }
+    let mut studio = None;
     if let Some(subtitle) = &project.subtitle_path {
         let subtitle = absolute(base, subtitle).canonicalize().map_err(|e| {
             ProjectOpenFailure::ReadSubtitles {
@@ -502,6 +563,12 @@ fn resolve(
         .map_err(|e| ProjectOpenFailure::InvalidSubtitles {
             detail: format!("Project subtitles: {e}"),
         })?;
+        if let Some(data) = &project.stl {
+            let master = data
+                .verify(&subtitle, &bytes, parsed.document.cues().len())
+                .map_err(|detail| ProjectOpenFailure::InvalidSubtitles { detail })?;
+            studio = Some((data.sha256.clone(), master));
+        }
         project.subtitle_format = Some(parsed.source.format().extension().into());
         project.subtitle_path = Some(subtitle.to_string_lossy().into_owned());
     }
@@ -558,6 +625,7 @@ fn resolve(
             .map_err(|detail| ProjectOpenFailure::ProtectedSource { detail })?;
     }
     Ok(Resolved {
+        studio,
         saved_media,
         media_issue,
         project,
@@ -951,6 +1019,9 @@ pub struct WorkspaceInput {
     #[specta(type = crate::ipc_number::finite::FiniteF64)]
     position_seconds: f64,
     options: Options,
+    /// Optional STL workspace input (generation, revision, settings, profile, lastPicture).
+    #[serde(default)]
+    stl: Option<StlWorkspaceInput>,
 }
 #[tauri::command]
 #[specta::specta]
@@ -966,6 +1037,10 @@ fn save(app: &tauri::AppHandle, request: SaveRequest) -> SaveResult<SaveOutcome>
     }
     let destination =
         destination(path).map_err(|detail| ProjectSaveFailure::Destination { detail })?;
+    // A project alias may resolve to a subtitle or media file.
+    if !vsf_application::create_project::has_project_extension(&destination) {
+        return Err(ProjectSaveFailure::Extension);
+    }
     let subtitle = request
         .workspace
         .subtitle_path
@@ -1061,6 +1136,8 @@ fn with_workspace<T>(
         .transpose()?
         .flatten();
     let project = Project {
+        stl: None,
+        stl_input: request.stl,
         version: if media.is_some() { 1 } else { 2 },
         media_path: media.as_ref().map(|media| portable(base, media)),
         subtitle_path: subtitle.map(|p| portable(base, p)),
@@ -1127,7 +1204,10 @@ impl Projects {
             subtitle,
             |context, format, translation, review, timing_groups| {
                 let mut project = project;
-                (project.timing_groups, project.subtitle_encoding) = timing_groups;
+                let (groups, encoding, studio) = timing_groups;
+                project.timing_groups = groups;
+                project.subtitle_encoding = encoding;
+                project.stl = studio.capture(project.stl_input.take())?;
                 let project =
                     project.with_document(destination, context, format, translation, review)?;
                 self.save(destination, token, &project)
@@ -1182,6 +1262,18 @@ fn serialize(path: &Path, project: &Project) -> Result<Vec<u8>> {
 fn serialize_for_save(path: &Path, project: &Project, media_offline: bool) -> SaveResult<Vec<u8>> {
     project.validate()?;
     let base = path.parent().ok_or("Project has no parent")?;
+    if let Some(master) = project.stl.as_ref().and_then(|stl| stl.master.as_ref()) {
+        let subtitle = project
+            .subtitle_path
+            .as_deref()
+            .ok_or("Missing STL working file")?;
+        let source = absolute(base, subtitle).with_file_name(&master.name);
+        vsf_application::new_output::protect_source(path, &source)
+            .map_err(|_| ProjectSaveFailure::ProtectedSource)?;
+        if source.canonicalize().is_ok_and(|resolved| resolved == path) {
+            return Err(ProjectSaveFailure::ProtectedSource);
+        }
+    }
     for (reference, offline) in [
         (project.media_path.as_ref(), media_offline),
         (project.subtitle_path.as_ref(), false),
@@ -1263,6 +1355,8 @@ pub(crate) mod tests {
             manual_markers: None,
             timing_groups: None,
             subtitle_encoding: None,
+            stl: None,
+            stl_input: None,
             marker_session: None,
             retain_saved_markers: false,
         }

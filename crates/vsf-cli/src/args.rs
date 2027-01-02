@@ -36,8 +36,10 @@ pub enum Command {
     /// Prepare or accept reviewed subtitle fixes.
     #[command(subcommand)]
     Fix(Fix),
-    /// Check subtitle authoring rules without changing the file.
+    /// Check subtitle authoring rules or binary EBU STL without changing the file.
     Check(Check),
+    /// Convert text subtitles to a new file using its extension.
+    Export(Export),
     /// Summarize accepted subtitle metrics without changing the file.
     Stats(Stats),
     /// Transfer SRT/ASS/SSA/WebVTT timings between versions of the same programme.
@@ -176,6 +178,34 @@ fn parse_plugin_setting(text: &str) -> Result<(String, serde_json::Value), Strin
         serde_json::from_str(value).map_err(|e| format!("Invalid setting JSON: {e}"))?,
     ))
 }
+#[derive(Args)]
+#[command(
+    after_help = "The output extension selects the format. Existing files are never replaced.\nLosses require --accept with the review ID from the same input, options and output path.\nExit codes: 0 written or clean preview, 1 blocked conversion, 2 invalid input/limit, 3 review required, 5 IO, 6 changed input or review, 130 cancelled."
+)]
+pub struct Export {
+    /// SRT, ASS or SSA source, up to 16 MiB.
+    #[arg(long, value_name = "FILE")]
+    pub subtitles: PathBuf,
+    /// Confirm the input encoding for legacy files (for example windows-1252 or cp932).
+    #[arg(long, value_name = "CODEC")]
+    pub encoding: Option<vsf_application::encoding::Codec>,
+    /// New .srt, .ass, .ssa or .stl (EBU STL25.01) file in a different format.
+    #[arg(short, long, value_name = "FILE")]
+    pub output: PathBuf,
+    /// Report the proposed conversion without writing a file.
+    #[arg(long, conflicts_with = "accept")]
+    pub preview: bool,
+    /// Allow nearest-frame (STL) or centisecond (ASS/SSA) rounding, ties later. Changes still need review.
+    #[arg(long)]
+    pub round: bool,
+    /// Write only if the recomputed export matches this review ID.
+    #[arg(long, value_name = "ID", value_parser = parse_review_id)]
+    pub accept: Option<String>,
+    /// Emit the versioned export report as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
 fn parse_review_id(text: &str) -> Result<String, String> {
     if text.len() != 64
         || !text
@@ -189,18 +219,21 @@ fn parse_review_id(text: &str) -> Result<String, String> {
 
 #[derive(Args)]
 #[command(
-    after_help = "Use vsf-default, an SW pack ID (sw{2,3,4}-{uk,us}-{fr,en}-subset, e.g. sw4-us-fr-subset), or a version-2 .vsfpreset path.\nSW profiles report partial coverage. The old sw3-uk-vo-subset ID selects sw3-uk-en-subset.\nNo media tools, GUI, or desktop settings are required. Input files are never modified.\nExit codes: 0 no findings and complete coverage, 1 findings, 2 invalid input/limit, 3 incomplete coverage (possibly with findings), 5 IO, 130 cancelled."
+    after_help = "Text: use vsf-default, an SW pack ID (sw{2,3,4}-{uk,us}-{fr,en}-subset, e.g. sw4-us-fr-subset), or a version-2 .vsfpreset path.\nSW profiles report partial coverage. The old sw3-uk-vo-subset ID selects sw3-uk-en-subset.\n.stl (case-insensitive): single-disk STL25.01 or STL30.01, Level-1 teletext, Latin table 00.\nSTL: optional delivery JSON (64 KiB maximum). Warnings alone do not fail.\nNo media tools, GUI, or desktop settings are required. Input files are never modified.\nExit codes: 0 no findings and complete coverage, 1 findings, 2 invalid input/limit, 3 incomplete coverage (possibly with findings), 5 IO, 130 cancelled."
 )]
 pub struct Check {
-    /// Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252, iso-8859-15 or cp932.
+    /// Text only. Override offline detection with utf-8, utf-16le, utf-16be, windows-1250, windows-1251, windows-1252, iso-8859-15 or cp932.
     #[arg(long, value_name = "CODEC")]
     pub encoding: Option<vsf_application::encoding::Codec>,
-    /// SRT, ASS, SSA or WebVTT to check.
+    /// SRT, ASS, SSA, WebVTT or binary EBU STL (.stl), up to 16 MiB.
     #[arg(long, value_name = "FILE")]
     pub subtitles: PathBuf,
-    /// Explicit built-in ID or quality-preset path. Prefix a colliding filename with ./.
+    /// Text: required built-in ID or preset path (use ./ for a colliding name). STL: optional delivery JSON path.
     #[arg(long, value_name = "ID_OR_FILE")]
-    pub profile: String,
+    pub profile: Option<PathBuf>,
+    /// STL only. Last useful picture for a delivery profile with min_tail_frames.
+    #[arg(long, requires = "profile", value_name = "HH:MM:SS:FF")]
+    pub last_picture: Option<String>,
     /// Emit the complete versioned report as JSON instead of human-readable text.
     #[arg(long)]
     pub json: bool,

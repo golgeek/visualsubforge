@@ -9,6 +9,7 @@
     type Placement,
     type PlacementView,
   } from '../client';
+  import { srtEditing } from '../cues/extended-srt';
   import { atTime } from '../quality/timing-groups';
   import {
     defaultPoint,
@@ -61,12 +62,16 @@
       ? placementFrame(session, when)
       : null,
   );
-  const srt = !target.format || target.format.name === 'srt';
+
   const original = target.cues.findIndex((c) => c.id === initial);
   const stack = when === null ? [] : atTime(target.cues, when);
   const outside = when !== null && !stack.includes(original);
   if (!stack.includes(original)) stack.unshift(original);
   let row = $state(original);
+  const mode = $derived(srtEditing(target, target.cues[row]!.text));
+  function initialPlacement(view: PlacementView) {
+    return { ...structuredClone(view.placement), extended: mode.extended };
+  }
   let view = $state.raw<PlacementView | null>(null);
   let draft = $state<Placement | null>(null);
   let problem = $state('');
@@ -101,7 +106,11 @@
   const anchor = $derived(draft?.anchor ?? view?.inherited ?? 2);
   const point = $derived<Point>(draft?.point ?? defaultPoint(anchor, canvas));
   const locked = $derived(
-    stale || busy || !draft || !!view?.rectangle || (srt && !draft.extended),
+    stale ||
+      busy ||
+      !draft ||
+      !!view?.rectangle ||
+      (mode.prompt && !draft.extended),
   );
   const changed = $derived(
     !!draft &&
@@ -131,7 +140,7 @@
       );
       if (!live || token !== pending) return;
       view = data;
-      draft = structuredClone(data.placement);
+      draft = initialPlacement(data);
     } catch {
       if (live && token === pending) problem = t('placeMoving');
     }
@@ -339,7 +348,7 @@
       </div>
       <div class="controls">
         {#if draft && view}
-          {#if srt}<label>
+          {#if mode.prompt}<label>
               <input
                 type="checkbox"
                 disabled={busy || stale || !!view.rectangle}
@@ -447,7 +456,7 @@
           <button
             disabled={busy || !changed}
             onclick={() => {
-              if (view) draft = structuredClone(view.placement);
+              if (view) draft = initialPlacement(view);
             }}
           >
             {t('placeDiscard')}

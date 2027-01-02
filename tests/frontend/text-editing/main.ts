@@ -13,11 +13,13 @@ import {
   type TextView,
   type TextOperation,
   type TextTarget,
+  type TextFormat,
   type QualityView,
   type IssuePlanView,
   type LanguageWordChange,
 } from '../../../src/lib/client';
 import {
+  styledDocument,
   textView as sample,
   qualityView as qualitySample,
 } from '../ipc-contract-samples';
@@ -41,6 +43,23 @@ const original: DocumentSnapshot = {
 let doc = structuredClone(original),
   before = structuredClone(original);
 let view: TextView = structuredClone(sample);
+import { blank } from '../../../src/lib/authoring/stl-draft';
+const lineColor = new URLSearchParams(location.search).get('lineColor');
+if (lineColor) {
+  if (lineColor === 'stl')
+    doc.stlSource = {
+      name: 'test.stl',
+      settings: blank().settings,
+      openAttributes: 0,
+    };
+  else if (lineColor === 'ass') doc = structuredClone(styledDocument);
+  else if (lineColor === 'vtt')
+    doc.format = { name: 'vtt', timeStepMs: 1, styles: [], scriptInfo: [] };
+  doc.cues[0]!.text =
+    new URLSearchParams(location.search).get('cue') ??
+    (lineColor === 'ass' ? '😀\\NWorld' : '😀\nWorld');
+  before = structuredClone(doc);
+}
 const tools = new URLSearchParams(location.search).get('tools');
 const find = new URLSearchParams(location.search).get('find');
 if (find === 'paging') {
@@ -170,6 +189,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
         limit?: number;
         operation?: TextOperation;
         target?: TextTarget;
+        style?: TextFormat;
         text?: string;
         start?: number;
         end?: number;
@@ -469,6 +489,25 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
           return structuredClone(doc);
         }
         case 'text_format':
+          if (lineColor && typeof args.style === 'object') {
+            host.dataset.format = JSON.stringify({
+              style: args.style,
+              start: args.start,
+              end: args.end,
+            });
+            // Two fixture responses for the editor workflow. Rust tests cover the transform.
+            const br = lineColor === 'ass' ? '\\N' : '\n';
+            assert(args.text === `😀${br}World`, 'Expected accepted text');
+            const open = '{\\1c&H00FFFF&}';
+            return {
+              text:
+                args.start! <= '😀'.length
+                  ? `${open}😀{\\1c}${br}World`
+                  : `😀${br}${open}World{\\1c}`,
+              start: args.start! + open.length,
+              end: args.end! + open.length,
+            };
+          }
           return {
             text: `${args.text!.slice(0, args.start)}<b>${args.text!.slice(args.start, args.end)}</b>${args.text!.slice(args.end)}`,
             start: args.start! + 3,
@@ -488,8 +527,8 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               path: a.path,
               cues: [{ ...original.cues[0]!, text: 'Other file' }],
             };
-          } else if (a.kind === 'edit') {
-            if (find === 'pending') {
+          } else if (a.kind === 'edit' || a.kind === 'editStyled') {
+            if (find === 'pending' && (!lineColor || edits === 0)) {
               host.setAttribute('data-edit-pending', 'true');
               await new Promise((resolve) =>
                 host.addEventListener('release-edit', resolve, { once: true }),
@@ -508,7 +547,15 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
               dirty: true,
               canUndo: true,
               cues: doc.cues.map((c) =>
-                c.id === a.cueId ? { ...c, text: a.text } : c,
+                c.id === a.cueId
+                  ? {
+                      ...c,
+                      text:
+                        lineColor === 'ass'
+                          ? a.text.replaceAll('\n', '\\N')
+                          : a.text,
+                    }
+                  : c,
               ),
             };
           } else if (a.kind === 'undo')
@@ -861,4 +908,4 @@ if (tools) {
   input('Replace with', 'summer');
   await tick();
   button('Preview text changes').click();
-} else if (!find) void run();
+} else if (!find && !lineColor) void run();

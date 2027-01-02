@@ -15,6 +15,7 @@ use vsf_application::subtitle_operations::GroupOperation;
 pub(crate) mod assignments;
 pub(crate) mod codecs;
 pub(crate) mod releases;
+pub(crate) mod studio;
 use vsf_application::encoding::Decoding;
 mod autosave;
 mod checks;
@@ -253,7 +254,22 @@ struct Store {
     review: review::State,
     plugins: plugins::State,
 }
+pub(crate) struct ImportedMaster {
+    digest: String,
+    path: PathBuf,
+    origin: Arc<vsf_application::conversion::StlOrigin>,
+}
+
+#[derive(Serialize, Debug, specta::Type)]
+#[serde(rename_all = "camelCase")]
+struct StlSourceView {
+    name: String,
+    settings: vsf_application::conversion::StlSettings,
+    open_attributes: u32,
+}
+
 struct Loaded {
+    stl: Option<ImportedMaster>,
     decoding: Option<Decoding>,
     groups: assignments::Baseline,
     editor: Editor<Source>,
@@ -375,6 +391,8 @@ pub enum Action {
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
+    stl_source: Option<StlSourceView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     decoding: Option<Decoding>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     groups_dirty: bool,
@@ -445,6 +463,39 @@ struct StyleView {
 
 impl Loaded {
     fn read(path: &Path) -> std::result::Result<Self, CommandError> {
+        if path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("stl"))
+        {
+            // Never bind binary input to the editor's text Save command. Keep the
+            // master out of the webview and out of the text recovery payload.
+            let path = path.canonicalize().map_err(|e| e.to_string())?;
+            let bytes = vsf_application::subtitle_file::read(&path)?;
+            let imported = vsf_application::conversion::import_stl(&bytes)?;
+            let parsed = imported.parsed;
+            let saved_bytes = parsed
+                .source
+                .serialize(&parsed.document)
+                .map_err(|e| e.to_string())?
+                .into_bytes();
+            return Ok(Self {
+                stl: Some(ImportedMaster {
+                    digest: studio::digest(&bytes),
+                    path,
+                    origin: Arc::new(imported.origin),
+                }),
+                editor: Editor::with_properties(parsed.document, parsed.source),
+                path: None,
+                saved_bytes,
+                decoding: None,
+                groups: Default::default(),
+                recovered: false,
+                resynced: false,
+                translation: Default::default(),
+                extracted_from: None,
+                review: Default::default(),
+            });
+        }
         Self::read_as(path, None)
     }
     fn read_as(
@@ -501,6 +552,7 @@ impl Loaded {
             recovered: false,
             resynced: false,
             translation: translation::Context::default(),
+            stl: None,
             extracted_from: None,
             review: review::Context::default(),
         })
@@ -512,6 +564,7 @@ impl Loaded {
             || self.resynced
             || (self.path.is_none() && self.review.suggestion().is_some())
             || (self.path.is_none() && self.extracted_from.is_some())
+            || (self.path.is_none() && self.stl.is_some())
             || (self.path.is_none() && self.translation.copied_from.is_some())
     }
     fn save_subtitles(
@@ -524,6 +577,7 @@ impl Loaded {
             .translation
             .protected_paths()
             .chain(self.review.reference.protected_paths())
+            .chain(self.stl.iter().map(|master| master.path.as_path()))
             .chain(
                 self.extracted_from
                     .as_ref()
@@ -607,6 +661,18 @@ impl Store {
             .filter(|d| d.path.is_none())
             .and_then(|d| d.extracted_from.as_ref());
         Snapshot {
+            stl_source: loaded
+                .and_then(|doc| doc.stl.as_ref())
+                .map(|master| StlSourceView {
+                    name: master
+                        .path
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned(),
+                    settings: master.origin.settings.clone(),
+                    open_attributes: master.origin.open_attributes,
+                }),
             save_warning: self
                 .save_warning
                 .as_ref()
@@ -783,6 +849,7 @@ impl Store {
                 recovered: true,
                 resynced: record.resynced,
                 translation,
+                stl: None,
                 extracted_from: record.extracted_from,
                 review,
             });
@@ -915,6 +982,7 @@ impl Store {
                         recovered: false,
                         resynced: false,
                         translation: translation::Context::default(),
+                        stl: None,
                         extracted_from: None,
                         review: review::Context::default(),
                     })
@@ -1054,9 +1122,44 @@ impl Documents {
             any(target_os = "macos", target_os = "windows", target_os = "linux")
         )
     ))]
+    pub(crate) fn teletext_document(
+        &self,
+        generation: u64,
+        revision: u64,
+    ) -> Result<(crate::subtitle_preview::Revision, subtitle_core::Document)> {
+        let store = self
+            .0
+            .try_lock()
+            .map_err(|_| "Document busy; retry teletext preview")?;
+        if store.generation != generation || store.revision() != revision {
+            return Err("The teletext preview is out of date".into());
+        }
+        let editor = &store.loaded.as_ref().ok_or("Open subtitles first")?.editor;
+        Ok((
+            crate::subtitle_preview::Revision(generation, editor.subtitle_revision()),
+            editor.document().clone(),
+        ))
+    }
+
+    #[cfg(test)]
     pub(crate) fn preview_since(
         &self,
         previous: Option<crate::subtitle_preview::Revision>,
+    ) -> Result<Option<crate::subtitle_preview::Snapshot>> {
+        self.preview_for(previous, None)
+    }
+
+    #[cfg(any(
+        test,
+        all(
+            feature = "media-prototype",
+            any(target_os = "macos", target_os = "windows", target_os = "linux")
+        )
+    ))]
+    pub(crate) fn preview_for(
+        &self,
+        previous: Option<crate::subtitle_preview::Revision>,
+        teletext_revision: Option<u64>,
     ) -> Result<Option<crate::subtitle_preview::Snapshot>> {
         use crate::subtitle_preview::{Revision, Snapshot};
         // Save/open can hold the document lock for IO. Never stall transport for it.
@@ -1072,7 +1175,9 @@ impl Documents {
                 .as_ref()
                 .map_or(0, |d| d.editor.subtitle_revision()),
         );
-        if previous == Some(revision) {
+        // The normal track ignores marker-only edits. An export projection is
+        // tied to the full snapshot key, including those edits.
+        if previous == Some(revision) && teletext_revision.is_none_or(|r| r == store.revision()) {
             return Ok(None);
         }
         let content = match &store.loaded {
@@ -2447,7 +2552,17 @@ mod tests {
             let mut store = documents.0.lock().unwrap();
             open(&mut store, &path);
             assert!(documents.preview_since(None).unwrap().is_none());
+            assert!(documents.teletext_document(1, 0).is_err());
         }
+        assert_eq!(documents.teletext_document(1, 0).unwrap().0, Revision(1, 0));
+        assert!(documents.teletext_document(2, 0).is_err());
+        assert!(documents.teletext_document(1, 1).is_err());
+        assert!(
+            documents
+                .preview_for(Some(Revision(1, 0)), Some(1))
+                .unwrap()
+                .is_some()
+        );
         let first = documents.preview_since(None).unwrap().unwrap();
         assert_eq!(first.revision, Revision(1, 0));
         assert_eq!(

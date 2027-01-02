@@ -104,6 +104,9 @@ pub fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             crate::conversion_review::conversion_view,
             crate::conversion_review::conversion_cancel,
             crate::conversion_review::conversion_publish,
+            crate::conversion_review::stl_cue_layout,
+            crate::conversion_review::stl_proof,
+            crate::conversion_review::stl_save,
             text_review::text_start,
             text_review::text_view,
             text_review::text_matches,
@@ -178,7 +181,7 @@ fn export_bindings() {
     .unwrap();
     let mut sample = format!(
         "// Generated from Rust Serde output; do not edit.\n\
-         import type {{ TimingPreset, DocumentAction, DocumentCommandError, DocumentSnapshot, RecoveryStatus, OpenedProject, SceneView, WaveformView, WorkspaceAction, MediaStatus, Preferences, ResyncView, QualityProfile, QualityView, TimingFixInput, TimingFixView, BatchTimingView, StatisticsView, TextView, StyleForm, StyleReview, FontReview, ConversionReview, LegacyImportReview, TranslationAction, TranslationReply, PluginInput, PluginReview, PluginTextChunk }} from '../../src/lib/client';\n\
+         import type {{ TimingPreset, DocumentAction, DocumentCommandError, DocumentSnapshot, RecoveryStatus, OpenedProject, SceneView, WaveformView, WorkspaceAction, MediaStatus, Preferences, ResyncView, QualityProfile, QualityView, TimingFixInput, TimingFixView, BatchTimingView, StatisticsView, TextView, StyleForm, StyleReview, FontReview, ConversionReview, StlProof, LegacyImportReview, TranslationAction, TranslationReply, PluginInput, PluginReview, PluginTextChunk }} from '../../src/lib/client';\n\
          export const preset = {} satisfies TimingPreset;\n",
         serde_json::to_string_pretty(&preset).unwrap(),
     );

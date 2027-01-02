@@ -1,4 +1,5 @@
 //! Versioned data-only policy. Serialization is shared by CLI, presets and desktop.
+mod broadcast;
 mod vss_pack;
 use super::{Error, Result};
 use serde::{Deserialize, Serialize};
@@ -109,12 +110,14 @@ impl Profile {
         };
         vss_pack::PROFILES
             .iter()
+            .chain(broadcast::PROFILES.iter())
             .find(|profile| profile.id == id)
             .cloned()
     }
     pub fn builtins() -> Vec<Self> {
         std::iter::once(Self::default())
             .chain(vss_pack::PROFILES.iter().cloned())
+            .chain(broadcast::PROFILES.iter().cloned())
             .collect()
     }
     pub fn validate(&self) -> Result<()> {

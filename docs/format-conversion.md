@@ -1,10 +1,8 @@
 # Deliberate subtitle conversion
 
-Stage5 is complete within the recorded Mac runtime scope. Shared proposals, the
-desktop review/export dialog and protected new-file publication pass native,
-actual macOS chooser and desktop 10k acceptance. Ordinary Save keeps its
-same-format restriction. Windows/Linux feature execution and physical-device
-acceptance remain separate gates.
+The macOS chooser, native and 10k results below cover the original text
+conversions, not EBU STL. Ordinary Save keeps its same-format restriction.
+See [current coverage and remaining checks](status.md#feature-and-platform-matrix).
 
 ## Export variants
 
@@ -62,11 +60,131 @@ select **Review conversion**. Exact timing is the default. Read the loss and
 blocking findings before choosing a new output filename; blocked reviews cannot
 export. Changing options requires another review. Export completion shows the new
 path and leaves the original document open, with its saved state and Undo/Redo
-history unchanged. Open the exported file separately to edit it.
+history unchanged. Text files reopen directly. Supported STL files open as
+working copies, never for in-place binary editing.
+
+### Command line
+
+`vsf export` reads SRT, ASS or SSA, not a project or binary master. The new
+filename selects the target format. For example:
+
+```sh
+vsf export --subtitles captions.srt --output delivery.stl --preview
+```
+
+A preview never writes the output. For a clean conversion, repeat without
+`--preview`. For a loss, inspect the report first. To accept it, repeat without
+`--preview` and add `--accept <ID>` using the returned review ID. A changed
+input or destination needs a new review. Acceptance cannot bypass a blocker.
+The CLI uses default STL settings. To apply delivery rules to the written
+file, run [the binary checker](stl-check.md) separately.
+
+### EBU STL (25 fps)
+
+**Desktop Open** accepts a supported `.stl` master (CP850, STL25.01, DSC 1,
+Latin CCT 00, one complete block per cue). It creates an unsaved text copy
+with absolute times and line colours. Unsupported structures or ambiguous
+markup are rejected instead of silently flattening them. The original is
+protected. Use **Export subtitles** to write to a **new** STL destination.
+Save As and text recovery cannot retain the binary origin. A [Studio project](projects.md#stl-workspace)
+can refer to the original without copying it. Keep the master and working text together.
+
+After preparing a teletext preview, pause on a visible cue and explicitly enable
+placement editing. Drag on the 40 × 23 grid or focus the block and use the arrows.
+The safe-area guides are visual aids, not delivery checks. Reset or undo placement
+locally; colour changes use the text editor. Check the new proof before export.
+For specifications that prohibit padding, use justification rather than indents.
+See [offline templates](studio-profiles.md) for quality versus delivery checks.
+
+The export draft starts with the original metadata and positions. Unchanged
+cues reuse their encoded fields. For edited cues, the writer first checks whether
+it can reproduce the original teletext field byte for byte. It flags a risk to
+spacing or controls only if this check fails. Other losses are checked separately.
+Line colour and placement work directly on imported STL. For SRT, the extended
+option starts checked on cues that already contain formatting or positioning tags;
+plain cues still require opt-in. Open-subtitle italics
+(80/81) block teletext delivery. Only select the removal option if losing
+these italics on the exported copy is intended. Review again after any edit.
+
+A required original programme title (OPT) is distinct from an episode title
+(OET). Enter the real titles: neither is inferred from filenames. The last
+useful picture is an independent input, not the end of the last subtitle.
+Missing data prevents a complete margin check. For example, at 25 fps a
+six-second zero-based clip ends at 00:00:05:24; with a final subtitle out at
+00:00:04:20 the difference is 29 frames.
+
+From SRT, ASS or SSA select **EBU STL · 25 fps**. Keep the original as the
+editable master. The new `.stl` file is a binary exchange copy, not a project
+or a Save As destination. This profile does not certify broadcast readiness.
+
+- **Timing:** use absolute times. Programme start defaults to zero; no project or
+  video offset is added. Exact mode requires multiples of 40 ms. Nearest frame
+  rounds each boundary separately, ties up, and reports affected cues. Cues
+  must be ordered, non-overlapping before rounding, last at least one frame
+  after rounding and end before 24:00:00:00. Adjacent cues are allowed.
+- **Presentation:** one or two non-empty lines, double height, by default bottom center
+  (first row 22 or 20). Physical breaks and ASS `\N` are retained; `\n` is a
+  space unless wrapping mode 2 is active. Plain SRT keeps literal backslashes.
+  Explicit primary overrides (`\1c` or `\c` with `&HBBGGRR&`) can select red,
+  green, yellow, blue, magenta, cyan or white. Unmarked text defaults to white,
+  not to the named ASS style. Use one color per line. Extended SRT also accepts
+  uppercase primary commands. Inline colors persist until changed or reset.
+  For example, `{\1c&H00FFFF&}First{\1c}\NSecond` produces yellow then white.
+- **Extended SRT placement:** a single static `\pos` uses the same 384 × 288
+  canvas and anchor as Place Subtitle (bottom centre unless specified). The
+  exporter fits the visible lines to the 40 × 23 teletext grid, reserving
+  control cells and two rows per line. Placement is approximate, not pixel-exact.
+  Both lines share one anchor, including near the edge of the picture. An
+  alignment alone selects a row and justification. Moving a cue in extended
+  SRT supersedes the old teletext position, including one inherited from an
+  imported master. A subsequent manual STL placement takes priority until
+  the SRT anchor changes again. Restore SRT placement to remove that override.
+- **Losses and limits:** review discarded styles, comments, attachments and
+  unsupported placement. Balanced SRT bold, italic and underline are removed, not emitted
+  as literal tags. Ambiguous markup, drawings, timed effects, unsupported
+  characters and colors block the entire export. Text is normalized to NFC
+  and encoded in the supported Latin CCT 00 subset, never transliterated.
+  Row limit: 40 cells including one height and two start-box commands, plus
+  one cell for an explicit color. Up to 37 characters fit without a color
+  command, 36 with one. End-box commands use up to two remaining cells.
+  Accents can take two bytes but one cell. Each cue has 111 bytes including
+  controls and row break, plus a terminator. There is no automatic reflow,
+  extension block, truncation or partial export.
+- **Header:** STL25.01, level 1 teletext, code page 850, one disk and
+  group, 1–65,535 sequential cues. The desktop editor can set the language
+  (hexadecimal, default `00`), original, episode and translated titles, translator,
+  publisher, country, dates, revision number and absolute programme start.
+  The CLI retains the original defaults.
+
+#### Desktop delivery settings
+
+Use **Programme & delivery** for optional fields and named local presets.
+A preset includes metadata and profile rules, not positions or last picture.
+A name replaces the previous entry. Presets are local, not part of the project.
+**Position by cue** overrides the default placement. Select a first row and
+left, centre, right or manual alignment. In manual mode use an indent per
+line for dialogue. Indents and teletext commands consume cell space. These
+overrides do not edit the subtitle text. Save the [whole project](projects.md#stl-workspace)
+to retain them and the last useful picture. Neither is part of a named preset.
+
+In **Quality profile**, keep the structural defaults, choose the example or
+load/edit a [CLI profile](stl-check.md). For `min_tail_frames`, enter the
+absolute last useful picture in HH:MM:SS:FF. Run **Review conversion**.
+The check uses the exact proposed bytes. A failed or incomplete check blocks
+STL publication; warnings alone do not. If encoding fails, only conversion
+findings are available. A new JSON report can be saved even for a refusal;
+it contains settings, diagnostics and potentially confidential subtitle text.
+The preview is a simulation, not verification on a broadcast decoder. To see
+it in playback, enable **Show on video**, then close the dialog. After edits,
+review again. Check delivery on the target equipment before submission.
+
+References: [EBU Tech 3264-E](https://tech.ebu.ch/docs/tech/tech3264.pdf),
+§§4–5 and Appendix 2 (pp. 19, 24); [EBU Tech 3360](https://tech.ebu.ch/docs/tech/tech3360.pdf),
+§1.4 and pp. 59–61 for teletext mapping and row limits.
 
 ## Output and loss policy
 
-Conversion prepares a separate UTF-8 file with LF endings, no BOM and canonical
+Text conversion prepares a separate UTF-8 file with LF endings, no BOM and canonical
 records. It leaves the accepted document/source pair and Undo history unchanged.
 The immutable proposal owns the exact prospective bytes and a report. A blocked
 report has no publishable bytes. Reports group exact occurrence counts by reason
@@ -150,7 +268,9 @@ joining the current exiting thread. Ordinary blocking filesystem calls cannot be
 interrupted mid-call; checkpoints run between them. Crashes may leave an orphan
 temporary, and atomic publication does not promise directory power-loss durability.
 
-`ConversionSession` owns options, the report projection and request epochs only.
+`ConversionSession` manages options, review results and request epochs. For STL,
+`stlLive` keeps the document's draft across dialog openings. See the
+[project and preview lifetimes](../ARCHITECTURE.md#ebu-stl-exchange).
 Snapshot identity, unapplied drafts and option changes disable export immediately;
 Rust additionally checks its captured policy epoch and source path. The native
 picker rechecks the captured frontend state before dispatch. The dialog remains

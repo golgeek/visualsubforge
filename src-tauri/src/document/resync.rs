@@ -127,6 +127,7 @@ impl Store {
             (
                 groups,
                 self.loaded.as_ref().and_then(Loaded::project_encoding),
+                super::studio::Studio(self),
             ),
         )?;
         self.quality.project_published(epoch);

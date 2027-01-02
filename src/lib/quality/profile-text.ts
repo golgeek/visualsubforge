@@ -17,9 +17,27 @@ function edition(profile: Profile) {
   const match = /^(sw[234])-(uk|us)-(fr|en)-subset$/.exec(profile.id);
   return match ? match.slice(1).join(' ').toUpperCase() : null;
 }
+type StudioId = Extract<
+  (typeof builtinProfileNames)[number]['id'],
+  `studio-${string}`
+>;
+function isStudioId(id: string): id is StudioId {
+  return (
+    id.startsWith('studio-') && builtinProfileNames.some((p) => p.id === id)
+  );
+}
 function builtinName(profile: Profile, text: typeof english, compact: boolean) {
   if (profile.id === 'vsf-default' && profile.revision === 1)
     return text.t(compact ? 'profiles:defaultShort' : 'profiles:defaultName');
+  if (
+    profile.revision === 1 &&
+    isStudioId(profile.id) &&
+    builtinProfileNames.some(
+      (p) => p.id === profile.id && p.name === profile.name,
+    )
+  ) {
+    return text.t(`profiles:${profile.id}`);
+  }
   const code = edition(profile);
   if (!code) return profile.name;
   return compact ? code : text.t('profiles:subset', { code });
@@ -74,7 +92,21 @@ export function profileLimitations(
         base.limitations.length === profile.limitations.length &&
         base.limitations.every((line, i) => line === profile.limitations[i]),
     );
-  const code = edition(copy || profile);
+  const candidate = copy || profile;
+  if (
+    candidate.revision === 1 &&
+    isStudioId(candidate.id) &&
+    profile.limitations.length === 2 &&
+    builtinProfileNames.some(
+      (p) => p.id === candidate.id && p.name === candidate.name,
+    )
+  ) {
+    return [
+      text.t('profiles:studioLimit'),
+      text.t(`profiles:note-${candidate.id}`),
+    ];
+  }
+  const code = edition(candidate);
   if (!code || profile.limitations.length !== Number(code[2]) + 1)
     return profile.limitations;
   return profile.limitations.map((_, index) =>

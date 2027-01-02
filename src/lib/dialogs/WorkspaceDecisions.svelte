@@ -36,7 +36,8 @@
   const t = $derived(interfaceText().getFixedT(null, 'workspace'));
   const unsentOnly = $derived(subtitleDecision.payload?.unsentOnly);
   const projectDirty = $derived(
-    subtitleDecision.payload?.release ||
+    subtitleDecision.payload?.studio ||
+      subtitleDecision.payload?.release ||
       subtitleDecision.payload?.markers ||
       subtitleDecision.payload?.review ||
       subtitles.snapshot.projectRulesDirty ||
@@ -47,6 +48,7 @@
   const doc = $derived(subtitles.snapshot);
   const saveSubtitlesOnly = $derived(
     subtitleDecision.payload?.markers &&
+      !subtitleDecision.payload.bindsStudioText &&
       !mediaLoaded &&
       !subtitleDecision.payload.mediaOnly &&
       doc.loaded &&
@@ -89,6 +91,9 @@
     {/if}
     {#if subtitleDecision.payload?.release}<p>
         {t('discardRecipeWarning')}
+      </p>{/if}
+    {#if subtitleDecision.payload?.studio}<p>
+        {interfaceText().t('project:discardStudio')}
       </p>{/if}
     {#if doc.projectRulesDirty}
       <p>{t('discardRulesWarning')}</p>
