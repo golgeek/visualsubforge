@@ -17,6 +17,7 @@ mod context;
 pub(crate) mod markers;
 #[cfg(test)]
 mod scan_tests;
+pub(crate) mod search;
 pub use context::SceneSnapshot;
 #[cfg(test)]
 pub(crate) use context::SnapshotCoverage;
@@ -37,12 +38,14 @@ pub struct Scenes {
     job: Arc<Mutex<Job>>,
     worker: Arc<Mutex<Worker>>,
     marker_lookup: Arc<Mutex<Cancellation>>,
+    search: Arc<search::Search>,
 }
 impl Default for Scenes {
     fn default() -> Self {
         Self {
             job: Arc::default(),
             marker_lookup: Arc::default(),
+            search: Arc::default(),
             worker: Arc::new(Mutex::new(Worker::new("scene-analysis"))),
         }
     }
@@ -451,6 +454,7 @@ impl Scenes {
         .map(|_| ())
     }
     pub fn cancel(&self) {
+        self.search.cancel();
         if let Ok(mut worker) = self.worker.lock() {
             worker.cancel();
             self.invalidate();
@@ -470,6 +474,7 @@ impl Scenes {
         }
     }
     pub(crate) fn pause_for_resync(&self) -> Result<()> {
+        self.search.drain()?;
         let mut worker = self.worker.lock().map_err(|_| "Scene worker unavailable")?;
         worker.cancel();
         {
@@ -526,6 +531,7 @@ impl Scenes {
         Ok(generation)
     }
     pub fn shutdown(&self) {
+        self.search.shutdown();
         if let Ok(mut worker) = self.worker.lock() {
             self.invalidate();
             worker.shutdown();

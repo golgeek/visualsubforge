@@ -165,3 +165,45 @@ fn rescan_preserves_saved_additions_and_suppressions_at_both_details() {
         );
     }
 }
+
+#[tokio::test]
+#[ignore = "requires FFmpeg and generated scene fixtures"]
+async fn local_search_uses_selected_video_without_changing_quick_or_full_evidence() {
+    let path = fixture("scene-color-layout.mkv");
+    let identity = identify(&path).unwrap();
+    let scenes = Scenes::default();
+    scenes.test_quick(SESSION, vec![1.25, 2.]);
+    scenes.test_progress(SESSION, 0.5);
+    let generation = scenes.job.lock().unwrap().generation;
+    let view = || serde_json::to_value(scenes.view(generation, 0., 4., 1.).unwrap()).unwrap();
+    let baseline = view();
+    for stream in [0, 1] {
+        let request = json!({
+            "session": SESSION, "sequence": stream + 1, "startUs": 0, "endUs": 2_500_000
+        });
+        let mut ticket = scenes
+            .search
+            .start(
+                path.clone(),
+                identity.clone(),
+                stream,
+                serde_json::from_value(request.clone()).unwrap(),
+            )
+            .unwrap()
+            .unwrap();
+        let result = serde_json::to_value(ticket.receive().await.unwrap().unwrap()).unwrap();
+        assert_eq!(result["request"], request);
+        assert_eq!(result["identity"], json!(identity));
+        assert_eq!(result["videoStream"], stream);
+        let hits = result["candidates"].as_array().unwrap();
+        if stream == 0 {
+            assert!(hits.is_empty());
+        } else {
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0]["atUs"], 1_000_000);
+            assert!(hits[0]["strength"].as_f64().unwrap() > 0.);
+        }
+        assert_eq!(view(), baseline);
+    }
+    scenes.shutdown();
+}

@@ -114,6 +114,27 @@ export async function rescanBeforeQuit({ browser, menu, invoke, until, path }) {
       view
     );
   });
+  // A local search must not replace the completed scan or its generation.
+  const request = { session, sequence: 1, startUs: 0, endUs: 900_000 };
+  const result = await invoke('scenes_search', { request });
+  assert.deepEqual(result.request, request);
+  assert.deepEqual(result.identity, project.mediaIdentity);
+  assert.equal(result.videoStream, 0);
+  assert.deepEqual(result.candidates, []);
+  await invoke('scenes_search_cancel', { session, sequence: 2 });
+  assert.equal(
+    await invoke('scenes_search', {
+      request: { ...request, sequence: 2 },
+    }),
+    null,
+  );
+  const after = await invoke('scenes_view', {
+    generation,
+    start: 0,
+    end: 12,
+    position: 0,
+  });
+  assert.deepEqual(after, completed);
   assert.equal(await readFile(path, 'utf8'), before);
   return completed.cuts;
 }
@@ -138,6 +159,17 @@ export async function scanReplacedMedia(root, invoke, until) {
   const first = await open(0);
   assert.equal(first.loaded, true);
   await rename(replacement, path);
+  await assert.rejects(
+    invoke('scenes_search', {
+      request: {
+        session: first.session,
+        sequence: 1,
+        startUs: 0,
+        endUs: 900_000,
+      },
+    }),
+    /reopen/i,
+  );
   const rejected = await scan(first.session);
   const sceneView = (generation) =>
     invoke('scenes_view', {

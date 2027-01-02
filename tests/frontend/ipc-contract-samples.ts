@@ -7,6 +7,7 @@ import type {
   RecoveryStatus,
   OpenedProject,
   SceneView,
+  SceneSearchResult,
   WaveformView,
   WorkspaceAction,
   MediaStatus,
@@ -3114,6 +3115,26 @@ export const sceneView = {
   total: 2,
   truncated: false,
 } satisfies SceneView;
+export const sceneSearch = {
+  candidates: [
+    {
+      atUs: 1000000,
+      strength: 10.25,
+    },
+  ],
+  identity: {
+    modified: 'fixture',
+    sampleHash: 'fixture',
+    size: 20,
+  },
+  request: {
+    endUs: 1500001,
+    sequence: 1,
+    session: 7,
+    startUs: 1000000,
+  },
+  videoStream: 2,
+} satisfies SceneSearchResult;
 export const waveformView = {
   audioStreamIndex: 1,
   containerOriginSeconds: -0.25,
