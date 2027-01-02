@@ -726,13 +726,30 @@ export async function translationWorkflow({
     const original = '1\n00:00:00,000 --> 00:00:01,000\nBonjour\n\n';
     await writeFile(episode, original);
     browser = await restart([
+      { kind: 'subtitles', path: mixed },
+      { kind: 'createTranslationMemory', path: memory },
       { kind: 'subtitles', path: episode },
       { kind: 'translationMemory', path: memory },
     ]);
+    // Leave a refusal undismissed, then switch targets in the same window.
+    await menu('openSubtitles');
+    await documentIs('first target without project', (d) => d.path === mixed);
+    await ready();
+    await memoryControls();
+    await click('Create memory…');
+    await until('occupied memory name refused', async () =>
+      (await panelText()).includes('Memory not created'),
+    );
+    await ready();
+    assert.equal(await readFile(memory, 'utf8'), bytes);
     await menu('openSubtitles');
     await documentIs('second target', (d) => d.path === episode);
     await ready();
     await memoryControls();
+    assert.equal(
+      await browser.$('.translation [role="alert"]').isExisting(),
+      false,
+    );
     await click('Attach memory…');
     await documentIs(
       'existing memory attached',

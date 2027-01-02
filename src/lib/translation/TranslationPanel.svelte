@@ -64,6 +64,7 @@
   // fields during our serialized action. A new target resets the whole panel.
   let applying: 'offset' | 'languages' | 'memory' | null = $state(null);
   let memoryTitle: HTMLButtonElement;
+  let memoryDismiss: HTMLButtonElement | undefined;
   function revealMemoryFeedback(row: HTMLElement) {
     row.scrollIntoView({ block: 'nearest' });
   }
@@ -77,11 +78,14 @@
       if (
         generation === doc.generation &&
         document.activeElement === document.body
-      )
-        (before instanceof HTMLButtonElement && before.isConnected
-          ? before
-          : memoryTitle
-        )?.focus();
+      ) {
+        // A recovered link can put a long path between the title and warning.
+        const trigger =
+          before instanceof HTMLButtonElement && before.isConnected
+            ? before
+            : memoryTitle;
+        (memoryDismiss ?? trigger)?.focus();
+      }
     } finally {
       applying = null;
     }
@@ -506,6 +510,7 @@
       <span title={session.detail}>{session.error}</span>
       {#if session.memoryFailed}
         <button
+          bind:this={memoryDismiss}
           {disabled}
           onclick={() => {
             session.dismissMemoryError();

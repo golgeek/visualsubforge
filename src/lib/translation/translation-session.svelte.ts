@@ -56,21 +56,29 @@ export class TranslationSession {
   selected = $state<number | null>(null);
   scrollTop = 0;
   private viewKey = '';
-  private memoryAction = $state(false);
+  private memoryGeneration = $state<number | null>(null);
   private cancellingMemory: Promise<number | null> | undefined;
   private actionError = $state.raw<DiagnosticError | null>(null);
   private queryError = $state.raw<DiagnosticError | null>(null);
+  // A memory diagnostic can include a private filename. Keep it through a
+  // same-target status refresh, never across replacement of the document.
+  private get currentActionError() {
+    return this.memoryGeneration === null ||
+      this.memoryGeneration === this.document.snapshot.generation
+      ? this.actionError
+      : null;
+  }
   get error() {
-    return (this.actionError ?? this.queryError)?.message ?? '';
+    return (this.currentActionError ?? this.queryError)?.message ?? '';
   }
   get memoryFailed() {
-    return this.memoryAction && this.actionError !== null;
+    return this.memoryGeneration !== null && this.currentActionError !== null;
   }
   dismissMemoryError() {
     if (this.memoryFailed) this.actionError = null;
   }
   get detail() {
-    return (this.actionError ?? this.queryError)?.detail || undefined;
+    return (this.currentActionError ?? this.queryError)?.detail || undefined;
   }
   loading = $state(false);
   querying = $state(false);
@@ -277,7 +285,7 @@ export class TranslationSession {
       const cancelled = this.send({ kind: 'cancel', id: this.id }).catch(
         () => null,
       );
-      if (this.mutation && this.memoryAction)
+      if (this.mutation && this.memoryGeneration !== null)
         this.cancellingMemory ??= cancelled.then((reply) =>
           reply?.job?.phase === 'cancelling' ? reply.job.id : null,
         );
@@ -292,12 +300,12 @@ export class TranslationSession {
     memory?: MemoryOperation,
   ) {
     if (!this.alive || this.mutation) return false;
-    this.memoryAction = !!memory;
+    const expected = this.document.snapshot;
+    this.memoryGeneration = memory ? expected.generation : null;
     this.mutation = this.loading = true;
     const serial = ++this.serial;
     this.page = null;
     this.actionError = this.queryError = null;
-    const expected = this.document.snapshot;
     try {
       if (this.pumpTask) await this.pumpTask;
       const status = await this.send({ kind: 'status' });

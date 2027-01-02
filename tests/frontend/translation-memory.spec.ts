@@ -219,6 +219,11 @@ test('cancel memory acceptance without hiding an unconfirmed creation', async ({
   await panel.getByRole('button', { name: 'Dismiss' }).click();
 
   // The write won the race. Refresh the link, but keep the warning about the lost reply.
+  await page.setViewportSize({ width: 1100, height: 720 });
+  await page.evaluate(() => {
+    document.body.dataset.memoryDestination =
+      '/production/' + 'episode-'.repeat(22) + '/Série.vsftm';
+  });
   await pause('after');
   await panel.getByRole('button', { name: 'Create memory…' }).click();
   await expect(page.locator('body')).toHaveAttribute(
@@ -228,4 +233,5 @@ test('cancel memory acceptance without hiding an unconfirmed creation', async ({
   await cancel.click();
   await expect(summary).toContainText('Série.vsftm');
   await expect(alert).toContainText('Creation unconfirmed');
+  await expect(alert).toBeInViewport({ ratio: 1 });
 });

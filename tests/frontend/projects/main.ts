@@ -342,7 +342,7 @@ Object.defineProperty(window, '__TAURI_INTERNALS__', {
             document.body.dataset.picker = args.kind;
             if (document.body.dataset.cancelMemoryPicker) return null;
             return args.kind === 'createTranslationMemory'
-              ? '/Série.vsftm'
+              ? (document.body.dataset.memoryDestination ?? '/Série.vsftm')
               : '/backup/Série.vsftm';
           }
           if (query.has('releaseTrial')) {
