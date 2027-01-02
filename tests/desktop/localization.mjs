@@ -148,7 +148,7 @@ async function recordView(
 // English WebView must not silently turn this into another English-only test.
 export async function automaticLanguage(
   expected,
-  { root, evidence, launch, invoke, until, record },
+  { root, evidence, launch, invoke, menu, until, record },
 ) {
   const initial = structuredClone(preferences);
   initial.automaticUpdates = false;
@@ -178,6 +178,37 @@ export async function automaticLanguage(
   );
   await nativeMenus(browser, null, { invoke, until, record });
   await browser.saveScreenshot(join(evidence, 'automatic.png'));
+
+  const { t } = createTranslator(language);
+  const label = t('settings:quality');
+  const profile = (await invoke('quality_settings')).current.profile.id;
+  await menu('settings');
+  const dialog = browser.$('dialog[open]');
+  const button = dialog.$('button=' + label);
+  await until('localized quality page', () => button.isClickable());
+  await button.click();
+  const picker = dialog.$('select[aria-label="' + label + '"]');
+  await until(
+    'localized quality profile',
+    async () =>
+      (await button.getAttribute('aria-current')) === 'page' &&
+      (await picker.isDisplayed()) &&
+      (await picker.isEnabled()) &&
+      (await picker.getValue()) === profile,
+  );
+  await browser.saveScreenshot(join(evidence, 'quality.png'));
+  await dialog.$('button=' + t('settings:close')).click();
+  await until('settings closed', async () => !(await dialog.isExisting()));
+  assert.equal(
+    (await invoke('preferences_get')).appearance.uiLanguage,
+    undefined,
+  );
+  await record({
+    step: 'automatic language quality profile',
+    language,
+    label,
+    profile,
+  });
 }
 
 export async function localization({

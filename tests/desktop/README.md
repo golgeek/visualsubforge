@@ -27,6 +27,10 @@ Override them with `--binary /absolute/path/to/editor` and
 `--cli /absolute/path/to/vsf`. Rebuild normally before using the debug executable
 as an ordinary editor; never distribute the instrumented app.
 
+The default workflow uses English labels in a private test profile. It does not
+change the system language or the installed editor's preferences. Use
+`--automatic-language` to check the native language without an override.
+
 The suite runs production components in Tauri's actual WebView and sends real
 Rust commands. It covers:
 
@@ -99,7 +103,9 @@ shortcut legends and native role behavior on each OS as well.
 On macOS or Windows with Canadian French first in the user's preferred
 languages, run `npm run test:desktop -- --automatic-language fr-CA`.
 This checks the first native preference, an absent override, the selected
-language, Start and the attached menu labels. The test command never changes
+language, Start and the attached menu labels. The localized quality page must
+be active and its selector visible, enabled and set to the current profile.
+The test command never changes
 system preferences. CI temporarily sets French first only on disposable
 GitHub-hosted accounts and restores the original list after the check.
 
