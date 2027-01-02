@@ -110,6 +110,124 @@ fn source_properties_share_owner_history_save_and_recovery_serialization() {
 }
 
 #[test]
+fn line_color_requires_a_current_cue_and_survives_save_reopen_and_undo() {
+    let srt = "1\n00:00:01,000 --> 00:00:03,000\nFirst\nRed title\n\n";
+    for (extension, source) in [("srt", srt), ("ass", ASS), ("ssa", SSA)] {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join(format!("original.{extension}"));
+        let original = if extension == "srt" {
+            source.to_owned()
+        } else {
+            source.replace("Red title", r"{\i1}First{\i0}\NRed title")
+        };
+        fs::write(&path, &original).unwrap();
+        let docs = Documents::default();
+        let snapshot = open(&mut docs.0.lock().unwrap(), &path);
+        let cue = &snapshot.cues[0];
+        let context = crate::text_review::FormattingContext {
+            generation: snapshot.generation.try_into().unwrap(),
+            revision: snapshot.revision.try_into().unwrap(),
+            cue_id: cue.id.try_into().unwrap(),
+            style_name: cue.style.clone().unwrap_or_default(),
+        };
+        let style = vsf_application::text::Format::LineColor {
+            rgb: [0, 255, 255],
+            extended: extension == "srt",
+        };
+        let at = cue.text.encode_utf16().count() as u32;
+        assert!(docs.format_text(&cue.text, at, at, style, None).is_err());
+        let formatted = docs
+            .format_text(&cue.text, at, at, style, Some(&context))
+            .unwrap();
+        let expected = original.replace("Red title", r"{\1c&HFFFF00&}Red title{\1c}");
+        let action = if let Some(style) = &cue.style {
+            edit(style, cue.start_ms, &formatted.text)
+        } else {
+            Action::Edit {
+                cue_id: cue.id,
+                start_ms: cue.start_ms,
+                end_ms: cue.end_ms,
+                text: formatted.text,
+            }
+        };
+        let mut store = docs.0.lock().unwrap();
+        let changed = apply(&mut store, action).unwrap();
+        assert_eq!(changed.revision, snapshot.revision + 1);
+        assert_eq!(bytes(&store), expected);
+        apply(&mut store, Action::Save { path: None }).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), expected);
+        let restored = apply(&mut store, Action::Undo).unwrap();
+        assert!(!restored.can_undo);
+        assert_eq!(bytes(&store), original);
+        apply(&mut store, Action::Redo).unwrap();
+        assert_eq!(bytes(&store), expected);
+        let reopened = open(&mut Store::default(), &path);
+        assert_eq!(reopened.cues[0].text, changed.cues[0].text);
+    }
+}
+
+#[test]
+fn line_color_uses_document_wrapping_after_a_style_change_and_reopen() {
+    use vsf_application::text::Format;
+    for (extension, source) in [("ass", ASS), ("ssa", SSA)] {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join(format!("wrap.{extension}"));
+        fs::write(&path, source).unwrap();
+        let docs = Documents::default();
+        let snapshot = {
+            let mut store = docs.0.lock().unwrap();
+            open(&mut store, &path);
+            apply(&mut store, edit("Default", 1000, r"A\nB\NLast")).unwrap()
+        };
+        let context = crate::text_review::FormattingContext {
+            generation: snapshot.generation.try_into().unwrap(),
+            revision: snapshot.revision.try_into().unwrap(),
+            cue_id: snapshot.cues[0].id.try_into().unwrap(),
+            style_name: "Default".into(),
+        };
+        let color = Format::LineColor {
+            rgb: [0, 0, 255],
+            extended: false,
+        };
+        let format = |text: &str| {
+            let at = text.find('B').unwrap() as u32;
+            docs.format_text(text, at, at + 1, color, Some(&context))
+                .unwrap()
+                .text
+        };
+        // Both fixture headers use WrapStyle 2. A local override can turn it off or reset it.
+        let colored = format(&snapshot.cues[0].text);
+        assert_eq!(colored, r"A\n{\1c&HFF0000&}B{\1c}\NLast");
+        assert_eq!(
+            format(r"{\q0}A\nB\NLast"),
+            r"{\q0}{\1c&HFF0000&}A\nB{\1c}\NLast"
+        );
+        assert_eq!(
+            format(r"{\q0}A{\q}\nB"),
+            r"{\q0}A{\q}\n{\1c&HFF0000&}B{\1c}"
+        );
+        {
+            let mut store = docs.0.lock().unwrap();
+            apply(&mut store, edit("Default", 1000, &colored)).unwrap();
+            apply(&mut store, Action::Save { path: None }).unwrap();
+            let undone = apply(&mut store, Action::Undo).unwrap();
+            assert_eq!(undone.cues[0].text, snapshot.cues[0].text);
+            assert_eq!(undone.cues[0].style.as_deref(), Some("Default"));
+            let original = apply(&mut store, Action::Undo).unwrap();
+            assert_eq!(original.cues[0].style.as_deref(), Some("Title"));
+            assert_eq!(bytes(&store), source);
+        }
+        assert!(
+            docs.format_text(&colored, 0, 0, color, Some(&context))
+                .is_err()
+        );
+        let reopened = open(&mut Store::default(), &path);
+        assert_eq!(reopened.cues[0].style.as_deref(), Some("Default"));
+        assert_eq!(reopened.cues[0].text, colored);
+    }
+}
+
+#[test]
 fn draft_formatting_captures_style_defaults_and_rejects_stale_context() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("source.ass");

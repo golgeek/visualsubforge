@@ -1,13 +1,15 @@
 //! Pure, bounded text proposals. Accepted source is never replaced with stripped
 //! quality text. An immutable baseline plus source offsets protects tags/history.
 mod formatting;
+mod line_color;
 pub mod reading;
 mod reflow;
 pub mod selection;
 use crate::quality::{self, Error, Profile, Result};
 use crate::subtitle_markup::Projection;
 pub use formatting::{
-    Format, Formatted, format_ass_selection, format_selection, format_webvtt_selection,
+    Format, Formatted, format_ass_draft, format_ass_selection, format_selection,
+    format_webvtt_selection,
 };
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
