@@ -1,100 +1,176 @@
 //! Controlled subprocesses exercise extraction admission and cleanup, not media decoding.
-// Both tests write executable fixtures and spawn children. An overlapping fork can
-// inherit the other test's writable fd until exec, causing ETXTBSY on Linux.
-#[cfg(unix)]
-static SCRIPT_LIFECYCLE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+#![cfg(unix)]
 
-#[cfg(unix)]
-#[test]
+use std::{fs, path::Path, process, thread, time::Duration};
+
+// Compiled without the test harness so the child accepts the real tool arguments.
+#[cfg(not(test))]
+fn main() -> std::io::Result<()> {
+    use std::io::{self, Read};
+
+    if std::env::args_os().any(|arg| arg == "-show_entries") {
+        let listing = r#"{"streams":[
+            {"index":2,"codec_type":"subtitle","codec_name":"subrip"},
+            {"index":3,"codec_type":"subtitle","codec_name":"subrip"}
+        ]}"#;
+        print!("{listing}");
+        return Ok(());
+    }
+
+    let mut args = std::env::args_os();
+    assert!(args.any(|arg| arg == "-i"));
+    let input = args.next().unwrap();
+    assert!(args.any(|arg| arg == "-map"));
+    match args.next().unwrap().to_str() {
+        Some("0:2") => {
+            // Publish a complete PID only from the blocking decoder, never the probe.
+            let marker = Path::new(&input).with_extension("pid");
+            let pending = marker.with_extension("pending");
+            fs::write(&pending, process::id().to_string())?;
+            fs::rename(pending, marker)?;
+            thread::sleep(Duration::from_secs(60));
+        }
+        Some("0:3") => {
+            io::copy(
+                &mut io::repeat(0).take(17 * 1024 * 1024),
+                &mut io::stdout().lock(),
+            )?;
+        }
+        other => panic!("unexpected track: {other:?}"),
+    }
+    Ok(())
+}
+
+#[cfg(test)]
 #[expect(
     clippy::disallowed_methods,
-    reason = "Uses kill -0 to check that the test child was reaped"
+    reason = "Builds and primes a private executable fixture before measuring extraction"
 )]
-fn cancellation_and_timeout_reap_the_extraction_child_without_a_result() {
-    use media_analysis::{Cancellation, Error, Tools, subtitle_tracks};
-    use std::{
-        fs,
-        os::unix::fs::PermissionsExt,
-        process::{Command, Stdio},
-        thread,
-        time::{Duration, Instant},
-    };
-    let _guard = SCRIPT_LIFECYCLE.lock().unwrap();
-    for cancel in [false, true] {
-        let directory = tempfile::tempdir().unwrap();
-        let probe = directory.path().join("probe");
-        fs::write(&probe, "#!/bin/sh\nprintf '%s' '{\"streams\":[{\"index\":2,\"codec_type\":\"subtitle\",\"codec_name\":\"subrip\"}]}'\n").unwrap();
-        let decoder = directory.path().join("decoder");
-        fs::write(
-            &decoder,
-            "#!/bin/sh\nprintf '%s' \"$$\" > \"$(dirname \"$0\")/child.pid\"\nexec sleep 60\n",
-        )
+fn fixture(directory: &Path) -> media_analysis::Tools {
+    // Only the compiler opens the executable for writing. Concurrent tests can't
+    // inherit each other's writable descriptors and cause ETXTBSY on Linux.
+    let tool = directory.join("tool");
+    let build = process::Command::new("rustc")
+        .arg("--edition=2024")
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/subtitle_extraction_lifecycle.rs"
+        ))
+        .arg("-o")
+        .arg(&tool)
+        .output()
         .unwrap();
-        for script in [&probe, &decoder] {
-            fs::set_permissions(script, fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        let input = directory.path().join("synthetic.mkv");
-        fs::write(&input, []).unwrap();
-        let tools = Tools {
-            ffprobe: probe,
-            ffmpeg: decoder,
-        };
-        let token = Cancellation::default();
-        let worker_token = token.clone();
-        let started = Instant::now();
-        let worker = thread::spawn(move || {
-            subtitle_tracks::extract(&tools, &input, 2, &worker_token, Duration::from_millis(500))
-        });
-        let marker = directory.path().join("child.pid");
-        while !marker.exists() && started.elapsed() < Duration::from_secs(3) {
-            thread::sleep(Duration::from_millis(5));
-        }
-        assert!(marker.exists());
-        if cancel {
-            token.cancel();
-        }
-        let result = worker.join().unwrap();
-        assert!(if cancel {
-            matches!(result, Err(Error::Cancelled))
-        } else {
-            matches!(result, Err(Error::Timeout))
-        });
-        assert!(started.elapsed() < Duration::from_secs(3));
-        let pid = fs::read_to_string(marker).unwrap();
-        assert!(
-            !Command::new("kill")
-                .args(["-0", &pid])
-                .stderr(Stdio::null())
-                .status()
-                .unwrap()
-                .success()
-        );
+    assert!(
+        build.status.success(),
+        "{}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+
+    // First execution of a new file can cost the entire 500 ms budget on macOS.
+    // Both stages use this binary; extract still runs its own timed probe.
+    let probe = process::Command::new(&tool)
+        .arg("-show_entries")
+        .output()
+        .unwrap();
+    assert!(
+        probe.status.success(),
+        "{}",
+        String::from_utf8_lossy(&probe.stderr)
+    );
+    media_analysis::Tools {
+        ffprobe: tool.clone(),
+        ffmpeg: tool,
     }
 }
 
-#[cfg(unix)]
+#[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "Uses kill -0 to check the decoder before and after reaping"
+)]
+fn decoder_is_alive(pid: &str) -> bool {
+    let check = process::Command::new("kill")
+        .env("LC_ALL", "C")
+        .args(["-0", pid])
+        .output()
+        .unwrap();
+    if !check.status.success() {
+        // A permission error or a failed command is not evidence of reaping.
+        assert!(
+            check.status.code() == Some(1)
+                && String::from_utf8_lossy(&check.stderr).contains("No such process"),
+            "kill -0 {pid}: {check:?}"
+        );
+    }
+    check.status.success()
+}
+
+#[test]
+fn cancellation_and_timeout_reap_the_extraction_child_without_a_result() {
+    use media_analysis::{Cancellation, Error, subtitle_tracks};
+    use std::time::Instant;
+
+    let directory = tempfile::tempdir().unwrap();
+    let tools = fixture(directory.path());
+    let timeout = Duration::from_millis(500);
+    for cancel in [false, true] {
+        let input = directory
+            .path()
+            .join(if cancel { "cancel.mkv" } else { "timeout.mkv" });
+        fs::write(&input, []).unwrap();
+        let marker = input.with_extension("pid");
+        let token = Cancellation::default();
+        let started = Instant::now();
+        thread::scope(|scope| {
+            let worker =
+                scope.spawn(|| subtitle_tracks::extract(&tools, &input, 2, &token, timeout));
+            while !marker.try_exists().unwrap()
+                && !worker.is_finished()
+                && started.elapsed() < Duration::from_secs(3)
+            {
+                thread::sleep(Duration::from_millis(5));
+            }
+            if !marker.try_exists().unwrap() {
+                panic!(
+                    "decoder never started (cancel={cancel}): {:?}",
+                    worker.join().unwrap().err()
+                );
+            }
+            let pid = fs::read_to_string(marker)
+                .unwrap()
+                .parse::<std::num::NonZeroU32>()
+                .unwrap()
+                .to_string();
+            assert!(decoder_is_alive(&pid), "decoder {pid} was not live");
+            if cancel {
+                token.cancel();
+            }
+            let result = worker.join().unwrap();
+            let elapsed = started.elapsed();
+            assert!(!decoder_is_alive(&pid), "decoder {pid} was not reaped");
+            assert!(elapsed < Duration::from_secs(3));
+            let error = result.err().expect("unexpected extraction result");
+            if cancel {
+                assert!(matches!(error, Error::Cancelled), "{error:?}");
+            } else {
+                assert!(matches!(error, Error::Timeout), "{error:?}");
+                assert!(elapsed >= timeout);
+            }
+        });
+    }
+}
+
 #[test]
 fn oversized_decoder_output_names_the_track_and_limit() {
-    use media_analysis::{Cancellation, Tools, subtitle_tracks};
-    use std::{fs, os::unix::fs::PermissionsExt, time::Duration};
-    let _guard = SCRIPT_LIFECYCLE.lock().unwrap();
-    let dir = tempfile::tempdir().unwrap();
-    let script = |name, body| {
-        let path = dir.path().join(name);
-        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
-        path
-    };
-    let tools = Tools {
-        ffprobe: script(
-            "probe",
-            r#"echo '{"streams":[{"index":3,"codec_type":"subtitle","codec_name":"subrip"}]}'"#,
-        ),
-        ffmpeg: script("decoder", "exec dd if=/dev/zero bs=1048576 count=17"),
-    };
+    use media_analysis::{Cancellation, subtitle_tracks};
+
+    let directory = tempfile::tempdir().unwrap();
+    let tools = fixture(directory.path());
+    let input = directory.path().join("synthetic.mkv");
+    fs::write(&input, []).unwrap();
     let err = subtitle_tracks::extract(
         &tools,
-        &tools.ffprobe,
+        &input,
         3,
         &Cancellation::default(),
         Duration::from_secs(10),
