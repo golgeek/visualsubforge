@@ -519,6 +519,7 @@ async function runWorkflows() {
   if (values['automatic-language']) {
     const { automaticLanguage } = await import('./localization.mjs');
     await automaticLanguage(values['automatic-language'], {
+      menu,
       root,
       evidence,
       launch,
@@ -604,6 +605,15 @@ async function runWorkflows() {
     if (!Object.values(values).includes(true)) return;
     await terminate();
   }
+  // These workflows assert English labels across multiple editor launches.
+  // Use only the disposable profile; automatic and localized lanes return above.
+  const { preferences } = await import('../frontend/ipc-contract-samples.ts');
+  const initial = structuredClone(preferences);
+  initial.appearance.uiLanguage = 'en';
+  initial.automaticUpdates = false;
+  await writeFile(join(root, 'settings-v1.json'), JSON.stringify(initial), {
+    flag: 'wx',
+  });
   if (values.shift) {
     const path = join(root, 'review.ass');
     await launch([{ kind: 'subtitles', path }]);
@@ -716,6 +726,10 @@ async function runWorkflows() {
     { kind: 'subtitles', path: copy },
     { kind: 'pluginFolder', path: pack },
   ]);
+  assert.equal(
+    await browser.execute(() => document.documentElement.lang),
+    'en',
+  );
   await startChrome({ browser, until, evidence, record });
   await menu('openSubtitles');
   let opened = await documentIs(
