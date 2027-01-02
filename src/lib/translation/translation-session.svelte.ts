@@ -323,7 +323,7 @@ export class TranslationSession {
             : new DiagnosticError(
                 interfaceText().t(
                   memory === 'create'
-                    ? 'translation:createError'
+                    ? 'translation:createRefused'
                     : memory === 'relocate'
                       ? 'translation:locateError'
                       : memory === 'attach'
@@ -448,6 +448,12 @@ export class TranslationSession {
         // Only a Cancel acknowledged while this job was still running
         // prevents acceptance. A failed write can also end in 'cancelled'.
         if ((await this.cancellingMemory) === ready.id) return false;
+        // Only acceptance can publish a file before its reply is lost.
+        if (operation === 'create' && !(error instanceof DiagnosticError))
+          throw new DiagnosticError(
+            interfaceText().t('translation:createError'),
+            error,
+          );
         throw error;
       }
     }, operation);

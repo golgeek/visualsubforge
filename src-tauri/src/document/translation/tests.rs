@@ -1453,6 +1453,21 @@ fn create_job(docs: &Documents, path: &Path) -> JobView {
 }
 
 #[test]
+fn memory_creation_marks_only_the_project_dirty_without_a_reference() {
+    let (root, docs, _) = fixture();
+    let job = create_job(&docs, &root.path().join("series.vsftm"));
+    let before = snapshot(&docs);
+    assert!(!before.dirty && before.translation.is_none());
+    docs.accept_load(job.id.get(), false).unwrap();
+    let after = snapshot(&docs);
+    assert!(after.translation.unwrap().dirty);
+    assert!(!after.dirty);
+    assert_eq!(after.revision, before.revision);
+    assert!(!after.can_undo);
+    docs.shutdown_quality().unwrap();
+}
+
+#[test]
 fn memory_creation_requires_acceptance_and_publishes_only_once() {
     use vsf_application::translation_memory_file::Memory;
     let (root, docs, reference) = fixture();

@@ -87,6 +87,7 @@ for (const language of layoutLocales) {
 test('cancel memory picker and worker, then retry after a refused file', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1100, height: 720 });
   await page.goto('/tests/frontend/projects/?referenceTrial=translation');
   const panel = page.getByRole('region', { name: 'Translation reference' });
   const summary = panel.locator('.memory > button');
@@ -110,7 +111,9 @@ test('cancel memory picker and worker, then retry after a refused file', async (
     document.body.dataset.holdMemory = '1';
   });
   await attach.click();
-  await panel.getByRole('button', { name: 'Cancel memory operation' }).click();
+  const cancel = panel.getByRole('button', { name: 'Cancel memory operation' });
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  await cancel.click();
   await expect(attach).toBeEnabled();
   await expect(summary).not.toContainText('.vsftm');
   await page.evaluate(() => {
@@ -119,6 +122,7 @@ test('cancel memory picker and worker, then retry after a refused file', async (
       'Unsupported translation memory version';
   });
   await attach.click();
+  await expect(panel.getByRole('alert')).toBeInViewport({ ratio: 1 });
   await expect(panel.getByRole('alert')).toContainText(
     'compatible VSF version',
   );
@@ -147,6 +151,33 @@ test('cancel memory picker and worker, then retry after a refused file', async (
   });
   await detach.click();
   await expect(summary).not.toContainText('.vsftm');
+});
+
+test('refused memory names explain how to retry before publication', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 720 });
+  await page.goto('/tests/frontend/projects/?referenceTrial=translation');
+  const panel = page.getByRole('region', { name: 'Translation reference' });
+  const summary = panel.locator('.memory > button');
+  await summary.click();
+  for (const reason of [
+    'Choose a new .vsftm file',
+    'Output already exists: /Série.vsftm',
+  ]) {
+    await page.evaluate((reason) => {
+      document.body.dataset.memoryError = reason;
+    }, reason);
+    await panel.getByRole('button', { name: 'Create memory…' }).click();
+    const alert = panel.getByRole('alert');
+    await expect(alert).toBeInViewport({ ratio: 1 });
+    await expect(alert).toContainText('Memory not created');
+    await expect(alert).toContainText('new .vsftm');
+    await expect(alert.locator('span')).toHaveAttribute('title', reason);
+    await expect(summary).not.toContainText('.vsftm');
+    await panel.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(summary).toBeFocused();
+  }
 });
 
 test('cancel memory acceptance without hiding an unconfirmed creation', async ({

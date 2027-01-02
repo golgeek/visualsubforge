@@ -67,9 +67,10 @@ so check its contents and date before restoring it.
 
 Cancel in the file picker to abandon creation. VSF creates the memory as
 soon as it accepts the chosen name, independently of saving the project.
-If confirmation is lost, check the selected folder and the link before
-retrying. Keep the original
-if a file is unreadable or comes from a newer version. Use a compatible
+If VSF says the memory was not created, choose an unused name ending
+in `.vsftm` in a writable folder. If creation is unconfirmed, check the
+selected folder and the link before retrying. Keep the original if a
+file is unreadable or comes from a newer version. Use a compatible
 version of VSF or attach a verified backup. Keep a separate
 [backup of the memory](translation-memory.md). Project recovery keeps only
 the link. These controls do not approve, search or add dialogue.

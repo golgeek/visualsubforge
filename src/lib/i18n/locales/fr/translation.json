@@ -83,6 +83,7 @@
   "memoryDetached": "Mémoire détachée · Le fichier reste intact",
   "checkingMemory": "Vérification de la mémoire de traduction…",
   "cancelMemory": "Annuler l’opération sur la mémoire",
+  "createRefused": "Mémoire non créée. Choisissez un nouveau nom de fichier en .vsftm dans un dossier accessible en écriture.",
   "createError": "Création non confirmée. Vérifiez le dossier avant de réessayer. Choisissez un nouveau nom en .vsftm dans un dossier accessible en écriture.",
   "memoryError": "Vérifiez le fichier .vsftm ou essayez une sauvegarde vérifiée. Pour un fichier plus récent, utilisez une version compatible de VSF.",
   "locateError": "Localisez la même mémoire ou une sauvegarde vérifiée. Pour changer de mémoire, détachez d’abord le lien actuel.",

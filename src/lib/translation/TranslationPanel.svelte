@@ -64,6 +64,9 @@
   // fields during our serialized action. A new target resets the whole panel.
   let applying: 'offset' | 'languages' | 'memory' | null = $state(null);
   let memoryTitle: HTMLButtonElement;
+  function revealMemoryFeedback(row: HTMLElement) {
+    row.scrollIntoView({ block: 'nearest' });
+  }
   async function changeMemory(operation: MemoryOperation) {
     const before = document.activeElement;
     const generation = doc.generation;
@@ -479,7 +482,10 @@
     {/if}
   {/if}
   {#if !session.encoding && (!reference || options) && (session.loading || slowQuery)}
-    <div class="actions">
+    <div
+      class="actions"
+      {@attach applying === 'memory' ? revealMemoryFeedback : undefined}
+    >
       <span role="status">
         {applying === 'memory'
           ? t('checkingMemory')
@@ -493,7 +499,10 @@
     </div>
   {/if}
   {#if session.error}
-    <div role="alert">
+    <div
+      role="alert"
+      {@attach session.memoryFailed ? revealMemoryFeedback : undefined}
+    >
       <span title={session.detail}>{session.error}</span>
       {#if session.memoryFailed}
         <button
@@ -688,6 +697,11 @@
   }
   input[inputmode] {
     width: 110px;
+  }
+  /* Leave room for the focus outline at the panel's scroll edge. */
+  .translation > .actions,
+  .translation > [role='alert'] {
+    scroll-margin-block: 4px;
   }
   [role='alert'] {
     color: var(--err);
